@@ -69,6 +69,33 @@ test.describe("Product Create E2E", () => {
       });
     });
 
+    // The active warehouse now comes from the session (auth/me), not client storage,
+    // so seed it through the /me mock instead of localStorage.
+    await page.route("**/api/auth/me", async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          success: true,
+          data: {
+            id: "user-e2e",
+            tenantId: "tenant-e2e",
+            email: "e2e@stockshift.test",
+            fullName: "E2E User",
+            mustChangePassword: false,
+            roles: ["ADMIN"],
+            permissions: ["*"],
+            warehouseId: mockWarehouseId,
+          },
+        }),
+      });
+    });
+
     await page.route("**/api/batches/with-product", async (route) => {
       if (route.request().method() !== "POST") {
         await route.continue();
@@ -98,10 +125,9 @@ test.describe("Product Create E2E", () => {
       });
     });
 
-    await page.addInitScript((warehouseId) => {
-      window.localStorage.setItem("selected-warehouse-id", warehouseId);
+    await page.addInitScript(() => {
       window.localStorage.setItem("productCreate:continuousMode", "false");
-    }, mockWarehouseId);
+    });
 
     await page.goto("/products/create");
 
