@@ -190,6 +190,7 @@ describe("useBatchesModel", () => {
     vi.mocked(useSelectedWarehouse).mockReturnValue({
       warehouseId: "wh-1",
       setWarehouseId: vi.fn(),
+      isWarehouseLoading: false,
     });
 
     const { result } = renderHook(() => useBatchesModel());
@@ -204,6 +205,7 @@ describe("useBatchesModel", () => {
     vi.mocked(useSelectedWarehouse).mockReturnValue({
       warehouseId: "w1",
       setWarehouseId: vi.fn(),
+      isWarehouseLoading: false,
     });
     const refresh = vi.fn();
     swrMock.mockReturnValue({

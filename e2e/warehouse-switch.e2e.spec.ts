@@ -26,18 +26,13 @@ const mockWarehouses = [
 ];
 
 test.describe("Warehouse Switch E2E", () => {
-  test("deve trocar de warehouse e persistir a seleção", async ({ page, context }) => {
-    const cdp = await context.newCDPSession(page);
-
+  test("troca de warehouse e persiste a seleção via sessão (auth/me)", async ({
+    page,
+  }) => {
     const switchWarehousePayloads: string[] = [];
-
-    const getSelectedWarehouseViaCdp = async () => {
-      const result = await cdp.send("Runtime.evaluate", {
-        expression: 'window.localStorage.getItem("selected-warehouse-id")',
-      });
-
-      return (result.result.value as string | null) ?? null;
-    };
+    // Mirrors the backend: switch-warehouse re-scopes the session token, and the
+    // frontend rehydrates the active warehouse from auth/me on (re)load.
+    let currentWarehouseId: string | null = null;
 
     await page.route("**/api/warehouses", async (route) => {
       if (route.request().method() !== "GET") {
@@ -48,14 +43,11 @@ test.describe("Warehouse Switch E2E", () => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({
-          success: true,
-          data: mockWarehouses,
-        }),
+        body: JSON.stringify({ success: true, data: mockWarehouses }),
       });
     });
 
-    await page.route("**/api/batches/warehouse/*", async (route) => {
+    await page.route("**/api/auth/me", async (route) => {
       if (route.request().method() !== "GET") {
         await route.continue();
         return;
@@ -66,7 +58,16 @@ test.describe("Warehouse Switch E2E", () => {
         contentType: "application/json",
         body: JSON.stringify({
           success: true,
-          data: [],
+          data: {
+            id: "user-e2e",
+            tenantId: "tenant-e2e",
+            email: "e2e@stockshift.test",
+            fullName: "E2E User",
+            mustChangePassword: false,
+            roles: ["ADMIN"],
+            permissions: ["*"],
+            warehouseId: currentWarehouseId,
+          },
         }),
       });
     });
@@ -77,55 +78,45 @@ test.describe("Warehouse Switch E2E", () => {
         return;
       }
 
-      switchWarehousePayloads.push(route.request().postData() ?? "");
+      const payload = route.request().postData() ?? "";
+      switchWarehousePayloads.push(payload);
+      try {
+        const parsed = JSON.parse(payload) as { warehouseId?: string };
+        currentWarehouseId = parsed.warehouseId ?? currentWarehouseId;
+      } catch {
+        // keep previous warehouse if the payload can't be parsed
+      }
 
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({
-          success: true,
-          message: "Warehouse alterado",
-        }),
+        body: JSON.stringify({ success: true, message: "Warehouse alterado" }),
       });
     });
 
-    await page.goto("/warehouses");
-    await expect(page.getByRole("heading", { name: "Armazéns" })).toBeVisible();
+    const selectWarehouse = async (name: string) => {
+      await page.goto("/warehouses");
+      await expect(page.getByRole("heading", { name: "Armazéns" })).toBeVisible();
 
-    const firstSwitchResponse = page.waitForResponse((response) => {
-      return (
-        response.url().includes("/auth/switch-warehouse") &&
-        response.request().method() === "POST"
+      const switchResponse = page.waitForResponse(
+        (response) =>
+          response.url().includes("/auth/switch-warehouse") &&
+          response.request().method() === "POST",
       );
-    });
+      await page.getByRole("heading", { name }).click();
+      await switchResponse;
+      await expect(page).toHaveURL(/\/sales$/, { timeout: 15_000 });
+    };
 
-    await page.getByRole("heading", { name: mockWarehouses[0].name }).click();
-    await firstSwitchResponse;
+    await selectWarehouse(mockWarehouses[0].name);
+    // Reabrir o app (reload) NÃO deve exigir escolher o armazém de novo:
+    // a seleção sobrevive porque vem da sessão, não do storage do cliente.
+    await page.reload();
+    await expect(page).toHaveURL(/\/sales$/, { timeout: 15_000 });
 
-    await expect(page).toHaveURL(/\/products$/, { timeout: 15_000 });
-
-    const firstSelectedWarehouseId = await getSelectedWarehouseViaCdp();
-
-    expect(firstSelectedWarehouseId).toBe(mockWarehouses[0].id);
-
-    await page.goto("/warehouses");
-
-    const secondSwitchResponse = page.waitForResponse((response) => {
-      return (
-        response.url().includes("/auth/switch-warehouse") &&
-        response.request().method() === "POST"
-      );
-    });
-
-    await page.getByRole("heading", { name: mockWarehouses[1].name }).click();
-    await secondSwitchResponse;
-
-    await expect(page).toHaveURL(/\/products$/, { timeout: 15_000 });
-
-    const secondSelectedWarehouseId = await getSelectedWarehouseViaCdp();
-
-    expect(secondSelectedWarehouseId).toBe(mockWarehouses[1].id);
-    expect(secondSelectedWarehouseId).not.toBe(firstSelectedWarehouseId);
+    await selectWarehouse(mockWarehouses[1].name);
+    await page.reload();
+    await expect(page).toHaveURL(/\/sales$/, { timeout: 15_000 });
 
     const payloadWarehouseIds = switchWarehousePayloads.flatMap((payload) => {
       try {
@@ -138,5 +129,6 @@ test.describe("Warehouse Switch E2E", () => {
 
     expect(payloadWarehouseIds).toContain(mockWarehouses[0].id);
     expect(payloadWarehouseIds).toContain(mockWarehouses[1].id);
+    expect(currentWarehouseId).toBe(mockWarehouses[1].id);
   });
 });

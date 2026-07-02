@@ -27,6 +27,7 @@ const mockMeData = {
     mustChangePassword: false,
     roles: ["VENDEDOR", "ESTOQUISTA"],
     permissions: ["PRODUCT:READ:ALL", "PRODUCT:CREATE:ALL", "STOCK:UPDATE:OWN_WAREHOUSE"],
+    warehouseId: "warehouse-789",
   },
 };
 
@@ -259,6 +260,39 @@ describe("useAuth", () => {
       });
 
       expect(result.current.isAuthenticated).toBe(false);
+    });
+  });
+
+  describe("activeWarehouseId", () => {
+    it("exposes the warehouse bound to the current session", async () => {
+      const { result } = renderHook(() => useAuth(), { wrapper });
+
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+
+      expect(result.current.activeWarehouseId).toBe("warehouse-789");
+    });
+
+    it("is null when the session carries no warehouse", async () => {
+      vi.mocked(useSWR).mockReturnValue({
+        data: {
+          success: true,
+          data: { ...mockMeData.data, warehouseId: null },
+        },
+        isLoading: false,
+        mutate: vi.fn(),
+        error: undefined,
+        isValidating: false,
+      } as ReturnType<typeof useSWR>);
+
+      const { result } = renderHook(() => useAuth(), { wrapper });
+
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+
+      expect(result.current.activeWarehouseId).toBeNull();
     });
   });
 });

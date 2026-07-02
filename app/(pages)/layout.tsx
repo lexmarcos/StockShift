@@ -54,7 +54,7 @@ export default function PagesLayout({
 }) {
   const { isOpen, closeMenu } = useMobileMenu();
   const [isMobileMenuVisible, setMobileMenuVisible] = useState(isOpen);
-  const { warehouseId } = useSelectedWarehouse();
+  const { warehouseId, isWarehouseLoading } = useSelectedWarehouse();
   const { user, logout } = useAuth();
   const { selectedWarehouseId, setSelectedWarehouseId } = useWarehouse();
   const { replace } = useRouter();
@@ -90,10 +90,12 @@ export default function PagesLayout({
       return;
     }
 
-    if (warehouseId === null) {
+    // Wait for the session to report its warehouse before redirecting; on a cold
+    // PWA open warehouseId is briefly null while auth/me resolves.
+    if (!isWarehouseLoading && warehouseId === null) {
       replace("/warehouses");
     }
-  }, [warehouseId, user, replace]);
+  }, [warehouseId, isWarehouseLoading, user, replace]);
 
   const handleWarehouseChange = async (id: string) => {
     try {
@@ -121,8 +123,9 @@ export default function PagesLayout({
     ? "animate-out slide-out-to-left-8 fill-mode-forwards duration-200 ease-in motion-reduce:animate-none"
     : "animate-in slide-in-from-left-8 duration-200 ease-out motion-reduce:animate-none";
 
-  // Show loading while checking warehouse
-  if (warehouseId === null) {
+  // Show loading while the session resolves its warehouse (cold open) or while
+  // redirecting a session that has none to warehouse selection.
+  if (isWarehouseLoading || warehouseId === null) {
     return (
       <div className="min-h-screen bg-[#0A0A0A] flex flex-col items-center justify-center gap-4">
         <div className="flex size-16 items-center justify-center rounded-[4px] bg-blue-600/10 border border-blue-900/50">
@@ -131,7 +134,9 @@ export default function PagesLayout({
         <div className="flex items-center gap-2">
           <Loader2 className="size-4 animate-spin text-blue-500" />
           <span className="text-sm text-neutral-400">
-            Redirecionando para seleção de armazém…
+            {isWarehouseLoading
+              ? "Carregando armazém…"
+              : "Redirecionando para seleção de armazém…"}
           </span>
         </div>
       </div>

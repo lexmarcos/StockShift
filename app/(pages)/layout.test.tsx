@@ -35,6 +35,7 @@ vi.mock("@/lib/contexts/warehouse-context", () => ({
   useWarehouse: () => ({
     selectedWarehouseId: "wh-1",
     setSelectedWarehouseId: vi.fn(),
+    isWarehouseLoading: false,
   }),
 }));
 

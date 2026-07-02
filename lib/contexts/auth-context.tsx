@@ -37,6 +37,9 @@ interface MeResponse {
     mustChangePassword: boolean;
     roles: string[];
     permissions: string[];
+    // Warehouse bound to the current session token. Null for unscoped sessions
+    // (e.g. admins before a switch, or a user with no warehouse yet).
+    warehouseId?: string | null;
   };
 }
 
@@ -44,6 +47,9 @@ interface AuthContextValue {
   user: User | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  // Active warehouse as reported by the server session (auth/me), the source of
+  // truth the warehouse context rehydrates from after the PWA is reopened.
+  activeWarehouseId: string | null;
   setUser: (user: BaseUser | null) => void;
   logout: () => Promise<void>;
   hasPermission: (permission: string) => boolean;
@@ -107,6 +113,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return createUserFromMeResponse(meData);
   }, [meData]);
 
+  const activeWarehouseId = meData?.data?.warehouseId ?? null;
+
   const setUser = useCallback((user: BaseUser | null) => {
     setBaseUserState(user);
     localStorage.removeItem(USER_STORAGE_KEY);
@@ -164,6 +172,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       user: fullUser,
       isLoading,
       isAuthenticated,
+      activeWarehouseId,
       setUser,
       logout,
       hasPermission,
@@ -174,6 +183,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       fullUser,
       isLoading,
       isAuthenticated,
+      activeWarehouseId,
       setUser,
       logout,
       hasPermission,
