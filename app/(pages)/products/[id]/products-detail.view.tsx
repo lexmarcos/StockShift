@@ -412,6 +412,7 @@ function ProductIdField(props: {
         UUID
       </span>
       <button
+        type="button"
         onClick={() => props.copyToClipboard(props.product.id, "ID do Produto")}
         className="group flex w-full items-center gap-1.5 rounded-[4px] border border-neutral-800 bg-neutral-900 px-2 py-1 font-mono text-[10px] text-neutral-500 hover:border-neutral-700 hover:text-neutral-300"
       >
@@ -733,6 +734,7 @@ function DataFieldValue(props: { value: string; mono?: boolean; onCopy?: () => v
 function DataFieldCopyBtn({ onCopy, label }: { onCopy: () => void; label: string }) {
   return (
     <button
+      type="button"
       onClick={(e) => {
         e.preventDefault();
         onCopy();

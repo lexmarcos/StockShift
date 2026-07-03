@@ -247,7 +247,10 @@ export default function PagesLayout({
           <div className="pt-4 mt-4 border-t border-border/40">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="flex w-full items-center gap-2 rounded-sm p-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground/70 hover:bg-foreground/5 hover:text-foreground">
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded-sm p-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground/70 hover:bg-foreground/5 hover:text-foreground"
+                >
                   <User className="size-4" />
                   <span className="truncate">{user?.fullName || "Perfil"}</span>
                 </button>

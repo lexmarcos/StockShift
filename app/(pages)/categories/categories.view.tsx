@@ -233,6 +233,7 @@ function CategoryTreeControls({
   return (
     <div className="mt-2 flex items-center gap-2 border-t border-neutral-800/50 pt-2">
       <button
+        type="button"
         onClick={expandAll}
         className="flex items-center gap-1 text-[10px] font-bold uppercase text-neutral-500 transition-colors hover:text-blue-500"
       >
@@ -240,6 +241,7 @@ function CategoryTreeControls({
       </button>
       <span className="text-neutral-800">|</span>
       <button
+        type="button"
         onClick={collapseAll}
         className="flex items-center gap-1 text-[10px] font-bold uppercase text-neutral-500 transition-colors hover:text-neutral-300"
       >
@@ -462,6 +464,7 @@ function CategoryExpandButton({
 }) {
   return (
     <button
+      type="button"
       onClick={(event) => {
         event.stopPropagation();
         if (hasChildren) toggleNode(nodeId);

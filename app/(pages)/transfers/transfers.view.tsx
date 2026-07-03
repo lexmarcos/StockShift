@@ -125,6 +125,7 @@ export function TransfersView({
       {/* Tab Selector */}
       <div className="mb-8 grid grid-cols-2 gap-3">
         <button
+          type="button"
           onClick={() => onTabChange("outgoing")}
           className={cn(
             "group relative flex items-center gap-3 rounded-[4px] border px-5 py-4",
@@ -162,6 +163,7 @@ export function TransfersView({
         </button>
 
         <button
+          type="button"
           onClick={() => onTabChange("incoming")}
           className={cn(
             "group relative flex items-center gap-3 rounded-[4px] border px-5 py-4",
