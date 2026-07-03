@@ -27,7 +27,7 @@ import { CompanyViewProps } from "./company.types";
 const companySchema = z.object({
   businessName: z.string().min(1, "Nome da empresa é obrigatório"),
   document: z.string().optional(),
-  email: z.string().email("Email inválido"),
+  email: z.email("Email inválido"),
   phone: z.string().optional(),
 });
 

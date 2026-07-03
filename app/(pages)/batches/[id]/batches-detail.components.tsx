@@ -2,10 +2,6 @@
 
 import Link from "next/link";
 import {
-  AlertTriangle,
-  Archive,
-  CalendarDays,
-  CheckCircle2,
   ExternalLink,
   GitBranch,
   Package,
@@ -29,15 +25,7 @@ import { Button } from "@/components/ui/button";
 import { PermissionGate } from "@/components/permission-gate";
 import { cn } from "@/lib/utils";
 import type { BatchStatusView } from "./batches-detail.types";
-
-/* ─── Status Icon Map ─── */
-
-export const STATUS_ICON_MAP: Record<string, LucideIcon> = {
-  expired: AlertTriangle,
-  expiring: CalendarDays,
-  low_stock: Archive,
-  ok: CheckCircle2,
-};
+import { STATUS_ICON_MAP } from "./batches-detail.constants";
 
 /* ─── StatusBadge ─── */
 

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 const transferItemSchema = z.object({
-  sourceBatchId: z.string().uuid("Lote inválido"),
+  sourceBatchId: z.uuid("Lote inválido"),
   quantity: z.number().positive("Quantidade deve ser maior que zero"),
   productName: z.string().optional(), // UI helper
   batchCode: z.string().optional(), // UI helper
@@ -9,7 +9,7 @@ const transferItemSchema = z.object({
 });
 
 export const newTransferSchema = z.object({
-  destinationWarehouseId: z.string().uuid("Selecione um warehouse de destino"),
+  destinationWarehouseId: z.uuid("Selecione um warehouse de destino"),
   notes: z.string().optional(),
   items: z.array(transferItemSchema).min(1, "Adicione pelo menos um item"),
 });
