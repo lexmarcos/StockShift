@@ -7,7 +7,7 @@ export const brandSchema = z.object({
     .max(255, "Nome deve ter no máximo 255 caracteres"),
   logoUrl: z
     .union([
-      z.string().url("URL inválida").max(500, "URL deve ter no máximo 500 caracteres"),
+      z.url("URL inválida").max(500, "URL deve ter no máximo 500 caracteres"),
       z.literal("")
     ])
     .optional(),

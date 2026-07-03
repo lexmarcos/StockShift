@@ -25,7 +25,7 @@ const inlineProductSchema = z.object({
 });
 
 const movementItemSchema = z.object({
-  productId: z.string().uuid("Produto inválido").optional(),
+  productId: z.uuid("Produto inválido").optional(),
   quantity: z.number().positive("Quantidade deve ser maior que zero"),
   productName: z.string().optional(), // UI helper
   manufacturedDate: z.string().optional(),

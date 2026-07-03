@@ -7,7 +7,7 @@ export const categorySchema = z.object({
     .max(100, "Nome deve ter no máximo 100 caracteres")
     .trim(),
   description: z.string().trim().optional(),
-  parentCategoryId: z.string().uuid().nullable().optional(),
+  parentCategoryId: z.uuid().nullable().optional(),
   attributesSchema: z.record(z.string(), z.any()).optional(),
 });
 
