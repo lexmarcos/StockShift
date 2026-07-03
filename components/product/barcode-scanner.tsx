@@ -7,10 +7,8 @@ import {
   getBarcodeScannerDeviceIds,
   shouldRetryBarcodeScannerCamera,
 } from "@/components/product/barcode-scanner-camera";
-import {
-  BarcodeScannerErrorModal,
-  formatBarcodeScannerError,
-} from "@/components/product/barcode-scanner-error-modal";
+import { BarcodeScannerErrorModal } from "@/components/product/barcode-scanner-error-modal";
+import { formatBarcodeScannerError } from "@/components/product/format-barcode-scanner-error";
 import { useBarcodeDetectionLoop } from "@/components/product/use-barcode-detection-loop";
 import { useBarcodeScannerStream } from "@/components/product/use-barcode-scanner-stream";
 import type {

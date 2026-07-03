@@ -24,9 +24,9 @@ import {
   InfoLink,
   MobileActions,
   OriginLink,
-  STATUS_ICON_MAP,
   StatusBadge,
 } from "./batches-detail.components";
+import { STATUS_ICON_MAP } from "./batches-detail.constants";
 import type { BatchDetailViewProps } from "./batches-detail.types";
 
 export const BatchesDetailView = ({
