@@ -3,6 +3,7 @@
 import { useEffect, type RefObject } from "react";
 import {
   BarcodeDetector,
+  prepareZXingModule,
   type DetectedBarcode,
 } from "barcode-detector/ponyfill";
 import { barcodeScannerFormats } from "@/components/product/barcode-scanner-camera";
@@ -11,6 +12,15 @@ type BarcodeDetectionLoopOptions = {
   videoRef: RefObject<HTMLVideoElement | null>;
   onDetect: (detectedBarcodes: DetectedBarcode[]) => void;
 };
+
+// Por padrão o pacote busca o binário do ZXing em um CDN (jsDelivr), que é
+// bloqueado pelo nosso CSP (connect-src). Servimos o .wasm localmente para
+// funcionar em navegadores com CSP estrito (ex.: Safari/iOS).
+prepareZXingModule({
+  overrides: {
+    locateFile: (path: string) => (path.endsWith(".wasm") ? `/wasm/${path}` : path),
+  },
+});
 
 const BARCODE_DETECTION_MAX_FRAME_WIDTH_PX = 640;
 const BARCODE_DETECTION_VERTICAL_CROP_RATIO = 0.6;
