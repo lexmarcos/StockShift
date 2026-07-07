@@ -91,7 +91,7 @@ function createContentSecurityPolicy(nonce: string): string {
 
   const directives = [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://www.clarity.ms https://*.clarity.ms https://hcaptcha.com https://*.hcaptcha.com`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval' https://www.clarity.ms https://*.clarity.ms https://hcaptcha.com https://*.hcaptcha.com`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://*.r2.dev https://*.clarity.ms https://*.bing.com https://hcaptcha.com https://*.hcaptcha.com",
     "font-src 'self' data:",
