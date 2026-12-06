@@ -1,17 +1,4 @@
 {
-  "permissions": {
-    "ask": [
-      "Edit(**/.claude/**)",
-      "Edit(/apps/*/scripts/**)",
-      "Edit(/apps/web/lint/**)",
-      "Edit(/apps/web/.oxlintrc.json)",
-      "Edit(/apps/web/.oxfmtrc.json)",
-      "Edit(/apps/web/tsconfig*.json)",
-      "Edit(/apps/api/clippy.toml)",
-      "Edit(/apps/api/Cargo.toml)",
-      "Edit(/**/CLAUDE.md)"
-    ]
-  },
   "hooks": {
     "PreToolUse": [
       {

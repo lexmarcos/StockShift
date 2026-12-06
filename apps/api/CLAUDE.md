@@ -121,7 +121,7 @@ No CI yet — everything runs locally.
 
 - **Enforced:** `scripts/check.sh` = fmt + clippy + tests. The Claude Code hook `.claude/hooks/guard-commit.sh` runs it before every `git commit` Claude runs that has changes under `apps/api`, and **blocks the commit** if it fails or if the hook itself errors (fail closed). Commits typed by hand in a terminal bypass it — run `scripts/check.sh` yourself.
 - **Required, not enforced:** runtime changes also go through the `verify-api` skill (`scripts/verify.sh`) — the real server, booted and called over HTTP.
-- **Checks can't be weakened by the change they judge.** Commits that touch any `.claude/`, `scripts/`, `clippy.toml`, the root `Cargo.toml`, any `CLAUDE.md`, or modify/delete an existing file under `*/tests/` need the user's approval (the hook asks; Edit on those files asks too). Adding new tests never needs approval.
+- **Checks can't be weakened by the change they judge.** Commits that touch any `.claude/`, `scripts/`, `clippy.toml`, the root `Cargo.toml`, any `CLAUDE.md`, or modify/delete an existing file under `*/tests/` need the user's approval (the hook asks at commit time). Adding new tests never needs approval.
 - **Not covered by the hook — never do these to get green:** add `#[allow(clippy::…)]` / `#[expect]` in `src`, edit or delete `#[cfg(test)]` tests inside `src`, or edit an existing migration (add a new one instead).
 - A failing check means fixing the code, never the check. **After 3 failed fix rounds, stop and ask the user** with what was tried.
 
