@@ -93,8 +93,16 @@ Modules talk only through another crate's `lib.rs` — never through its tables 
 
 ### HTTP, auth, errors
 
-- Handlers take `Authorized<P>` (`P` = permission marker type). Use cases require that proof as a parameter, so an unchecked call doesn't compile. Warehouse-scoped permissions carry the warehouse in the proof.
-- Public routes live in one explicit list; a test asserts every other route rejects anonymous requests.
+- Handlers state their auth in the signature (`platform::auth::extract`):
+  - `Authorized<require::X>` — logged in + permission X, else 401/403 naming the permission. Use cases take that proof as a parameter, so an unchecked call doesn't compile.
+  - `AuthContext` — logged in, no permission needed, and no pending password change (403 "password change required").
+  - `AnySession` — logged in even with a pending password change; only for `me`, logout and change-password.
+  - None of these = public. Warehouse-scoped permissions will carry the warehouse in the proof.
+- Public routes live in `PUBLIC_ROUTES` (`bin/server/src/app.rs`). A test sends an anonymous request to every other operation in `openapi.json` and requires 401; another fails on stale entries.
+- Adding a permission: a variant in `permission_catalog!` (`platform::auth::permission`) + an INSERT into `permissions` in a new migration. A test fails when they drift; unknown codes from the DB are dropped (denied), never a panic.
+- CSRF: every write (non-GET/HEAD/OPTIONS) passes `reject_cross_origin_writes` — a foreign `Origin`, or `Sec-Fetch-Site: cross-site`, gets 403. Allowed origins come from `ALLOWED_ORIGINS`.
+- Session cookie `stockshift_session`: HttpOnly, SameSite=Lax, Path=/, Max-Age 30 days, Secure unless `COOKIE_SECURE=false` (local plain HTTP only; anything but `true`/`false` fails startup).
+- The auth extractor records `tenant_id` and `user_id` on the request span, so every log line of an authenticated request carries them.
 - Each module has its own `thiserror` enum; `From<ModuleError> for AppError` maps it with an exhaustive `match`. Error bodies use `application/problem+json`.
 - Payment webhooks: signature verified, idempotent by `UNIQUE (provider, event_id)`.
 - Side effects (audit, webhooks out, notifications) go through an outbox row written in the same transaction.

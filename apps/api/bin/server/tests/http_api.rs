@@ -7,18 +7,26 @@
 
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, Response, StatusCode, header};
+use platform::auth::cookie::SessionCookie;
 use platform::db::Database;
+use platform::http::AllowedOrigins;
 use serde_json::Value;
 use sqlx::PgPool;
-use stockshift_server::app::{AppState, router};
+use stockshift_server::app::{AppState, PUBLIC_ROUTES, openapi_json, router};
 use tower::ServiceExt;
 
 async fn get(pool: PgPool, path: &str) -> Response<Body> {
-    let app = router(AppState {
-        db: Database::from_pool(pool),
-    });
+    let app = router(test_state(pool));
     let request = Request::get(path).body(Body::empty()).unwrap();
     app.oneshot(request).await.unwrap()
+}
+
+fn test_state(pool: PgPool) -> AppState {
+    AppState::new(
+        Database::from_pool(pool),
+        SessionCookie::secure(),
+        AllowedOrigins::new(["https://app.stockshift.test".to_owned()]),
+    )
 }
 
 async fn json_body(response: Response<Body>) -> Value {
@@ -76,4 +84,84 @@ async fn unknown_route_is_404(pool: PgPool) {
     let response = get(pool, "/does-not-exist").await;
 
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}
+
+/// Every (method, path) in the OpenAPI contract, with `{params}` filled in.
+fn contract_operations() -> Vec<(String, String, String)> {
+    let spec: Value = serde_json::from_str(&openapi_json()).unwrap();
+    let paths = spec.get("paths").and_then(Value::as_object).unwrap();
+    let mut operations = Vec::new();
+    for (path, item) in paths {
+        for method in item.as_object().unwrap().keys() {
+            let concrete = fill_path_params(path);
+            operations.push((method.to_uppercase(), path.clone(), concrete));
+        }
+    }
+    operations
+}
+
+fn fill_path_params(path: &str) -> String {
+    path.split('/')
+        .map(|segment| match segment.starts_with('{') {
+            true => "00000000-0000-0000-0000-000000000000",
+            false => segment,
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+fn is_public(method: &str, path: &str) -> bool {
+    PUBLIC_ROUTES
+        .iter()
+        .any(|(m, p)| *m == method && *p == path)
+}
+
+/// The anonymous-route guard: a new route that forgets an auth extractor
+/// fails here, because without a session it answers something other than 401.
+#[sqlx::test(migrations = "../../migrations")]
+async fn every_non_public_route_rejects_anonymous_requests(pool: PgPool) {
+    let app = router(test_state(pool));
+
+    for (method, path, concrete) in contract_operations() {
+        if is_public(&method, &path) {
+            continue;
+        }
+        let request = Request::builder()
+            .method(method.as_str())
+            .uri(&concrete)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from("{}"))
+            .unwrap();
+        let status = app.clone().oneshot(request).await.unwrap().status();
+        assert_eq!(
+            status,
+            StatusCode::UNAUTHORIZED,
+            "{method} {path} is reachable without a session"
+        );
+    }
+}
+
+#[test]
+fn public_route_list_has_no_stale_entries() {
+    let operations = contract_operations();
+    for (method, path) in PUBLIC_ROUTES {
+        let exists = operations.iter().any(|(m, p, _)| m == method && p == path);
+        assert!(
+            exists,
+            "PUBLIC_ROUTES lists {method} {path}, which is not in openapi.json"
+        );
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn cross_origin_writes_are_rejected_by_the_server(pool: PgPool) {
+    let app = router(test_state(pool));
+    let request = Request::post("/health/live")
+        .header(header::ORIGIN, "https://evil.test")
+        .body(Body::empty())
+        .unwrap();
+
+    let status = app.oneshot(request).await.unwrap().status();
+
+    assert_eq!(status, StatusCode::FORBIDDEN);
 }

@@ -38,6 +38,11 @@ impl Database {
         Self { pool }
     }
 
+    /// Crate-private: only TenantTx and the pre-tenant AuthStore open transactions.
+    pub(crate) fn pool(&self) -> &PgPool {
+        &self.pool
+    }
+
     pub async fn migrate(&self) -> Result<(), DbError> {
         sqlx::migrate!("../../migrations").run(&self.pool).await?;
         Ok(())

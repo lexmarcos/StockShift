@@ -1,6 +1,10 @@
-use axum::Router;
+use axum::extract::FromRef;
 use axum::http::Request;
+use axum::{Router, middleware};
+use platform::auth::cookie::SessionCookie;
+use platform::auth::store::AuthStore;
 use platform::db::Database;
+use platform::http::{AllowedOrigins, reject_cross_origin_writes};
 use tower::ServiceBuilder;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
 use tower_http::trace::{DefaultOnResponse, TraceLayer};
@@ -13,7 +17,42 @@ use crate::health;
 #[derive(Debug, Clone)]
 pub struct AppState {
     pub db: Database,
+    pub auth: AuthStore,
+    pub session_cookie: SessionCookie,
+    pub allowed_origins: AllowedOrigins,
 }
+
+impl AppState {
+    pub fn new(
+        db: Database,
+        session_cookie: SessionCookie,
+        allowed_origins: AllowedOrigins,
+    ) -> Self {
+        let auth = AuthStore::new(db.clone());
+        Self {
+            db,
+            auth,
+            session_cookie,
+            allowed_origins,
+        }
+    }
+}
+
+impl FromRef<AppState> for AuthStore {
+    fn from_ref(state: &AppState) -> Self {
+        state.auth.clone()
+    }
+}
+
+impl FromRef<AppState> for SessionCookie {
+    fn from_ref(state: &AppState) -> Self {
+        state.session_cookie
+    }
+}
+
+/// Routes reachable without a session. Every other route must answer 401 to
+/// an anonymous request — `bin/server/tests/http_api.rs` checks each one.
+pub const PUBLIC_ROUTES: &[(&str, &str)] = &[("GET", "/health/live"), ("GET", "/health/ready")];
 
 #[derive(OpenApi)]
 #[openapi(info(title = "StockShift API", version = "0.1.0"))]
@@ -39,7 +78,14 @@ pub fn router(state: AppState) -> Router {
                 .on_response(DefaultOnResponse::new().level(tracing::Level::INFO)),
         )
         .layer(PropagateRequestIdLayer::x_request_id());
-    router.layer(layers).with_state(state)
+    let origins = state.allowed_origins.clone();
+    router
+        .layer(middleware::from_fn_with_state(
+            origins,
+            reject_cross_origin_writes,
+        ))
+        .layer(layers)
+        .with_state(state)
 }
 
 pub fn openapi_json() -> String {
@@ -53,7 +99,15 @@ fn request_span<B>(request: &Request<B>) -> tracing::Span {
         .get("x-request-id")
         .and_then(|value| value.to_str().ok())
         .unwrap_or("unknown");
-    tracing::info_span!("http", method = %request.method(), uri = %request.uri(), request_id)
+    // tenant_id/user_id start empty; the auth extractor fills them in.
+    tracing::info_span!(
+        "http",
+        method = %request.method(),
+        uri = %request.uri(),
+        request_id,
+        tenant_id = tracing::field::Empty,
+        user_id = tracing::field::Empty,
+    )
 }
 
 #[cfg(test)]

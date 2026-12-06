@@ -5,7 +5,9 @@
 use std::io::Write;
 use std::process::ExitCode;
 
+use platform::auth::cookie::SessionCookie;
 use platform::db::Database;
+use platform::http::AllowedOrigins;
 use stockshift_server::app;
 use stockshift_server::config::{self, Config};
 
@@ -53,10 +55,23 @@ async fn serve() -> Result<(), StartupError> {
     let db = Database::connect(&config.database_url).await?;
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
     tracing::info!(addr = %config.bind_addr, "listening");
-    axum::serve(listener, app::router(app::AppState { db }))
+    let state = app::AppState::new(
+        db,
+        session_cookie(&config),
+        AllowedOrigins::new(config.allowed_origins),
+    );
+    axum::serve(listener, app::router(state))
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     Ok(())
+}
+
+fn session_cookie(config: &Config) -> SessionCookie {
+    if config.cookie_secure {
+        return SessionCookie::secure();
+    }
+    tracing::warn!("COOKIE_SECURE=false: session cookie sent over plain HTTP (local dev only)");
+    SessionCookie::insecure_for_local_http()
 }
 
 async fn migrate() -> Result<(), StartupError> {

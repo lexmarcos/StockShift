@@ -89,3 +89,46 @@ mod tests {
         assert_eq!(error.public_detail(), "product 42 not found");
     }
 }
+
+/// Origins allowed to make state-changing requests with the session cookie.
+#[derive(Debug, Clone, Default)]
+pub struct AllowedOrigins(std::sync::Arc<[String]>);
+
+impl AllowedOrigins {
+    pub fn new(origins: impl IntoIterator<Item = String>) -> Self {
+        Self(origins.into_iter().collect())
+    }
+
+    fn allows(&self, origin: &str) -> bool {
+        self.0.iter().any(|allowed| allowed == origin)
+    }
+}
+
+/// CSRF guard for every write (anything but GET/HEAD/OPTIONS). Browsers send
+/// `Origin` on cross-site writes, so a foreign `Origin` is rejected; without
+/// `Origin`, `Sec-Fetch-Site: cross-site` is rejected too. Clients that send
+/// neither (curl, other services) can't carry a victim's cookie anyway.
+///
+/// ```ignore
+/// router.layer(axum::middleware::from_fn_with_state(origins, reject_cross_origin_writes))
+/// ```
+pub async fn reject_cross_origin_writes(
+    axum::extract::State(allowed): axum::extract::State<AllowedOrigins>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Result<Response, AppError> {
+    if request.method().is_safe() || is_same_origin_write(&allowed, request.headers()) {
+        return Ok(next.run(request).await);
+    }
+    Err(AppError::Forbidden("cross-origin write"))
+}
+
+fn is_same_origin_write(allowed: &AllowedOrigins, headers: &axum::http::HeaderMap) -> bool {
+    if let Some(origin) = headers.get(header::ORIGIN) {
+        return origin.to_str().is_ok_and(|origin| allowed.allows(origin));
+    }
+    let fetch_site = headers
+        .get("sec-fetch-site")
+        .and_then(|site| site.to_str().ok());
+    fetch_site != Some("cross-site")
+}
