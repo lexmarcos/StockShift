@@ -12,10 +12,7 @@ use uuid::Uuid;
 use crate::auth::AuthContext;
 use crate::auth::permission::Permission;
 use crate::auth::session_token::TokenHash;
-use crate::db::{Database, DbError};
-
-/// Same role switch as TenantTx, without a tenant: RLS hides every tenant row.
-const SET_APP_ROLE: &str = "SET LOCAL ROLE stockshift_app";
+use crate::db::{Database, DbError, SET_APP_ROLE};
 
 #[derive(Debug, Clone)]
 pub struct AuthStore {
@@ -58,6 +55,7 @@ impl AuthStore {
         Ok(())
     }
 
+    /// Same role switch as TenantTx, without a tenant: RLS hides every tenant row.
     async fn begin(&self) -> Result<Transaction<'static, Postgres>, DbError> {
         let mut tx = self.db.pool().begin().await?;
         sqlx::query(SET_APP_ROLE).execute(&mut *tx).await?;
@@ -87,4 +85,24 @@ fn known_permissions(codes: &[String]) -> BTreeSet<Permission> {
             known
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Tests connect as a superuser and the auth_* functions are SECURITY
+    /// DEFINER, so behaviour alone can't show the switch happened: ask Postgres.
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn the_door_runs_as_the_app_role(pool: sqlx::PgPool) {
+        let store = AuthStore::new(Database::from_pool(pool));
+        let mut tx = store.begin().await.unwrap();
+
+        let (role,): (String,) = sqlx::query_as("SELECT current_user::text")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+
+        assert_eq!(role, "stockshift_app");
+    }
 }

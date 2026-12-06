@@ -102,7 +102,7 @@ Modules talk only through another crate's `lib.rs` — never through its tables 
 - Adding a permission: a variant in `permission_catalog!` (`platform::auth::permission`) + an INSERT into `permissions` in a new migration. A test fails when they drift; unknown codes from the DB are dropped (denied), never a panic.
 - CSRF: every write (non-GET/HEAD/OPTIONS) passes `reject_cross_origin_writes` — a foreign `Origin`, or `Sec-Fetch-Site: cross-site`, gets 403. Allowed origins come from `ALLOWED_ORIGINS`.
 - Session cookie `stockshift_session`: HttpOnly, SameSite=Lax, Path=/, Max-Age 30 days, Secure unless `COOKIE_SECURE=false` (local plain HTTP only; anything but `true`/`false` fails startup).
-- The auth extractor records `tenant_id` and `user_id` on the request span, so every log line of an authenticated request carries them.
+- The auth extractor records `tenant_id` and `user_id` on the request span, so every log line of an authenticated request carries them. Not yet covered by a test: `verify.sh` must check it once login exists (slice 1, step 4).
 - Each module has its own `thiserror` enum; `From<ModuleError> for AppError` maps it with an exhaustive `match`. Error bodies use `application/problem+json`.
 - Payment webhooks: signature verified, idempotent by `UNIQUE (provider, event_id)`.
 - Side effects (audit, webhooks out, notifications) go through an outbox row written in the same transaction.

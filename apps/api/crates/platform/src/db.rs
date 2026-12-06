@@ -5,7 +5,7 @@ use crate::auth::AuthContext;
 
 /// Switches to the role created in 0001_foundation.sql. It has no BYPASSRLS,
 /// so RLS applies even when the login role is a superuser (local dev, tests).
-const SET_APP_ROLE: &str = "SET LOCAL ROLE stockshift_app";
+pub(crate) const SET_APP_ROLE: &str = "SET LOCAL ROLE stockshift_app";
 
 /// Tables allowed to live without RLS. Keep this list tiny and justified.
 const RLS_EXEMPT_TABLES: &[&str] = &["_sqlx_migrations"];

@@ -55,6 +55,11 @@ async fn serve() -> Result<(), StartupError> {
     let db = Database::connect(&config.database_url).await?;
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
     tracing::info!(addr = %config.bind_addr, "listening");
+    if config.allowed_origins.is_empty() {
+        tracing::warn!(
+            "ALLOWED_ORIGINS is empty: browsers send Origin on every write, so web signup/login will get 403"
+        );
+    }
     let state = app::AppState::new(
         db,
         session_cookie(&config),
