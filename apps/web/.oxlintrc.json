@@ -1,0 +1,106 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "typescript",
+    "react",
+    "import",
+    "unicorn",
+    "jsx-a11y",
+    "oxc"
+  ],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "env": {
+    "browser": true,
+    "es2024": true
+  },
+  "ignorePatterns": [
+    "dist",
+    "node_modules"
+  ],
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react/react-in-jsx-scope": "off",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-return": "error",
+    "import/no-cycle": "error",
+    "unicorn/filename-case": [
+      "error",
+      {
+        "case": "kebabCase"
+      }
+    ],
+    "import/no-unassigned-import": [
+      "error",
+      {
+        "allow": [
+          "**/*.css"
+        ]
+      }
+    ],
+    "feature-boundaries/no-cross-feature-imports": "error"
+  },
+  "overrides": [
+    {
+      "files": [
+        "src/components/**",
+        "src/hooks/**",
+        "src/lib/**",
+        "src/stores/**",
+        "src/types/**",
+        "src/utils/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/features/**",
+                  "@/app",
+                  "@/app/**",
+                  "**/features/**",
+                  "**/app/**"
+                ],
+                "message": "Shared code (components, hooks, lib, stores, types, utils) must not import features or app. Flow is shared -> features -> app (CLAUDE.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/features/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/app",
+                  "@/app/**",
+                  "**/app/**"
+                ],
+                "message": "Features must not import app. Compose features in app/routes instead (CLAUDE.md)."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "jsPlugins": [
+    "./lint/feature-boundaries.js"
+  ]
+}

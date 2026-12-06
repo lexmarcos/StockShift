@@ -38,11 +38,11 @@ src/
 - A feature never imports another feature. Compose them in `app/routes`, passing data and callbacks through props.
 - `@/` alias across folders; relative imports inside a feature.
 - No barrel files in features: import the file directly (`@/features/products/api/get-products`). Barrels break Vite tree-shaking.
-- Enforced by ESLint `import/no-restricted-paths` (one zone per feature — add a zone when creating a feature) and `import/no-cycle`.
+- Enforced by oxlint (`.oxlintrc.json`): `no-restricted-imports` overrides block shared → features/app and features → app; `import/no-cycle` blocks cycles; the project rule `feature-boundaries/no-cross-feature-imports` (`lint/feature-boundaries.js`) blocks any import from one feature into another — alias, relative path, re-export or dynamic `import()` — with no per-feature config.
 
 ### Naming
 
-- Files and folders in kebab-case (`check-file` lint). `__tests__` is the only exception.
+- Files in kebab-case (oxlint `unicorn/filename-case`). Folders in kebab-case too (convention, not linted). `__tests__` is the only exception.
 - Components: PascalCase named exports. Route modules: `default` export + optional `clientLoader` and `ErrorBoundary`.
 - Hooks `useX`, query options `getXQueryOptions`, schemas `xInputSchema`, input types `XInput`.
 
@@ -81,6 +81,8 @@ All components live in `src/components/ui/`. **Always use them** to build screen
 
 Do **not** add utility classes that override the component's built-in styling — no custom colors, typography, border radius, spacing, or shadows. The design system already handles these. Only use layout/positioning classes (flex, grid, gap, width, height, padding, margin) to compose components into screens.
 
+Project setup (`components.json`): style `base-luma`, base **Base UI** (custom triggers use `render`, not `asChild`), icons **Hugeicons** (`@hugeicons/react`), `cn` from the `cn` package. Add components with `bunx --bun shadcn@latest add <name>` and follow the `shadcn` skill in `.claude/skills/`.
+
 ## Code style
 
 - Functions: 4-20 lines. Split if longer.
@@ -116,6 +118,14 @@ Do **not** add utility classes that override the component's built-in styling �
 ## Formatting
 
 - `bun run format` (prettier + prettier-plugin-tailwindcss). Don't discuss style.
+
+## Checks
+
+- `bun run check` = `typecheck` (`tsc -b`, TypeScript 7) + `lint` (oxlint `--type-aware --deny-warnings`) + `format:check` + `test` + `build`.
+- `scripts/check.sh` runs it from any shell. The Claude Code hook `.claude/hooks/guard-commit.sh` runs it before every `git commit` Claude makes with changes under `apps/web` and blocks the commit on failure. Commits typed by hand bypass the hook — run `scripts/check.sh` yourself.
+- Commits that change `lint/`, `.oxlintrc.json`, `tsconfig*.json`, `.prettierrc`/`.prettierignore`, `scripts/`, the `scripts` block of `package.json`, or modify/delete an existing test need the user's approval (the hook asks).
+- Typecheck must be `tsc -b`: the root `tsconfig.json` has `"files": []`, so `tsc --noEmit` checks nothing and passes on type errors.
+- Linter is oxlint, not ESLint: typescript-eslint doesn't support TS 7. Type-aware rules come from `oxlint-tsgolint` (built on typescript-go).
 
 ## Logging
 
