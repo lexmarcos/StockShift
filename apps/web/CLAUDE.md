@@ -117,7 +117,7 @@ Project setup (`components.json`): style `base-luma`, base **Base UI** (custom t
 
 ## Formatting
 
-- `bun run format` (oxfmt, Prettier-compatible; config in `.oxfmtrc.json`). Formats TS/TSX/JS, JSON, CSS and Markdown, and sorts Tailwind classes in `className`, `cn()` and `cva()`. Don't discuss style.
+- `bun run format` (oxfmt, Prettier-compatible; config in `.oxfmtrc.json`). Formats TS/TSX/JS, JSON, CSS and Markdown, sorts Tailwind classes in `className`, `cn()` and `cva()`, and sorts imports (Node built-ins → packages → `@/` internal → relative, alphabetical, blank line between groups). Don't discuss style.
 
 ## Checks
 

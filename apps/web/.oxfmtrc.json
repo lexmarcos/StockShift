@@ -7,6 +7,10 @@
   "trailingComma": "es5",
   "printWidth": 80,
   "sortPackageJson": false,
+  "sortImports": {
+    "internalPattern": ["@/"],
+    "newlinesBetween": true
+  },
   "sortTailwindcss": {
     "stylesheet": "src/index.css",
     "functions": ["cn", "cva"]
