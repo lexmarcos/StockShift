@@ -12,14 +12,18 @@ publish = false
 kernel = { path = "crates/kernel" }
 platform = { path = "crates/platform" }
 
+argon2 = "0.6.0"
 axum = "0.8.9"
+base64 = "0.23.1"
+getrandom = "0.4.3"
 proptest = "1.12.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls", "macros", "migrate", "uuid", "time", "json"] }
 thiserror = "2.0.21"
 time = { version = "0.3", features = ["serde"] }
-tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "signal", "net"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "signal", "net", "sync", "time"] }
 tower = "0.5.3"
 tower-http = { version = "0.7.1", features = ["trace", "request-id", "util"] }
 tracing = "0.1.44"
@@ -27,6 +31,10 @@ tracing-subscriber = { version = "0.3.23", features = ["json", "env-filter"] }
 utoipa = { version = "6.0.0", features = ["uuid", "time"] }
 utoipa-axum = "0.3.0"
 uuid = { version = "1.29.3", features = ["v7", "serde"] }
+
+# argon2 unoptimized takes ~10x longer; dev servers and tests would crawl.
+[profile.dev.package.argon2]
+opt-level = 3
 
 # Guards from CLAUDE.md "Code style": these turn conventions into compile errors.
 [workspace.lints.rust]

@@ -66,6 +66,11 @@ Modules talk only through another crate's `lib.rs` — never through its tables 
 - Sessions live in Postgres: random 256-bit token in an HttpOnly cookie; only its SHA-256 is stored. Logout, role changes and disabling a user take effect on the next request. Sessions die after 30 days, or 7 days idle.
 - One user belongs to one company; email is unique system-wide and stored normalized (lowercase, trimmed — enforced by a CHECK).
 - `password_hash` only accepts argon2id hashes (CHECK on the `$argon2id$` prefix), so plaintext can't be stored by mistake.
+- Primitives live in `platform::auth`:
+  - `Password` (10–128 chars) and `PasswordHash` never print their content (`Debug` = `[REDACTED]`, no `Display`/`Serialize`). Error messages carry lengths, never secrets — the one exception to "include the offending value".
+  - `PasswordHasher` (inject via `AppState`) runs argon2id at `HashCost::PRODUCTION` (OWASP minimum) on the blocking pool, one slot per CPU; a caller that can't get a slot in 5 s gets `PasswordError::Busy` (→ 503). `verify(password, None)` for an unknown email still hashes against a decoy, so timing doesn't reveal which emails exist.
+  - `SessionToken`: 32 bytes from the OS RNG, 43-char base64url in the cookie, strict canonical parsing; `hash()` = SHA-256, the only form that reaches the DB.
+  - Tests use `HashCost::FAST_FOR_TESTS` (behind `test-support`). `argon2` is built with `opt-level = 3` in dev so debug servers stay usable.
 - Permissions are a closed catalog (`permissions` table = Rust enum, test-checked). Roles are per company: four defaults (`owner`, `manager`, `stock_operator`, `seller`) plus custom ones. `owner` implicitly holds every permission, so new permissions need no backfill.
 - Role assignments apply to all warehouses until the warehouses module adds scope.
 - Foreign keys are composite with `tenant_id` (`(tenant_id, product_id)`), so a cross-tenant reference can't exist even outside RLS.
