@@ -1,0 +1,14 @@
+# Local Postgres for dev and `cargo test` (sqlx::test creates one database per test).
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: stockshift
+      POSTGRES_PASSWORD: stockshift
+      POSTGRES_DB: stockshift
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+volumes:
+  pgdata:

@@ -1,0 +1,84 @@
+//! Composition root: the only crate that knows every module.
+//!
+//! Usage: `stockshift-server [serve|migrate|openapi]` (default `serve`).
+
+mod app;
+mod config;
+mod health;
+
+use std::io::Write;
+use std::process::ExitCode;
+
+use platform::db::Database;
+
+use crate::config::Config;
+
+#[derive(Debug, thiserror::Error)]
+enum StartupError {
+    #[error(transparent)]
+    Config(#[from] config::ConfigError),
+    #[error(transparent)]
+    Telemetry(#[from] platform::telemetry::TelemetryError),
+    #[error(transparent)]
+    Db(#[from] platform::db::DbError),
+    #[error("io error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("unknown command {0:?}, expected one of: serve, migrate, openapi")]
+    UnknownCommand(String),
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let command = std::env::args()
+        .nth(1)
+        .unwrap_or_else(|| "serve".to_owned());
+    match run(&command).await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            // Telemetry may not be installed yet, so report on stderr directly.
+            let _ = writeln!(std::io::stderr(), "error: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run(command: &str) -> Result<(), StartupError> {
+    match command {
+        "serve" => serve().await,
+        "migrate" => migrate().await,
+        "openapi" => write_openapi(),
+        other => Err(StartupError::UnknownCommand(other.to_owned())),
+    }
+}
+
+async fn serve() -> Result<(), StartupError> {
+    let config = Config::from_env()?;
+    platform::telemetry::init()?;
+    let db = Database::connect(&config.database_url).await?;
+    let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
+    tracing::info!(addr = %config.bind_addr, "listening");
+    axum::serve(listener, app::router(app::AppState { db }))
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+    Ok(())
+}
+
+async fn migrate() -> Result<(), StartupError> {
+    let config = Config::from_env()?;
+    Database::connect(&config.database_url)
+        .await?
+        .migrate()
+        .await?;
+    Ok(())
+}
+
+fn write_openapi() -> Result<(), StartupError> {
+    std::io::stdout().write_all(app::openapi_json().as_bytes())?;
+    Ok(())
+}
+
+async fn shutdown_signal() {
+    if let Err(error) = tokio::signal::ctrl_c().await {
+        tracing::error!(%error, "failed to listen for shutdown signal");
+    }
+}
