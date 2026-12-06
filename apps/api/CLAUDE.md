@@ -16,7 +16,7 @@ apps/api/
   bin/server/                # composition root: config, AppState, router, workers
   crates/
     kernel/                  # ids, Quantity, Money, Clock, base errors — no I/O deps
-    platform/                # TenantTx (RLS), auth (JWT, Authorized<P>), AppError → HTTP, outbox, telemetry
+    platform/                # TenantTx (RLS), auth (Postgres sessions, Authorized<P>), AppError → HTTP, outbox, telemetry
     identity/  {domain,module}   # tenants, users, roles, permissions, login
     catalog/   {domain,module}   # products, categories, brands, barcodes, prices
     inventory/ {domain,module}   # warehouses, batches, balances, ledger, adjustments, counts
@@ -58,6 +58,16 @@ Modules talk only through another crate's `lib.rs` — never through its tables 
 - The app connects with a role without `BYPASSRLS`; only migrations use the owner role.
 - Modules never see `PgPool`, only `platform::db::Database`. The only way to get a transaction is `TenantTx::begin(&db, &auth)`, which runs `SET LOCAL ROLE stockshift_app` (NOBYPASSRLS, so RLS applies even to a superuser login) and sets `app.tenant_id` locally.
 - `AuthContext` is built only by the auth layer. `AuthContext::for_tests` sits behind the `platform/test-support` feature — enable it in `[dev-dependencies]` only.
+- **Pre-tenant door.** Signup, login and session resolution run before the tenant is known, so they can't use `TenantTx`. They call `auth_*` SECURITY DEFINER functions (migration 0002) owned by `stockshift_auth` (NOLOGIN + BYPASSRLS — the only role that bypasses RLS). The app role has EXECUTE on them and no direct access to `users`, `sessions` or `login_attempts`. Every SECURITY DEFINER function must be owned by `stockshift_auth`, pin `search_path`, and revoke EXECUTE from PUBLIC — `security_definer_violations()` is asserted empty by a test.
+- **Tests that touch RLS or privileges run as the app role** (`SET LOCAL ROLE stockshift_app`). The compose login is a superuser and bypasses both, so a test run as it proves nothing.
+
+### Authentication
+
+- Sessions live in Postgres: random 256-bit token in an HttpOnly cookie; only its SHA-256 is stored. Logout, role changes and disabling a user take effect on the next request. Sessions die after 30 days, or 7 days idle.
+- One user belongs to one company; email is unique system-wide and stored normalized (lowercase, trimmed — enforced by a CHECK).
+- `password_hash` only accepts argon2id hashes (CHECK on the `$argon2id$` prefix), so plaintext can't be stored by mistake.
+- Permissions are a closed catalog (`permissions` table = Rust enum, test-checked). Roles are per company: four defaults (`owner`, `manager`, `stock_operator`, `seller`) plus custom ones. `owner` implicitly holds every permission, so new permissions need no backfill.
+- Role assignments apply to all warehouses until the warehouses module adds scope.
 - Foreign keys are composite with `tenant_id` (`(tenant_id, product_id)`), so a cross-tenant reference can't exist even outside RLS.
 - A test fails if any table lacks RLS enabled + forced (only `_sqlx_migrations` is exempt).
 

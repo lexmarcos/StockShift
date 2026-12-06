@@ -64,7 +64,36 @@ impl Database {
         .await?;
         Ok(rows.into_iter().map(|(name,)| name).collect())
     }
+
+    /// SECURITY DEFINER functions that break the pre-tenant rules (migration
+    /// 0002): owner must be `stockshift_auth`, `search_path` pinned, and
+    /// PUBLIC must not execute them. A test expects none.
+    pub async fn security_definer_violations(&self) -> Result<Vec<String>, DbError> {
+        let rows: Vec<(String,)> = sqlx::query_as(
+            "SELECT p.proname || ': ' || concat_ws(', ',
+                 CASE WHEN pg_get_userbyid(p.proowner) <> $1
+                      THEN 'owner is ' || pg_get_userbyid(p.proowner) END,
+                 CASE WHEN NOT coalesce(array_to_string(p.proconfig, ',') LIKE '%search_path=%', false)
+                      THEN 'search_path not pinned' END,
+                 CASE WHEN has_function_privilege('public', p.oid, 'EXECUTE')
+                      THEN 'PUBLIC can execute' END)
+             FROM pg_proc p
+             JOIN pg_namespace n ON n.oid = p.pronamespace
+             WHERE n.nspname = 'public' AND p.prosecdef
+               AND (pg_get_userbyid(p.proowner) <> $1
+                    OR NOT coalesce(array_to_string(p.proconfig, ',') LIKE '%search_path=%', false)
+                    OR has_function_privilege('public', p.oid, 'EXECUTE'))
+             ORDER BY 1",
+        )
+        .bind(DEFINER_OWNER)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(|(problem,)| problem).collect())
+    }
 }
+
+/// Owns every SECURITY DEFINER function: NOLOGIN + BYPASSRLS (migration 0002).
+const DEFINER_OWNER: &str = "stockshift_auth";
 
 /// Transaction scoped to one tenant: switches to the RLS-bound role and sets
 /// `app.tenant_id`, both `LOCAL`, so nothing leaks to the next pool user.
