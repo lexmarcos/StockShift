@@ -2,16 +2,12 @@
 //!
 //! Usage: `stockshift-server [serve|migrate|openapi]` (default `serve`).
 
-mod app;
-mod config;
-mod health;
-
 use std::io::Write;
 use std::process::ExitCode;
 
 use platform::db::Database;
-
-use crate::config::Config;
+use stockshift_server::app;
+use stockshift_server::config::{self, Config};
 
 #[derive(Debug, thiserror::Error)]
 enum StartupError {

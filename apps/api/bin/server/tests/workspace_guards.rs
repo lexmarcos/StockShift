@@ -71,3 +71,43 @@ fn test_support_feature_is_only_enabled_by_dev_dependencies() {
         "{TEST_ONLY_FEATURE} leaked outside dev-dependencies: {found:#?}"
     );
 }
+
+/// True when the manifest has a `[lints]` table whose body sets `workspace = true`.
+fn inherits_workspace_lints(manifest: &str) -> bool {
+    let Some((_, after)) = manifest.split_once("\n[lints]") else {
+        return false;
+    };
+    let table_body = after.split("\n[").next().unwrap_or_default();
+    table_body
+        .lines()
+        .any(|line| line.replace(' ', "") == "workspace=true")
+}
+
+/// The deny lints (unwrap, panic, unsafe…) live in the root `[workspace.lints]`;
+/// a member that drops `[lints] workspace = true` silently opts out of all of them.
+#[test]
+fn every_member_inherits_workspace_lints() {
+    let metadata = workspace_metadata();
+    let opted_out: Vec<String> = metadata["packages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|package| package["manifest_path"].as_str().unwrap().to_owned())
+        .filter(|path| !inherits_workspace_lints(&std::fs::read_to_string(path).unwrap()))
+        .collect();
+    assert!(
+        opted_out.is_empty(),
+        "members without `[lints] workspace = true`: {opted_out:#?}"
+    );
+}
+
+#[test]
+fn lints_parser_rejects_a_missing_or_disabled_table() {
+    assert!(inherits_workspace_lints(
+        "[package]\nname = \"x\"\n\n[lints]\nworkspace = true\n"
+    ));
+    assert!(!inherits_workspace_lints("[package]\nname = \"x\"\n"));
+    assert!(!inherits_workspace_lints(
+        "[package]\n\n[lints]\n\n[dependencies]\nworkspace = true\n"
+    ));
+}

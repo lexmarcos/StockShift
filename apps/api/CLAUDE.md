@@ -91,20 +91,24 @@ utoipa generates `openapi.json`; the web app generates its TS types from it. A t
 ## Commands
 
 ```
+scripts/check.sh                                 # fmt + clippy + tests (what the commit hook runs)
+scripts/verify.sh                                # boot the real server and smoke-test it
 cp .env.example .env && set -a && . ./.env && set +a
-docker compose -p stockshift up -d postgres      # Postgres on 127.0.0.1:55432
+docker compose -p stockshift up -d --wait postgres   # Postgres on 127.0.0.1:55432
 cargo run -p stockshift-server -- migrate        # apply migrations/
 cargo run -p stockshift-server                   # serve on BIND_ADDR
 cargo run -p stockshift-server -- openapi > openapi.json   # after any route/DTO change
 ```
 
-## Before committing
+## Verification
 
-No CI yet — everything runs locally. Commit only when this passes:
+No CI yet — everything runs locally.
 
-```
-cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
-```
+- **Enforced:** `scripts/check.sh` = fmt + clippy + tests. The Claude Code hook `.claude/hooks/guard-commit.sh` runs it before every `git commit` Claude runs that has changes under `apps/api`, and **blocks the commit** if it fails or if the hook itself errors (fail closed). Commits typed by hand in a terminal bypass it — run `scripts/check.sh` yourself.
+- **Required, not enforced:** runtime changes also go through the `verify-api` skill (`scripts/verify.sh`) — the real server, booted and called over HTTP.
+- **Checks can't be weakened by the change they judge.** Commits that touch any `.claude/`, `scripts/`, `clippy.toml`, the root `Cargo.toml`, any `CLAUDE.md`, or modify/delete an existing file under `*/tests/` need the user's approval (the hook asks; Edit on those files asks too). Adding new tests never needs approval.
+- **Not covered by the hook — never do these to get green:** add `#[allow(clippy::…)]` / `#[expect]` in `src`, edit or delete `#[cfg(test)]` tests inside `src`, or edit an existing migration (add a new one instead).
+- A failing check means fixing the code, never the check. **After 3 failed fix rounds, stop and ask the user** with what was tried.
 
 ## Code style
 
@@ -127,9 +131,14 @@ cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
 
 ## Tests
 
-- Run with: `cargo test --workspace` (needs `DATABASE_URL` from `.env` and the compose Postgres running; `sqlx::test` creates one database per test).
-- A guard test must fail when its guard is removed — check it once by disabling the guard.
+- Run with: `scripts/check.sh` (starts Postgres, loads `.env`), or `cargo test --workspace` with `DATABASE_URL` set; `sqlx::test` creates one database per test.
+- A guard test must fail when its guard is removed — check it once by disabling the guard (mutation check).
 - Every new function gets a test. Bug fixes get a regression test.
+- Prefer tests that are hard to fool, in this order:
+  - **HTTP tests** (`bin/server/tests/http_api.rs`): real router + middleware + Postgres via `tower::ServiceExt::oneshot`. Every route gets one.
+  - **Property tests** (`proptest`, `tests/properties.rs` per crate): state a rule that holds for any input — invariants (stock never negative, `sum(ledger) == balance`), idempotency (same key twice = once), round-trips (JSON in/out). Generators must hit the edges (0, ±1, min, max): see `edge_biased_i64` — plain `any::<i64>()` missed a `< 0` vs `<= 0` bug.
+  - Unit tests for pure domain rules.
+- Flaky tests: never skip, add sleeps, or retry until green. Find the root cause; if you can't, delete the test and say why in the commit message.
 - Database: real Postgres per test (`#[sqlx::test]`). Never fake the database — RLS, constraints and privileges are part of the behavior.
 - External I/O (payment gateway, storage, clock): named fake structs implementing the port trait, not inline stubs.
 - Every invariant above has a test that tries to break it (cross-tenant read, negative stock, concurrent sales, duplicate webhook, expired batch sale).

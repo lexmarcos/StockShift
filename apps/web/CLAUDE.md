@@ -105,6 +105,8 @@ Do **not** add utility classes that override the component's built-in styling â€
 - Every new function gets a test. Bug fixes get a regression test.
 - Mock external I/O with named classes, not inline stubs.
 - Tests must be F.I.R.S.T.
+- Flaky tests: never skip, add sleeps, or retry until green. Find the root cause; if you can't, delete the test and say why in the commit message.
+- A failing check means fixing the code, never the check. After 3 failed fix rounds, stop and ask the user with what was tried.
 
 ## Dependencies
 

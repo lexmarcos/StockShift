@@ -1,0 +1,5 @@
+//! Composition root as a library, so integration tests drive the real router.
+
+pub mod app;
+pub mod config;
+mod health;
