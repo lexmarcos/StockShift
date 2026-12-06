@@ -30,10 +30,36 @@
     "import/no-unassigned-import": [
       "error",
       {
-        "allow": ["**/*.css"]
+        "allow": ["**/*.css", "@testing-library/jest-dom/vitest"]
       }
     ],
-    "feature-boundaries/no-cross-feature-imports": "error"
+    "feature-boundaries/no-cross-feature-imports": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "group": [
+              "@/components/ui/dialog",
+              "@/components/ui/alert-dialog",
+              "@/components/ui/drawer",
+              "@/components/ui/sheet",
+              "@/components/ui/select",
+              "@/components/ui/native-select",
+              "@/components/ui/dropdown-menu",
+              "**/ui/dialog",
+              "**/ui/alert-dialog",
+              "**/ui/drawer",
+              "**/ui/sheet",
+              "**/ui/select",
+              "**/ui/native-select",
+              "**/ui/dropdown-menu"
+            ],
+            "message": "Mobile first (CLAUDE.md): use ResponsiveOverlay, ResponsiveSelect or ActionMenu from src/components instead of the raw overlay/select/menu primitives."
+          }
+        ]
+      }
+    ]
   },
   "overrides": [
     {
@@ -59,6 +85,25 @@
                   "**/app/**"
                 ],
                 "message": "Shared code (components, hooks, lib, stores, types, utils) must not import features or app. Flow is shared -> features -> app (CLAUDE.md)."
+              },
+              {
+                "group": [
+                  "@/components/ui/dialog",
+                  "@/components/ui/alert-dialog",
+                  "@/components/ui/drawer",
+                  "@/components/ui/sheet",
+                  "@/components/ui/select",
+                  "@/components/ui/native-select",
+                  "@/components/ui/dropdown-menu",
+                  "**/ui/dialog",
+                  "**/ui/alert-dialog",
+                  "**/ui/drawer",
+                  "**/ui/sheet",
+                  "**/ui/select",
+                  "**/ui/native-select",
+                  "**/ui/dropdown-menu"
+                ],
+                "message": "Mobile first (CLAUDE.md): use ResponsiveOverlay, ResponsiveSelect or ActionMenu from src/components instead of the raw overlay/select/menu primitives."
               }
             ]
           }
@@ -75,6 +120,52 @@
               {
                 "group": ["@/app", "@/app/**", "**/app/**"],
                 "message": "Features must not import app. Compose features in app/routes instead (CLAUDE.md)."
+              },
+              {
+                "group": [
+                  "@/components/ui/dialog",
+                  "@/components/ui/alert-dialog",
+                  "@/components/ui/drawer",
+                  "@/components/ui/sheet",
+                  "@/components/ui/select",
+                  "@/components/ui/native-select",
+                  "@/components/ui/dropdown-menu",
+                  "**/ui/dialog",
+                  "**/ui/alert-dialog",
+                  "**/ui/drawer",
+                  "**/ui/sheet",
+                  "**/ui/select",
+                  "**/ui/native-select",
+                  "**/ui/dropdown-menu"
+                ],
+                "message": "Mobile first (CLAUDE.md): use ResponsiveOverlay, ResponsiveSelect or ActionMenu from src/components instead of the raw overlay/select/menu primitives."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/components/ui/**",
+        "src/components/responsive-overlay/**",
+        "src/components/responsive-select/**",
+        "src/components/action-menu/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/features/**",
+                  "@/app",
+                  "@/app/**",
+                  "**/features/**",
+                  "**/app/**"
+                ],
+                "message": "Shared code (components, hooks, lib, stores, types, utils) must not import features or app. Flow is shared -> features -> app (CLAUDE.md)."
               }
             ]
           }

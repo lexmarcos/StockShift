@@ -131,6 +131,29 @@ Project setup (`components.json`): style `base-luma`, base **Base UI** (custom t
 
 - Structured console for debugging; plain text only for CLI output.
 
-## Responsive overlays
+## Mobile first
 
-Use `ResponsiveOverlay` from `src/components/responsive-overlay/responsive-overlay.tsx` for form/task overlays. It renders a centered `Dialog` on desktop and a swipeable bottom `Drawer` on mobile; keep `open` state and close/reset rules in the feature component or hook that owns the overlay (e.g. `useDisclosure`).
+Every screen is designed for a phone first, then adapted up. Two signals, from `src/hooks/use-device-traits.ts`:
+
+- **Input device → controls.** `useCoarsePointer()` (`pointer: coarse`, phones and tablets): native `<select>`, action sheets, 44px touch targets.
+- **Viewport width → overlays and layout.** `useCompactViewport()` (< `md`, 768px): bottom drawers. Navigation switches at `lg` (1024px, `TAB_BAR_VIEWPORT_QUERY`).
+
+Building blocks (`src/components/`) — screens never use the raw primitives (`ui/dialog`, `alert-dialog`, `drawer`, `sheet`, `select`, `native-select`, `dropdown-menu`); oxlint blocks those imports outside these wrappers:
+
+| Need               | Use                            | Phone / touch                                                | Desktop / mouse |
+| ------------------ | ------------------------------ | ------------------------------------------------------------ | --------------- |
+| Form or task panel | `ResponsiveOverlay`            | bottom drawer, closes with X or swipe down                   | centered dialog |
+| Blocking flow      | `ResponsiveOverlay fullscreen` | full-screen modal (the only modal allowed on phones), X only | centered dialog |
+| Pick one option    | `ResponsiveSelect`             | OS-native picker (`<select>`)                                | shadcn `Select` |
+| Row/item actions   | `ActionMenu`                   | action sheet: big buttons + "Cancelar", X/swipe to close     | `DropdownMenu`  |
+
+Rules:
+
+- **Thumb reach.** Primary actions go at the bottom on phones: overlay `footer`, or a bottom bar on pages. Never only at the top.
+- **Touch targets.** Buttons get `min-h-11`/`min-w-11` (44px) on touch screens from `button.tsx` itself — don't shrink them.
+- **Navigation.** Below `lg`: bottom tab bar (max 5 sections; the 5th is "Mais", opening a drawer with the rest). From `lg` up: shadcn `Sidebar` with the same sections. (Built with the router.)
+- **Safe areas.** `index.html` has `viewport-fit=cover`; bottom-fixed UI uses `SAFE_AREA_BOTTOM` (`src/components/safe-area.ts`) so the home indicator never covers it.
+- **Copy** is pt-BR ("Fechar", "Cancelar", "Mais").
+- Keep `open` state and close/reset rules in the feature component or hook that owns the overlay.
+- **Tests** pick the device with `FakeMediaQueries.install({ [COARSE_POINTER_QUERY]: true })` (`src/testing/fake-media-queries.ts`) and cover both variants.
+- **Real-device check.** Swipe-to-close uses real touch events (synthetic ones are ignored), so verify gestures on an actual phone: `bun run dev --host` and open the LAN URL.
