@@ -59,13 +59,13 @@ src/
 
 ### State
 
-| Kind      | Tool                                  | Where                                      |
-| --------- | ------------------------------------- | ------------------------------------------ |
-| Component | `useState` / `useReducer`             | colocated; lift only when needed           |
-| Global    | zustand                               | `src/stores/` — only if truly app-wide     |
-| Server    | TanStack Query                        | `features/*/api/`                          |
-| Form      | react-hook-form + zod (shadcn `Form`) | schema imported from the endpoint file     |
-| URL       | router params / search params         | filters, pagination, selected ids          |
+| Kind      | Tool                                  | Where                                  |
+| --------- | ------------------------------------- | -------------------------------------- |
+| Component | `useState` / `useReducer`             | colocated; lift only when needed       |
+| Global    | zustand                               | `src/stores/` — only if truly app-wide |
+| Server    | TanStack Query                        | `features/*/api/`                      |
+| Form      | react-hook-form + zod (shadcn `Form`) | schema imported from the endpoint file |
+| URL       | router params / search params         | filters, pagination, selected ids      |
 
 ### Routing, auth, errors
 
@@ -117,13 +117,13 @@ Project setup (`components.json`): style `base-luma`, base **Base UI** (custom t
 
 ## Formatting
 
-- `bun run format` (prettier + prettier-plugin-tailwindcss). Don't discuss style.
+- `bun run format` (oxfmt, Prettier-compatible; config in `.oxfmtrc.json`). Formats TS/TSX/JS, JSON, CSS and Markdown, and sorts Tailwind classes in `className`, `cn()` and `cva()`. Don't discuss style.
 
 ## Checks
 
 - `bun run check` = `typecheck` (`tsc -b`, TypeScript 7) + `lint` (oxlint `--type-aware --deny-warnings`) + `format:check` + `test` + `build`.
 - `scripts/check.sh` runs it from any shell. The Claude Code hook `.claude/hooks/guard-commit.sh` runs it before every `git commit` Claude makes with changes under `apps/web` and blocks the commit on failure. Commits typed by hand bypass the hook — run `scripts/check.sh` yourself.
-- Commits that change `lint/`, `.oxlintrc.json`, `tsconfig*.json`, `.prettierrc`/`.prettierignore`, `scripts/`, the `scripts` block of `package.json`, or modify/delete an existing test need the user's approval (the hook asks).
+- Commits that change `lint/`, `.oxlintrc.json`, `tsconfig*.json`, `.oxfmtrc.json`, `scripts/`, the `scripts` block of `package.json`, or modify/delete an existing test need the user's approval (the hook asks).
 - Typecheck must be `tsc -b`: the root `tsconfig.json` has `"files": []`, so `tsc --noEmit` checks nothing and passes on type errors.
 - Linter is oxlint, not ESLint: typescript-eslint doesn't support TS 7. Type-aware rules come from `oxlint-tsgolint` (built on typescript-go).
 

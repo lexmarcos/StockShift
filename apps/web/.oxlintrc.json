@@ -1,13 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": [
-    "typescript",
-    "react",
-    "import",
-    "unicorn",
-    "jsx-a11y",
-    "oxc"
-  ],
+  "plugins": ["typescript", "react", "import", "unicorn", "jsx-a11y", "oxc"],
   "categories": {
     "correctness": "error",
     "suspicious": "error"
@@ -16,10 +9,7 @@
     "browser": true,
     "es2024": true
   },
-  "ignorePatterns": [
-    "dist",
-    "node_modules"
-  ],
+  "ignorePatterns": ["dist", "node_modules"],
   "rules": {
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
@@ -40,9 +30,7 @@
     "import/no-unassigned-import": [
       "error",
       {
-        "allow": [
-          "**/*.css"
-        ]
+        "allow": ["**/*.css"]
       }
     ],
     "feature-boundaries/no-cross-feature-imports": "error"
@@ -78,20 +66,14 @@
       }
     },
     {
-      "files": [
-        "src/features/**"
-      ],
+      "files": ["src/features/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
           {
             "patterns": [
               {
-                "group": [
-                  "@/app",
-                  "@/app/**",
-                  "**/app/**"
-                ],
+                "group": ["@/app", "@/app/**", "**/app/**"],
                 "message": "Features must not import app. Compose features in app/routes instead (CLAUDE.md)."
               }
             ]
@@ -100,7 +82,5 @@
       }
     }
   ],
-  "jsPlugins": [
-    "./lint/feature-boundaries.js"
-  ]
+  "jsPlugins": ["./lint/feature-boundaries.js"]
 }
