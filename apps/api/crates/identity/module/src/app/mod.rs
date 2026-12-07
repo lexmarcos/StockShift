@@ -1,6 +1,10 @@
 //! Use cases. Each takes its dependencies explicitly; HTTP lives in `http`.
 
 mod change_password;
+pub(crate) mod manage;
+pub(crate) mod roles;
+pub(crate) mod users;
+pub(crate) mod views;
 
 use std::fmt;
 use std::net::IpAddr;

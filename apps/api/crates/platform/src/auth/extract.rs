@@ -60,7 +60,45 @@ where
     }
 }
 
-/// Proof that the caller holds permission `P`. Use cases take it (or its
+/// What `Authorized<P>` checks: one permission (`require::X`) or a
+/// combination such as [`AnyOf`].
+pub trait PermissionRule {
+    fn is_met(context: &AuthContext) -> bool;
+    /// The 403 for a caller who doesn't meet the rule; names what's missing.
+    fn rejection() -> AppError;
+}
+
+impl<P: RequiredPermission> PermissionRule for P {
+    fn is_met(context: &AuthContext) -> bool {
+        context.has(P::PERMISSION)
+    }
+
+    fn rejection() -> AppError {
+        AppError::MissingPermission(P::PERMISSION.code())
+    }
+}
+
+/// Met by holding either permission. For read-only views two kinds of
+/// manager both need, e.g. the role list (users.manage to assign roles,
+/// roles.manage to edit them):
+///
+/// ```ignore
+/// async fn list(proof: Authorized<AnyOf<require::UsersManage, require::RolesManage>>) { .. }
+/// ```
+#[derive(Debug)]
+pub struct AnyOf<A, B>(PhantomData<(A, B)>);
+
+impl<A: RequiredPermission, B: RequiredPermission> PermissionRule for AnyOf<A, B> {
+    fn is_met(context: &AuthContext) -> bool {
+        context.has(A::PERMISSION) || context.has(B::PERMISSION)
+    }
+
+    fn rejection() -> AppError {
+        AppError::MissingAnyPermission(A::PERMISSION.code(), B::PERMISSION.code())
+    }
+}
+
+/// Proof that the caller meets permission rule `P`. Use cases take it (or its
 /// context) as a parameter, so they can't be called without the check.
 #[derive(Debug)]
 pub struct Authorized<P> {
@@ -78,14 +116,14 @@ impl<S, P> FromRequestParts<S> for Authorized<P>
 where
     AuthStore: FromRef<S>,
     S: Send + Sync,
-    P: RequiredPermission + Send,
+    P: PermissionRule + Send,
 {
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         let context = AuthContext::from_request_parts(parts, state).await?;
-        if !context.has(P::PERMISSION) {
-            return Err(AppError::MissingPermission(P::PERMISSION.code()));
+        if !P::is_met(&context) {
+            return Err(P::rejection());
         }
         Ok(Self {
             context,

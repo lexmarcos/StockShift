@@ -111,6 +111,20 @@ async fn every_login_failure_looks_the_same(pool: PgPool) {
     let app = support::app(pool.clone());
     signup(&app, "ana@acme.test").await;
     signup(&app, "bia@acme.test").await;
+    // Bia's company needs another active owner, or migration 0006 refuses
+    // to disable her.
+    sqlx::query(
+        "WITH backup AS (
+           INSERT INTO users (id, tenant_id, email, display_name, password_hash)
+           SELECT gen_random_uuid(), tenant_id, 'backup@acme.test', 'Backup', password_hash
+           FROM users WHERE email = 'bia@acme.test' RETURNING id, tenant_id)
+         INSERT INTO user_roles (tenant_id, user_id, role_id)
+         SELECT b.tenant_id, b.id, r.id FROM backup b
+         JOIN roles r ON r.tenant_id = b.tenant_id AND r.system_key = 'owner'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::query("UPDATE users SET status = 'disabled' WHERE email = 'bia@acme.test'")
         .execute(&pool)
         .await

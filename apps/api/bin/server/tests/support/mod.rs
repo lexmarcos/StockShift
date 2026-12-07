@@ -17,6 +17,8 @@ use stockshift_server::app::{AppState, HttpSecurity, router};
 
 /// HTTP helpers (requests, replies, signup/login/me) shared by the test binaries.
 pub mod client;
+/// Multi-member companies built through the management API.
+pub mod team;
 
 pub const WEB_ORIGIN: &str = "https://app.stockshift.test";
 pub const CLIENT_IP: [u8; 4] = [203, 0, 113, 7];

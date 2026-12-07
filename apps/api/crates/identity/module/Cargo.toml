@@ -13,7 +13,8 @@ axum.workspace = true
 serde.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
-time.workspace = true
+# rfc3339 timestamps in JSON (time::serde::rfc3339).
+time = { workspace = true, features = ["formatting", "parsing"] }
 tracing.workspace = true
 utoipa.workspace = true
 utoipa-axum.workspace = true

@@ -1,5 +1,14 @@
 //! `/auth/*` routes. Signup and login are public (listed in the server's
-//! PUBLIC_ROUTES); logout, me and password need a session.
+//! PUBLIC_ROUTES); logout, me and password need a session. User and role
+//! management live in `users` and `roles`, behind permissions.
+
+mod roles;
+mod users;
+
+pub use roles::{CreateRoleRequest, UpdateRoleRequest};
+pub use users::{
+    CreateUserRequest, CreatedUserResponse, TemporaryPasswordResponse, UpdateUserRequest,
+};
 
 use axum::extract::{FromRef, State};
 use axum::http::header::{HeaderMap, SET_COOKIE};
@@ -33,6 +42,14 @@ where
         .routes(routes!(logout))
         .routes(routes!(me))
         .routes(routes!(change_password))
+        .routes(routes!(users::list_users, users::create_user))
+        .routes(routes!(users::show_user, users::update_user))
+        .routes(routes!(users::disable_user))
+        .routes(routes!(users::enable_user))
+        .routes(routes!(users::reset_password))
+        .routes(routes!(roles::list_roles, roles::create_role))
+        .routes(routes!(roles::update_role, roles::delete_role))
+        .routes(routes!(roles::list_permissions))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

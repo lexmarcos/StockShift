@@ -1,8 +1,9 @@
-//! Identity: signup, login, logout, "who am I" and password change. Users, roles and
-//! permissions management arrive in slice 2.
+//! Identity: signup, login, logout, "who am I", password change, and the
+//! management of a company's users and roles.
 
 mod app;
 pub mod http;
+mod infra;
 
 pub use app::{
     ATTEMPT_RETENTION, IdentityDeps, LOGIN_WINDOW, MAX_FAILURES_PER_EMAIL, MAX_FAILURES_PER_IP,

@@ -115,6 +115,50 @@ NEW_TOKEN="$(awk '$6 == "stockshift_session" { print $7 }' "$OTHER_JAR")"
 [[ ${#NEW_TOKEN} == 43 ]] || fail "login with the new password set no session cookie"
 rm -f "$OTHER_JAR"
 
+# --- user management: create -> temporary password -> forced change -> disable ---
+api() { # <method> <expected-status> <path> <jar> [json-body]; prints the response body
+  local method="$1" expected="$2" path="$3" jar="$4" body="${5:-}" out status
+  out="$(mktemp -t stockshift-verify-body.XXXXXX)"
+  status="$(curl -s -o "$out" -w '%{http_code}' -X "$method" -b "$jar" -c "$jar" \
+    -H "Origin: $ORIGIN" -H "X-Forwarded-For: $CLIENT_IP" -H 'Content-Type: application/json' \
+    ${body:+-d "$body"} "$BASE_URL$path")"
+  [[ "$status" == "$expected" ]] || { rm -f "$out"; fail "$method $path returned $status, expected $expected"; }
+  echo "ok   $method $path -> $status" >&2
+  cat "$out"
+  rm -f "$out"
+}
+MEMBER_EMAIL="verify-member-$RUN_ID@stockshift.test"
+MEMBER_JAR="$(mktemp -t stockshift-verify-jar.XXXXXX)"
+SELLER_ROLE="$(api GET 200 /roles "$SIGNUP_JAR" | jq -r '.[] | select(.system_key == "seller") | .id')"
+CREATED="$(api POST 201 /users "$SIGNUP_JAR" \
+  "{\"email\":\"$MEMBER_EMAIL\",\"display_name\":\"Member\",\"role_ids\":[\"$SELLER_ROLE\"]}")"
+MEMBER_ID="$(jq -r .user.id <<<"$CREATED")"
+TEMP_PASSWORD="$(jq -r .temporary_password <<<"$CREATED")"
+[[ "$TEMP_PASSWORD" =~ ^[a-z2-9]{4}(-[a-z2-9]{4}){3}$ ]] || fail "POST /users returned no temporary password"
+write 204 /auth/login "$MEMBER_JAR" "{\"email\":\"$MEMBER_EMAIL\",\"password\":\"$TEMP_PASSWORD\"}"
+MEMBER_TOKEN="$(awk '$6 == "stockshift_session" { print $7 }' "$MEMBER_JAR")"
+[[ "$(must_change "$MEMBER_JAR")" == true ]] || fail "a temporary password did not require a change"
+api GET 403 /roles "$MEMBER_JAR" | jq -e '.detail == "password change required"' >/dev/null \
+  || fail "a pending password change did not block the member"
+MEMBER_PASSWORD="verify-member-secret-$RANDOM$RANDOM$RANDOM"
+write 204 /auth/password "$MEMBER_JAR" \
+  "{\"current_password\":\"$TEMP_PASSWORD\",\"new_password\":\"$MEMBER_PASSWORD\"}"
+[[ "$(me_status "$MEMBER_JAR")" == 200 && "$(must_change "$MEMBER_JAR")" == false ]] \
+  || fail "the member's session did not survive the forced change"
+echo "ok   member replaced the temporary password and kept the session"
+api POST 204 "/users/$MEMBER_ID/disable" "$SIGNUP_JAR" >/dev/null
+[[ "$(me_status "$MEMBER_JAR")" == 401 ]] || fail "a disabled member's session still works"
+echo "ok   disabled member's session answers 401"
+write 401 /auth/login "$MEMBER_JAR" "{\"email\":\"$MEMBER_EMAIL\",\"password\":\"$MEMBER_PASSWORD\"}"
+api POST 204 "/users/$MEMBER_ID/enable" "$SIGNUP_JAR" >/dev/null
+[[ "$(me_status "$MEMBER_JAR")" == 401 ]] || fail "enabling revived the old session"
+RESET_PASSWORD="$(api POST 200 "/users/$MEMBER_ID/password-reset" "$SIGNUP_JAR" | jq -r .temporary_password)"
+write 204 /auth/login "$MEMBER_JAR" "{\"email\":\"$MEMBER_EMAIL\",\"password\":\"$RESET_PASSWORD\"}"
+RESET_TOKEN="$(awk '$6 == "stockshift_session" { print $7 }' "$MEMBER_JAR")"
+[[ "$(must_change "$MEMBER_JAR")" == true ]] || fail "a reset password did not require a change"
+echo "ok   reset issued a new temporary password"
+rm -f "$MEMBER_JAR"
+
 status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.test' \
   -H 'Content-Type: application/json' -d '{}' "$BASE_URL/auth/login")"
 [[ "$status" == 403 ]] || fail "cross-origin POST /auth/login returned $status, expected 403"
@@ -158,9 +202,10 @@ jq -e 'select(.span.uri? == "/auth/me" and .span.tenant_id? and .span.user_id? a
   || fail "authenticated request log lines lack tenant_id/user_id"
 echo "ok   authenticated request logs carry tenant_id and user_id"
 
-grep -qF -e "$PASSWORD" -e "$NEW_PASSWORD" -e "$TOKEN" -e "$OTHER_TOKEN" -e "$NEW_TOKEN" "$LOG_FILE" \
-  && fail "server log contains a password or a session token"
-echo "ok   no password or session token in the logs"
+grep -qF -e "$PASSWORD" -e "$NEW_PASSWORD" -e "$TOKEN" -e "$OTHER_TOKEN" -e "$NEW_TOKEN" \
+  -e "$TEMP_PASSWORD" -e "$RESET_PASSWORD" -e "$MEMBER_PASSWORD" -e "$MEMBER_TOKEN" -e "$RESET_TOKEN" \
+  "$LOG_FILE" && fail "server log contains a password (temporary ones included) or a session token"
+echo "ok   no password, temporary password or session token in the logs"
 
 rm -f "$LOG_FILE" # kept only on failure, for diagnosis
 echo "verify: all checks passed"
