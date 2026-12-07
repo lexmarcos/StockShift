@@ -26,5 +26,7 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src"]
+  "include": ["src"],
+  // Disk-reading tests get Node types from tsconfig.repo-tests.json instead.
+  "exclude": ["src/**/*.repo.test.ts", "src/**/*.repo.test.tsx"]
 }

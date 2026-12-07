@@ -104,6 +104,7 @@ Project setup (`components.json`): style `base-luma`, base **Base UI** (custom t
 ## Tests
 
 - Run with: `bun run test` (vitest). Not `bun test` — that runs Bun's own test runner.
+- Tests that read repository files from disk (`node:fs`) are named `*.repo.test.ts(x)`: only `tsconfig.repo-tests.json` gives them Node types; app code has none, so it can't use `node:fs` by accident.
 - Every new function gets a test. Bug fixes get a regression test.
 - Mock external I/O with named classes, not inline stubs.
 - Tests must be F.I.R.S.T.
@@ -157,3 +158,60 @@ Rules:
 - Keep `open` state and close/reset rules in the feature component or hook that owns the overlay.
 - **Tests** pick the device with `FakeMediaQueries.install({ [COARSE_POINTER_QUERY]: true })` (`src/testing/fake-media-queries.ts`) and cover both variants.
 - **Real-device check.** Swipe-to-close uses real touch events (synthetic ones are ignored), so verify gestures on an actual phone: `bun run dev --host` and open the LAN URL.
+
+## Interface rules
+
+Distilled from Apple's design-review practice and translated to this web app. Rules marked **enforced** fail the checks when broken; the rest are on review.
+
+### Accessibility
+
+- **Contrast (enforced).** Text on its background is at least 4.5:1 (WCAG AA) in light and dark mode. `src/theme-contrast.repo.test.ts` computes every text/background token pair from `index.css`; a new pair used for text gets a line there. Text colors come from tokens, never picked by hand. Inline links use `text-link` (not `text-primary`, which is unreadable on the dark background).
+- **Text size.** Body text is 16px on phones (`text-base`). Nothing people need to read goes below 12px (`text-xs`), and small text never uses light or thin weights.
+- **Field font size (enforced).** Form fields are 16px on touch screens (`pointer-coarse:text-base`), or iPhone Safari zooms the page on focus. `src/components/ui/field-font-size.repo.test.tsx` checks every field primitive in `ui/` and fails when a new one isn't listed.
+- **Touch targets.** 44px (from `button.tsx`), plus at least 8px (`gap-2`) between neighbouring targets so a thumb doesn't hit the wrong one.
+- **Icon-only buttons (enforced).** `Button` with an `icon*` size doesn't compile without `aria-label`.
+- **Color is never the only signal.** Status also gets text or an icon (an expired batch shows "Vencido", not just red).
+- **Motion is optional.** Respect `prefers-reduced-motion` (`motion-safe:` / `motion-reduce:`); an animation never carries meaning alone.
+- **Zoom.** Layouts survive the browser's font-size setting and 200% zoom: no fixed heights on containers that hold text.
+
+### Navigation
+
+- Tabs navigate between sections; they never perform an action (no "Novo" tab). Actions live on the screen.
+- A tab is never disabled or hidden by state. A section the user has no permission for is simply not in the list.
+- Every tab has an icon and a one-word pt-BR label ("Estoque", "Vendas"). The selected tab differs by more than color (filled icon or heavier label).
+- Open question: Apple's guidelines advise against an overflow tab, which the "Mais" tab above is. Decide before building the tab bar.
+
+### Overlays
+
+- One overlay at a time. Never open a drawer from a drawer: replace its content or navigate.
+- Every overlay has a way out besides its main button (X, swipe, "Cancelar").
+- One short task per overlay. Longer flows are pages or `fullscreen`.
+
+### Interaction
+
+- **Something shows up at once.** Skeletons while lists load; a button shows its pending state during its mutation; the rest of the screen stays usable. Show real progress when it's known (imports).
+- **Feedback in place.** Inline messages and toasts, not blocking dialogs.
+- **Confirm only what can't be undone.** A destructive, irreversible action asks, with "Cancelar" as the safe choice. Reversible actions don't ask; they offer "Desfazer" in the toast.
+- **Validate as people type**, after they first leave the field (react-hook-form `mode: "onTouched"`), with the message next to the field.
+- **Choices over typing.** Pickers, steppers and barcode scanning before free text. Use the right `inputMode` and `autoComplete` (`inputMode="numeric"` for quantities, `autoComplete="current-password"` on login). Never prefill a password.
+
+### Writing (pt-BR)
+
+- Buttons say what happens: "Salvar produto", "Transferir", never "Enviar" or "OK".
+- An action keeps its verb through the flow: "Transferir" leads to "Transferência criada", not "Movimentação registrada".
+- Sentence case everywhere: "Novo produto", not "Novo Produto".
+- Errors say what went wrong and how to fix it, without apologizing: "Quantidade maior que o saldo (12 un.). Reduza a quantidade ou escolha outro lote."
+- Empty states invite the next step: "Nenhum produto ainda" with a "Cadastrar produto" button.
+- Words from the user's world, not the system's: "Empresa", "Depósito", "Lote"; never "tenant", "ID", "payload".
+
+### Reviewing a screen
+
+Go through five passes, in this order, and report findings per pass:
+
+1. **Accessibility**, the rules above. Any failure blocks the screen.
+2. **Conventions**: the Mobile first table and the Navigation and Overlays rules.
+3. **Visual**: tokens only, clear hierarchy, the accent color spent on one thing per screen. Ask what could be removed without loss.
+4. **Interaction**: loading, feedback, confirmation, validation.
+5. **Writing**: the rules above.
+
+Then check it on a real phone (`bun run dev --host`).

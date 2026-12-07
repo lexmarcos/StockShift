@@ -1,0 +1,11 @@
+{
+  // Tests that read repository files from disk (*.repo.test.ts[x]): the app
+  // config has no Node types on purpose, so browser code can't use node:fs.
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.repo-tests.tsbuildinfo",
+    "types": ["vite/client", "node"]
+  },
+  "include": ["src/**/*.repo.test.ts", "src/**/*.repo.test.tsx"],
+  "exclude": []
+}
