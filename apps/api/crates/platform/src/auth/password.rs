@@ -170,7 +170,7 @@ pub struct PasswordHasher {
 
 struct HasherInner {
     argon2: Argon2<'static>,
-    slots: Semaphore,
+    slots: Arc<Semaphore>,
     max_wait: Duration,
     /// Verified against when the email is unknown, so "no such user" costs the
     /// same time as "wrong password" (no account enumeration by timing).
@@ -193,7 +193,7 @@ impl PasswordHasher {
     ) -> Result<Self, PasswordError> {
         let argon2 = cost.argon2()?;
         let decoy = hash_blocking(&argon2, b"decoy password, never matches")?;
-        let slots = Semaphore::new(max_parallel);
+        let slots = Arc::new(Semaphore::new(max_parallel));
         Ok(Self {
             inner: Arc::new(HasherInner {
                 argon2,
@@ -243,15 +243,22 @@ impl PasswordHasher {
     {
         let inner = Arc::clone(&self.inner);
         let waited = inner.max_wait;
-        let _slot = tokio::time::timeout(waited, self.inner.slots.acquire())
+        let slot = tokio::time::timeout(waited, Arc::clone(&inner.slots).acquire_owned())
             .await
             .map_err(|_| PasswordError::Busy {
                 waited_ms: waited.as_millis(),
             })?
             .map_err(|error| PasswordError::Task(error.to_string()))?;
-        tokio::task::spawn_blocking(move || work(&inner))
-            .await
-            .map_err(|error| PasswordError::Task(error.to_string()))?
+        // The slot moves into the blocking task: if the caller is cancelled
+        // (client hung up), argon2 keeps running and so does the slot, so
+        // "send and disconnect" can't exceed the cap.
+        tokio::task::spawn_blocking(move || {
+            let result = work(&inner);
+            drop(slot);
+            result
+        })
+        .await
+        .map_err(|error| PasswordError::Task(error.to_string()))?
     }
 }
 

@@ -1,6 +1,6 @@
-use axum::Json;
 use axum::extract::State;
 use platform::http::AppError;
+use platform::http::Json;
 use serde::Serialize;
 
 use crate::app::AppState;

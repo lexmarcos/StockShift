@@ -15,6 +15,7 @@ tokio.workspace = true
 axum.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+serde_path_to_error.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 time.workspace = true
@@ -27,6 +28,8 @@ uuid.workspace = true
 test-support = []
 
 [dev-dependencies]
+time.workspace = true
+kernel.workspace = true
 proptest.workspace = true
 tower = { workspace = true, features = ["util"] }
 platform = { path = ".", features = ["test-support"] }

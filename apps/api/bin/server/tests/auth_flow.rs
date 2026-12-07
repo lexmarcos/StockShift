@@ -441,3 +441,99 @@ async fn app_role_can_read_users_but_not_password_hashes(pool: PgPool) {
     let code = denied.as_database_error().and_then(|db| db.code()).unwrap();
     assert_eq!(code, "42501", "{denied}");
 }
+
+async fn signup_raw(app: &Router, content_type: Option<&str>, body: &str) -> Reply {
+    let mut request = Request::post("/auth/signup").header(header::ORIGIN, support::WEB_ORIGIN);
+    if let Some(content_type) = content_type {
+        request = request.header(header::CONTENT_TYPE, content_type);
+    }
+    send(app, request.body(Body::from(body.to_owned())).unwrap()).await
+}
+
+/// Bad bodies are problem+json like every other error, name the field, and
+/// never repeat what was sent (it could be a password).
+#[sqlx::test(migrations = "../../migrations")]
+async fn bad_bodies_are_problem_json_without_echoing_values(pool: PgPool) {
+    let app = support::app(pool);
+    let json = Some("application/json");
+    let cases = [
+        (
+            json,
+            r#"{"company_name": "#,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "malformed JSON body",
+        ),
+        (
+            json,
+            r#"{"company_name":"A","display_name":"B","password":"correct horse battery"}"#,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "missing field `email`",
+        ),
+        (
+            json,
+            r#"{"company_name":"A","display_name":"B","email":"a@b.c","password":98765432109}"#,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "field `password`",
+        ),
+        (
+            json,
+            r#"{"company_name":"A","display_name":"B","email":"a@b.c","password":{"x":"secret-in-object"}}"#,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "field `password`",
+        ),
+        (
+            json,
+            r#"["secret-in-array"]"#,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "wrong shape",
+        ),
+        (
+            json,
+            r#"{"company_name":"A","display_name":"B","email":"a@b.c","password":"correct horse battery"} trailing"#,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "unexpected content",
+        ),
+        (
+            None,
+            "{}",
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "application/json",
+        ),
+        (
+            Some("text/plain"),
+            "{}",
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "application/json",
+        ),
+    ];
+
+    for (content_type, body, status, detail) in cases {
+        let reply = signup_raw(&app, content_type, body).await;
+        assert_eq!(reply.status, status, "{body}: {}", reply.body);
+        assert_eq!(
+            reply.headers.get(header::CONTENT_TYPE).unwrap(),
+            "application/problem+json",
+            "{body}"
+        );
+        assert!(
+            reply.json()["detail"].as_str().unwrap().contains(detail),
+            "{body}: {}",
+            reply.body
+        );
+        for secret in [
+            "98765432109",
+            "secret-in-object",
+            "secret-in-array",
+            "correct horse battery",
+        ] {
+            assert!(
+                !reply.body.contains(secret),
+                "echoed {secret}: {}",
+                reply.body
+            );
+        }
+    }
+
+    let ok = signup_raw(&app, Some("application/json; charset=utf-8"), r#"{"company_name":"A","display_name":"B","email":"a@b.c","password":"correct horse battery"}"#).await;
+    assert_eq!(ok.status, StatusCode::CREATED, "{}", ok.body);
+}

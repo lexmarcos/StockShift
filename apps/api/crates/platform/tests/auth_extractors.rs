@@ -307,3 +307,42 @@ fn session_cookie_is_hardened_and_secure_by_default() {
     let cleared = SessionCookie::secure().clear();
     assert!(cleared.to_str().unwrap().contains("Max-Age=0"));
 }
+
+/// A user disabled between the password check and the insert gets no
+/// session: the database refuses (P0002) and the store reports `false`.
+#[sqlx::test(migrations = "../../migrations")]
+async fn open_session_refuses_a_disabled_user(pool: PgPool) {
+    signup(&pool, 1).await;
+    let (user_id,): (Uuid,) = sqlx::query_as("SELECT id FROM users")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let user_id = kernel::UserId::from_uuid(user_id);
+    let store = AuthStore::new(Database::from_pool(pool.clone()));
+    let now = time::OffsetDateTime::now_utc();
+
+    assert!(
+        store
+            .open_session(user_id, &token(5).hash(), now)
+            .await
+            .unwrap()
+    );
+
+    sqlx::query("UPDATE users SET status = 'disabled'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        !store
+            .open_session(user_id, &token(6).hash(), now)
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .resolve_session(&token(6).hash())
+            .await
+            .unwrap()
+            .is_none()
+    );
+}

@@ -1,7 +1,6 @@
 //! `/auth/*` routes. Signup and login are public (listed in the server's
 //! PUBLIC_ROUTES); logout and me need a session.
 
-use axum::Json;
 use axum::extract::{FromRef, State};
 use axum::http::header::{HeaderMap, SET_COOKIE};
 use axum::http::{HeaderValue, StatusCode};
@@ -10,6 +9,7 @@ use platform::auth::extract::AnySession;
 use platform::auth::password::RawPassword;
 use platform::auth::store::AuthStore;
 use platform::client_ip::{ClientIp, ClientIpSource};
+use platform::http::Json;
 use platform::http::{AppError, ProblemDetails};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;

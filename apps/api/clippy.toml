@@ -4,3 +4,9 @@ allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-indexing-slicing-in-tests = true
 allow-dbg-in-tests = true
+
+# platform::http::Json renders bad bodies as problem+json and never echoes
+# submitted values; axum::Json does neither.
+disallowed-types = [
+  { path = "axum::Json", reason = "use platform::http::Json (problem+json errors, no echoed values)" },
+]

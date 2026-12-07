@@ -189,3 +189,31 @@ fn production_cost_meets_the_owasp_minimum() {
         "{cost:?}"
     );
 }
+
+/// A cancelled caller (client hung up) must not free the slot while argon2
+/// is still running, or "send and disconnect" would bypass the cap.
+#[tokio::test]
+async fn cancelled_hashing_keeps_its_slot_until_argon2_finishes() {
+    // Slow enough (hundreds of ms) to still be running when we look.
+    let slow = HashCost {
+        memory_kib: 65_536,
+        iterations: 4,
+        parallelism: 1,
+    };
+    let hasher = PasswordHasher::new(slow, 1, Duration::from_millis(20)).unwrap();
+    let started = std::time::Instant::now();
+    let first = tokio::spawn({
+        let hasher = hasher.clone();
+        async move { hasher.hash(&password("correct horse battery")).await }
+    });
+    tokio::time::sleep(Duration::from_millis(5)).await; // let it take the slot
+    first.abort();
+
+    let second = hasher.hash(&password("correct horse battery")).await;
+
+    let elapsed = started.elapsed();
+    assert!(
+        matches!(second, Err(PasswordError::Busy { .. })),
+        "slot was freed by cancellation ({elapsed:?})"
+    );
+}

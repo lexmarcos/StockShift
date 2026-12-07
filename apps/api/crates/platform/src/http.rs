@@ -26,6 +26,8 @@ pub enum AppError {
     TooManyRequests { retry_after_secs: u64 },
     #[error("{0}")]
     ServiceUnavailable(&'static str),
+    #[error("{0}")]
+    UnsupportedMediaType(&'static str),
     #[error("internal error: {0}")]
     Internal(String),
 }
@@ -47,6 +49,7 @@ impl AppError {
             Self::MissingPermission(_) | Self::Forbidden(_) => StatusCode::FORBIDDEN,
             Self::TooManyRequests { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::ServiceUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
+            Self::UnsupportedMediaType(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -106,6 +109,91 @@ mod tests {
         assert_eq!(error.status(), StatusCode::NOT_FOUND);
         assert_eq!(error.public_detail(), "product 42 not found");
     }
+}
+
+/// JSON request body and response. Use this, never `axum::Json` (banned by
+/// clippy.toml): a bad body becomes `application/problem+json` like every
+/// other error, and its message names the field but never echoes the value,
+/// which could be a password.
+///
+/// ```ignore
+/// async fn create(Json(body): Json<CreateRequest>) -> Result<Json<CreateResponse>, AppError>
+/// ```
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Json<T>(pub T);
+
+impl<T, S> axum::extract::FromRequest<S> for Json<T>
+where
+    T: serde::de::DeserializeOwned,
+    S: Send + Sync,
+{
+    type Rejection = AppError;
+
+    async fn from_request(request: axum::extract::Request, state: &S) -> Result<Self, AppError> {
+        if !has_json_content_type(request.headers()) {
+            return Err(AppError::UnsupportedMediaType(
+                "expected Content-Type: application/json",
+            ));
+        }
+        let bytes = axum::body::Bytes::from_request(request, state)
+            .await
+            .map_err(|rejection| {
+                AppError::Validation(format!("could not read the request body: {rejection}"))
+            })?;
+        let mut deserializer = serde_json::Deserializer::from_slice(&bytes);
+        let value = serde_path_to_error::deserialize(&mut deserializer).map_err(body_error)?;
+        deserializer.end().map_err(|_| {
+            AppError::Validation("unexpected content after the JSON body".to_owned())
+        })?;
+        Ok(Self(value))
+    }
+}
+
+impl<T: Serialize> IntoResponse for Json<T> {
+    fn into_response(self) -> Response {
+        axum::Json(self.0).into_response()
+    }
+}
+
+fn has_json_content_type(headers: &axum::http::HeaderMap) -> bool {
+    let Some(value) = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+    else {
+        return false;
+    };
+    let mime = value
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    mime == "application/json" || mime.ends_with("+json")
+}
+
+/// serde_json messages can quote the offending value ("invalid type: string
+/// \"hunter2\""), so only the field path and missing-field names get through.
+fn body_error(error: serde_path_to_error::Error<serde_json::Error>) -> AppError {
+    use serde_json::error::Category;
+    let path = error.path().to_string();
+    let inner = error.into_inner();
+    let message = match inner.classify() {
+        Category::Syntax | Category::Eof => "malformed JSON body".to_owned(),
+        Category::Io => "could not read the request body".to_owned(),
+        Category::Data => {
+            let text = inner.to_string();
+            let missing = text
+                .starts_with("missing field `")
+                .then(|| text.split(" at line").next().unwrap_or_default().to_owned());
+            match missing {
+                Some(missing) if path == "." => missing,
+                Some(missing) => format!("{path}: {missing}"),
+                None if path == "." => "JSON body has the wrong shape".to_owned(),
+                None => format!("field `{path}` has the wrong type or value"),
+            }
+        }
+    };
+    AppError::Validation(message)
 }
 
 /// Origins allowed to make state-changing requests with the session cookie.

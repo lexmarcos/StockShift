@@ -377,3 +377,33 @@ async fn roles_have_the_expected_powers(pool: PgPool) {
         ]
     );
 }
+
+/// Since migration 0003 the app role can read `users`, so the RLS policy is
+/// the only thing keeping one company from seeing another's people.
+#[sqlx::test(migrations = "../../migrations")]
+async fn app_role_sees_only_its_own_tenants_users(pool: PgPool) {
+    let acme = signup(&pool, "ana@acme.test", 1).await;
+    signup(&pool, "bia@other.test", 2).await;
+    let db = Database::from_pool(pool.clone());
+    let context = platform::auth::AuthContext::for_tests(
+        kernel::TenantId::from_uuid(acme.tenant_id),
+        kernel::UserId::from_uuid(acme.owner_id),
+    );
+
+    let mut tx = platform::db::TenantTx::begin(&db, &context).await.unwrap();
+    let visible: Vec<(String,)> = sqlx::query_as("SELECT email FROM users ORDER BY email")
+        .fetch_all(tx.conn())
+        .await
+        .unwrap();
+    assert_eq!(visible, [("ana@acme.test".to_owned(),)]);
+
+    let mut no_tenant = as_app(&pool).await;
+    let (count,): (i64,) = sqlx::query_as("SELECT count(*) FROM users")
+        .fetch_one(&mut *no_tenant)
+        .await
+        .unwrap();
+    assert_eq!(
+        count, 0,
+        "without app.tenant_id the app role must see no users"
+    );
+}
