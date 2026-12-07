@@ -48,6 +48,20 @@ impl Password {
         }
         Ok(Self(plaintext))
     }
+
+    /// Same text. For "the new password must differ from the current one":
+    /// both sides come from the caller's own request, so the comparison's
+    /// timing reveals nothing they don't already know. Not for stored secrets.
+    ///
+    /// ```
+    /// use platform::auth::password::Password;
+    /// let current = Password::new("correct horse battery".into()).unwrap();
+    /// assert!(current.is_same_as(&Password::new("correct horse battery".into()).unwrap()));
+    /// assert!(!current.is_same_as(&Password::new("correct horse battery!".into()).unwrap()));
+    /// ```
+    pub fn is_same_as(&self, other: &Password) -> bool {
+        self.0 == other.0
+    }
 }
 
 impl fmt::Debug for Password {

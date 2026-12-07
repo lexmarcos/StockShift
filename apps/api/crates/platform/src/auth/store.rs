@@ -176,6 +176,42 @@ impl AuthStore {
         Ok(LoginFailures { by_email, by_ip })
     }
 
+    /// Replaces the password of the session's owner, clears a pending
+    /// password change and ends every other session of that user, atomically.
+    /// `expected` is the hash the current password was verified against: if
+    /// another change committed since, nothing happens (`StaleHash`).
+    ///
+    /// ```ignore
+    /// match store.change_password(&token.hash(), &record.password_hash, &new_hash).await? {
+    ///     PasswordChange::Changed => {}
+    ///     PasswordChange::StaleHash | PasswordChange::SessionGone => {}
+    /// }
+    /// ```
+    pub async fn change_password(
+        &self,
+        session: &TokenHash,
+        expected: &PasswordHash,
+        new: &PasswordHash,
+    ) -> Result<PasswordChange, DbError> {
+        let mut tx = self.begin().await?;
+        let result: Result<(bool,), _> = sqlx::query_as("SELECT auth_change_password($1, $2, $3)")
+            .bind(session.as_bytes().as_slice())
+            .bind(expected.as_str())
+            .bind(new.as_str())
+            .fetch_one(&mut *tx)
+            .await;
+        let outcome = match result {
+            Err(error) if sqlstate(&error).as_deref() == Some(NO_DATA_FOUND) => {
+                return Ok(PasswordChange::SessionGone);
+            }
+            Err(error) => return Err(error.into()),
+            Ok((true,)) => PasswordChange::Changed,
+            Ok((false,)) => PasswordChange::StaleHash,
+        };
+        tx.commit().await?;
+        Ok(outcome)
+    }
+
     /// Same role switch as TenantTx, without a tenant: RLS hides every tenant row.
     async fn begin(&self) -> Result<Transaction<'static, Postgres>, DbError> {
         let mut tx = self.db.pool().begin().await?;
@@ -208,6 +244,17 @@ pub struct LoginRecord {
     pub user_id: UserId,
     pub password_hash: PasswordHash,
     pub active: bool,
+}
+
+/// Outcome of [`AuthStore::change_password`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PasswordChange {
+    /// New hash stored, pending change cleared, other sessions revoked.
+    Changed,
+    /// The stored hash is no longer the one the caller verified against.
+    StaleHash,
+    /// The session was revoked, expired or its user disabled meanwhile.
+    SessionGone,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

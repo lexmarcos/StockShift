@@ -1,5 +1,5 @@
 //! `/auth/*` routes. Signup and login are public (listed in the server's
-//! PUBLIC_ROUTES); logout and me need a session.
+//! PUBLIC_ROUTES); logout, me and password need a session.
 
 use axum::extract::{FromRef, State};
 use axum::http::header::{HeaderMap, SET_COOKIE};
@@ -17,7 +17,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
 
-use crate::app::{self, IdentityDeps, LoginInput, SignupInput};
+use crate::app::{self, ChangePasswordInput, IdentityDeps, LoginInput, SignupInput};
 
 pub fn router<S>() -> OpenApiRouter<S>
 where
@@ -32,6 +32,7 @@ where
         .routes(routes!(login))
         .routes(routes!(logout))
         .routes(routes!(me))
+        .routes(routes!(change_password))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -46,6 +47,12 @@ pub struct SignupRequest {
 pub struct LoginRequest {
     pub email: String,
     pub password: RawPassword,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ChangePasswordRequest {
+    pub current_password: RawPassword,
+    pub new_password: RawPassword,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -152,4 +159,40 @@ pub async fn me(
         display_name: me.display_name,
         company_name: me.company_name,
     }))
+}
+
+/// Changes the caller's password. Works during a pending password change
+/// (that's how a temporary password gets replaced) and clears it. Every other
+/// session of the user ends; this one stays logged in.
+#[utoipa::path(post, path = "/auth/password", tag = "auth", request_body = ChangePasswordRequest,
+    responses(
+        (status = 204, description = "Changed; other sessions revoked, this one kept"),
+        (status = 401, body = ProblemDetails),
+        (status = 409, body = ProblemDetails, description = "Changed meanwhile by another request"),
+        (status = 422, body = ProblemDetails,
+            description = "current_password incorrect, or new_password outside the policy or equal to it"),
+        (status = 429, body = ProblemDetails,
+            description = "Too many failures for this email or IP (shared with login); see Retry-After"),
+        (status = 503, body = ProblemDetails, description = "Password hashing saturated")))]
+pub async fn change_password(
+    AnySession(context): AnySession,
+    State(deps): State<IdentityDeps>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    Json(body): Json<ChangePasswordRequest>,
+) -> Result<StatusCode, AppError> {
+    // AnySession already resolved this cookie; its hash names the session to keep.
+    let session = SessionCookie::read(&headers)
+        .and_then(Result::ok)
+        .ok_or(AppError::Unauthorized)?
+        .hash();
+    let input = ChangePasswordInput {
+        context,
+        session,
+        current_password: body.current_password,
+        new_password: body.new_password,
+        ip,
+    };
+    app::change_password(&deps, input).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

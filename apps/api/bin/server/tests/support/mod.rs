@@ -15,6 +15,8 @@ use platform::http::AllowedOrigins;
 use sqlx::PgPool;
 use stockshift_server::app::{AppState, HttpSecurity, router};
 
+pub mod client;
+
 pub const WEB_ORIGIN: &str = "https://app.stockshift.test";
 pub const CLIENT_IP: [u8; 4] = [203, 0, 113, 7];
 

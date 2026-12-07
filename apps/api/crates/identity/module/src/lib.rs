@@ -1,4 +1,4 @@
-//! Identity: signup, login, logout and "who am I". Users, roles and
+//! Identity: signup, login, logout, "who am I" and password change. Users, roles and
 //! permissions management arrive in slice 2.
 
 mod app;
