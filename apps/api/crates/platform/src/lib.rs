@@ -2,6 +2,7 @@
 //! transactions, auth context, HTTP error mapping and telemetry.
 
 pub mod auth;
+pub mod client_ip;
 pub mod db;
 pub mod http;
 pub mod telemetry;

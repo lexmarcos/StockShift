@@ -1,0 +1,155 @@
+//! `/auth/*` routes. Signup and login are public (listed in the server's
+//! PUBLIC_ROUTES); logout and me need a session.
+
+use axum::Json;
+use axum::extract::{FromRef, State};
+use axum::http::header::{HeaderMap, SET_COOKIE};
+use axum::http::{HeaderValue, StatusCode};
+use platform::auth::cookie::SessionCookie;
+use platform::auth::extract::AnySession;
+use platform::auth::password::RawPassword;
+use platform::auth::store::AuthStore;
+use platform::client_ip::{ClientIp, ClientIpSource};
+use platform::http::{AppError, ProblemDetails};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
+use uuid::Uuid;
+
+use crate::app::{self, IdentityDeps, LoginInput, SignupInput};
+
+pub fn router<S>() -> OpenApiRouter<S>
+where
+    S: Clone + Send + Sync + 'static,
+    IdentityDeps: FromRef<S>,
+    AuthStore: FromRef<S>,
+    SessionCookie: FromRef<S>,
+    ClientIpSource: FromRef<S>,
+{
+    OpenApiRouter::new()
+        .routes(routes!(signup))
+        .routes(routes!(login))
+        .routes(routes!(logout))
+        .routes(routes!(me))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SignupRequest {
+    pub company_name: String,
+    pub display_name: String,
+    pub email: String,
+    pub password: RawPassword,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct LoginRequest {
+    pub email: String,
+    pub password: RawPassword,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MeResponse {
+    pub user_id: Uuid,
+    pub tenant_id: Uuid,
+    pub email: String,
+    pub display_name: String,
+    pub company_name: String,
+    /// Permission codes, sorted; the owner gets every one.
+    pub permissions: Vec<String>,
+    /// While true, every route except me, logout and change-password answers 403.
+    pub must_change_password: bool,
+}
+
+type WithCookie = (StatusCode, [(axum::http::HeaderName, HeaderValue); 1]);
+
+/// Creates a company and its owner, and logs the owner in.
+#[utoipa::path(post, path = "/auth/signup", tag = "auth", request_body = SignupRequest,
+    responses(
+        (status = 201, description = "Created; session cookie set"),
+        (status = 409, body = ProblemDetails, description = "Email already registered"),
+        (status = 422, body = ProblemDetails),
+        (status = 503, body = ProblemDetails, description = "Password hashing saturated")))]
+pub async fn signup(
+    State(deps): State<IdentityDeps>,
+    State(cookie): State<SessionCookie>,
+    Json(body): Json<SignupRequest>,
+) -> Result<WithCookie, AppError> {
+    let input = SignupInput {
+        company_name: body.company_name,
+        display_name: body.display_name,
+        email: body.email,
+        password: body.password,
+    };
+    let token = app::signup(&deps, input).await?;
+    Ok((StatusCode::CREATED, [(SET_COOKIE, cookie.issue(&token))]))
+}
+
+/// Opens a session. Failures don't say which part was wrong.
+#[utoipa::path(post, path = "/auth/login", tag = "auth", request_body = LoginRequest,
+    responses(
+        (status = 204, description = "Logged in; session cookie set"),
+        (status = 401, body = ProblemDetails, description = "Invalid email or password"),
+        (status = 429, body = ProblemDetails, description = "Too many failures; see Retry-After"),
+        (status = 503, body = ProblemDetails, description = "Password hashing saturated")))]
+pub async fn login(
+    State(deps): State<IdentityDeps>,
+    State(cookie): State<SessionCookie>,
+    ClientIp(ip): ClientIp,
+    Json(body): Json<LoginRequest>,
+) -> Result<WithCookie, AppError> {
+    let input = LoginInput {
+        email: body.email,
+        password: body.password,
+        ip,
+    };
+    let token = app::login(&deps, input).await?;
+    Ok((StatusCode::NO_CONTENT, [(SET_COOKIE, cookie.issue(&token))]))
+}
+
+/// Revokes the current session and clears the cookie.
+#[utoipa::path(post, path = "/auth/logout", tag = "auth",
+    responses((status = 204, description = "Logged out"), (status = 401, body = ProblemDetails)))]
+pub async fn logout(
+    _session: AnySession,
+    State(store): State<AuthStore>,
+    State(cookie): State<SessionCookie>,
+    headers: HeaderMap,
+) -> Result<WithCookie, AppError> {
+    // AnySession already proved the cookie holds a valid token.
+    if let Some(Ok(token)) = SessionCookie::read(&headers) {
+        store
+            .revoke_session(&token.hash())
+            .await
+            .map_err(|error| AppError::Internal(error.to_string()))?;
+    }
+    Ok((StatusCode::NO_CONTENT, [(SET_COOKIE, cookie.clear())]))
+}
+
+/// The logged-in user, their company and permissions. Works during a pending
+/// password change, so the web can send the user to that screen.
+#[utoipa::path(get, path = "/auth/me", tag = "auth",
+    responses((status = 200, body = MeResponse), (status = 401, body = ProblemDetails)))]
+pub async fn me(
+    State(deps): State<IdentityDeps>,
+    AnySession(context): AnySession,
+) -> Result<Json<MeResponse>, AppError> {
+    let me = app::me(&deps, context)
+        .await
+        .map_err(|error| AppError::Internal(error.to_string()))?;
+    let mut permissions: Vec<String> = me
+        .permissions()
+        .into_iter()
+        .map(|p| p.code().to_owned())
+        .collect();
+    permissions.sort();
+    Ok(Json(MeResponse {
+        user_id: me.context.user_id().as_uuid(),
+        tenant_id: me.context.tenant_id().as_uuid(),
+        permissions,
+        must_change_password: me.context.must_change_password(),
+        email: me.email,
+        display_name: me.display_name,
+        company_name: me.company_name,
+    }))
+}

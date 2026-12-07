@@ -58,7 +58,7 @@ Modules talk only through another crate's `lib.rs` — never through its tables 
 - The app connects with a role without `BYPASSRLS`; only migrations use the owner role.
 - Modules never see `PgPool`, only `platform::db::Database`. The only way to get a transaction is `TenantTx::begin(&db, &auth)`, which runs `SET LOCAL ROLE stockshift_app` (NOBYPASSRLS, so RLS applies even to a superuser login) and sets `app.tenant_id` locally.
 - `AuthContext` is built only by the auth layer. `AuthContext::for_tests` sits behind the `platform/test-support` feature — enable it in `[dev-dependencies]` only.
-- **Pre-tenant door.** Signup, login and session resolution run before the tenant is known, so they can't use `TenantTx`. They call `auth_*` SECURITY DEFINER functions (migration 0002) owned by `stockshift_auth` (NOLOGIN + BYPASSRLS — the only role that bypasses RLS). The app role has EXECUTE on them and no direct access to `users`, `sessions` or `login_attempts`. Every SECURITY DEFINER function must be owned by `stockshift_auth`, pin `search_path`, and revoke EXECUTE from PUBLIC — `security_definer_violations()` is asserted empty by a test.
+- **Pre-tenant door.** Signup, login and session resolution run before the tenant is known, so they can't use `TenantTx`. They call `auth_*` SECURITY DEFINER functions (migration 0002) owned by `stockshift_auth` (NOLOGIN + BYPASSRLS — the only role that bypasses RLS). The app role has EXECUTE on them and no direct access to `users.password_hash`, `sessions` or `login_attempts`; it reads the other `users` columns of its own tenant (column-level grant, migration 0003, test-checked). Every SECURITY DEFINER function must be owned by `stockshift_auth`, pin `search_path`, and revoke EXECUTE from PUBLIC — `security_definer_violations()` is asserted empty by a test.
 - **Tests that touch RLS or privileges run as the app role** (`SET LOCAL ROLE stockshift_app`). The compose login is a superuser and bypasses both, so a test run as it proves nothing.
 
 ### Authentication
@@ -73,6 +73,13 @@ Modules talk only through another crate's `lib.rs` — never through its tables 
   - Tests use `HashCost::FAST_FOR_TESTS` (behind `test-support`). `argon2` is built with `opt-level = 3` in dev so debug servers stay usable.
 - Permissions are a closed catalog (`permissions` table = Rust enum, test-checked). Roles are per company: four defaults (`owner`, `manager`, `stock_operator`, `seller`) plus custom ones. `owner` implicitly holds every permission, so new permissions need no backfill.
 - Role assignments apply to all warehouses until the warehouses module adds scope.
+- Routes (`identity` module): `POST /auth/signup` (creates company + owner, 201 + cookie), `POST /auth/login` (204 + cookie), `POST /auth/logout`, `GET /auth/me`. Signup and login don't return the user: the web calls `/auth/me` next.
+- Login failures (unknown email, wrong password, disabled user, password outside the policy, malformed email) all return the same 401 body. All but the malformed email record a failed attempt; the first three also spend one argon2 verification.
+- Rate limit, checked before hashing: 5 failures per email (reset by a success) or 50 per IP within 15 minutes → 429 with `Retry-After`, even for the right password.
+- Client IP = TCP peer by default. Behind a reverse proxy set `TRUST_X_FORWARDED_FOR=true` (last entry is used), or every user shares the proxy's IP and its limit. Never enable it without a proxy in front: clients could pick their own IP.
+- Domain types in `identity-domain` (`Email`: ASCII, trimmed, lowercased; `Name`: trimmed, 1–100 chars, no control characters) are at least as strict as the table CHECKs; a test runs generated values through the real CHECK expressions, so valid input can't turn into a 500.
+- Request DTOs take passwords as `RawPassword` (redacted `Debug`), never `String`. `verify.sh` greps the server log for the password and the session token.
+- Signup's 409 reveals that an email is registered. Accepted until email verification exists.
 - Foreign keys are composite with `tenant_id` (`(tenant_id, product_id)`), so a cross-tenant reference can't exist even outside RLS.
 - A test fails if any table lacks RLS enabled + forced (only `_sqlx_migrations` is exempt).
 
@@ -102,7 +109,7 @@ Modules talk only through another crate's `lib.rs` — never through its tables 
 - Adding a permission: a variant in `permission_catalog!` (`platform::auth::permission`) + an INSERT into `permissions` in a new migration. A test fails when they drift; unknown codes from the DB are dropped (denied), never a panic.
 - CSRF: every write (non-GET/HEAD/OPTIONS) passes `reject_cross_origin_writes` — a foreign `Origin`, or `Sec-Fetch-Site: cross-site`, gets 403. Allowed origins come from `ALLOWED_ORIGINS`.
 - Session cookie `stockshift_session`: HttpOnly, SameSite=Lax, Path=/, Max-Age 30 days, Secure unless `COOKIE_SECURE=false` (local plain HTTP only; anything but `true`/`false` fails startup).
-- The auth extractor records `tenant_id` and `user_id` on the request span, so every log line of an authenticated request carries them. Not yet covered by a test: `verify.sh` must check it once login exists (slice 1, step 4).
+- The auth extractor records `tenant_id` and `user_id` on the request span, so every log line of an authenticated request carries them. `verify.sh` checks it on a real `/auth/me` request.
 - Each module has its own `thiserror` enum; `From<ModuleError> for AppError` maps it with an exhaustive `match`. Error bodies use `application/problem+json`.
 - Payment webhooks: signature verified, idempotent by `UNIQUE (provider, event_id)`.
 - Side effects (audit, webhooks out, notifications) go through an outbox row written in the same transaction.

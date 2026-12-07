@@ -5,7 +5,11 @@
 use std::io::Write;
 use std::process::ExitCode;
 
+use std::net::SocketAddr;
+
 use platform::auth::cookie::SessionCookie;
+use platform::auth::password::{PasswordError, PasswordHasher};
+use platform::client_ip::ClientIpSource;
 use platform::db::Database;
 use platform::http::AllowedOrigins;
 use stockshift_server::app;
@@ -19,6 +23,8 @@ enum StartupError {
     Telemetry(#[from] platform::telemetry::TelemetryError),
     #[error(transparent)]
     Db(#[from] platform::db::DbError),
+    #[error(transparent)]
+    Password(#[from] PasswordError),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
     #[error("unknown command {0:?}, expected one of: serve, migrate, openapi")]
@@ -60,15 +66,26 @@ async fn serve() -> Result<(), StartupError> {
             "ALLOWED_ORIGINS is empty: browsers send Origin on every write, so web signup/login will get 403"
         );
     }
-    let state = app::AppState::new(
-        db,
-        session_cookie(&config),
-        AllowedOrigins::new(config.allowed_origins),
-    );
-    axum::serve(listener, app::router(state))
+    let http = app::HttpSecurity {
+        session_cookie: session_cookie(&config),
+        client_ip: client_ip_source(&config),
+        allowed_origins: AllowedOrigins::new(config.allowed_origins),
+    };
+    let state = app::AppState::new(db, PasswordHasher::production()?, http);
+    // Connect info gives ClientIp the TCP peer address (rate limiting).
+    let service = app::router(state).into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(listener, service)
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     Ok(())
+}
+
+fn client_ip_source(config: &Config) -> ClientIpSource {
+    if config.trust_x_forwarded_for {
+        tracing::info!("client IP taken from the last X-Forwarded-For entry");
+        return ClientIpSource::LastForwardedFor;
+    }
+    ClientIpSource::Peer
 }
 
 fn session_cookie(config: &Config) -> SessionCookie {

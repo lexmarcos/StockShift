@@ -4,12 +4,16 @@
 //! in the identity tables, so this door can't be used to read across tenants.
 
 use std::collections::BTreeSet;
+use std::net::IpAddr;
 
 use kernel::{TenantId, UserId};
 use sqlx::{Postgres, Transaction};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::auth::AuthContext;
+use crate::auth::cookie::SESSION_LIFETIME;
+use crate::auth::password::PasswordHash;
 use crate::auth::permission::Permission;
 use crate::auth::session_token::TokenHash;
 use crate::db::{Database, DbError, SET_APP_ROLE};
@@ -55,12 +59,187 @@ impl AuthStore {
         Ok(())
     }
 
+    /// Creates the company, its default roles, the owner and their first
+    /// session in one transaction. Inputs must already be validated (the
+    /// identity module's domain types mirror the table CHECKs).
+    pub async fn signup(
+        &self,
+        account: NewAccount<'_>,
+        session: &TokenHash,
+        now: OffsetDateTime,
+    ) -> Result<(), SignupError> {
+        let expires_at = session_expiry(now)?;
+        let mut tx = self.begin().await?;
+        let result = sqlx::query("SELECT auth_signup($1, $2, $3, $4, $5, $6, $7, $8, $9)")
+            .bind(account.tenant_id.as_uuid())
+            .bind(account.company_name)
+            .bind(account.user_id.as_uuid())
+            .bind(account.email)
+            .bind(account.display_name)
+            .bind(account.password_hash.as_str())
+            .bind(Uuid::now_v7())
+            .bind(session.as_bytes().as_slice())
+            .bind(expires_at)
+            .execute(&mut *tx)
+            .await;
+        match result {
+            Err(error) if is_unique_violation(&error, EMAIL_UNIQUE) => Err(SignupError::EmailTaken),
+            Err(error) => Err(SignupError::Db(error.into())),
+            Ok(_) => Ok(tx.commit().await.map_err(DbError::from)?),
+        }
+    }
+
+    /// Credentials for a login attempt; `None` for an unknown email.
+    pub async fn find_login(&self, email: &str) -> Result<Option<LoginRecord>, DbError> {
+        let mut tx = self.begin().await?;
+        let row: Option<(Uuid, String, String)> =
+            sqlx::query_as("SELECT user_id, password_hash, status FROM auth_find_login($1)")
+                .bind(email)
+                .fetch_optional(&mut *tx)
+                .await?;
+        tx.commit().await?;
+        row.map(|(user_id, phc, status)| {
+            let password_hash =
+                PasswordHash::parse(phc).map_err(|error| DbError::Corrupt(error.to_string()))?;
+            Ok(LoginRecord {
+                user_id: UserId::from_uuid(user_id),
+                password_hash,
+                active: status == "active",
+            })
+        })
+        .transpose()
+    }
+
+    /// Opens a session for an active user. `Ok(false)` when the user is
+    /// missing or disabled (the function raises P0002), so a user disabled
+    /// between the password check and this call still can't get in.
+    pub async fn open_session(
+        &self,
+        user_id: UserId,
+        session: &TokenHash,
+        now: OffsetDateTime,
+    ) -> Result<bool, DbError> {
+        let expires_at = session_expiry(now)?;
+        let mut tx = self.begin().await?;
+        let result = sqlx::query("SELECT auth_create_session($1, $2, $3, $4)")
+            .bind(Uuid::now_v7())
+            .bind(user_id.as_uuid())
+            .bind(session.as_bytes().as_slice())
+            .bind(expires_at)
+            .execute(&mut *tx)
+            .await;
+        match result {
+            Err(error) if sqlstate(&error).as_deref() == Some(NO_DATA_FOUND) => Ok(false),
+            Err(error) => Err(error.into()),
+            Ok(_) => {
+                tx.commit().await?;
+                Ok(true)
+            }
+        }
+    }
+
+    pub async fn record_login_attempt(
+        &self,
+        email: &str,
+        ip: IpAddr,
+        succeeded: bool,
+    ) -> Result<(), DbError> {
+        let mut tx = self.begin().await?;
+        sqlx::query("SELECT auth_record_login_attempt($1, $2::inet, $3)")
+            .bind(email)
+            .bind(ip.to_string())
+            .bind(succeeded)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Failed logins since `since`: for this email (reset by a success) and
+    /// from this IP (never reset).
+    pub async fn login_failures(
+        &self,
+        email: &str,
+        ip: IpAddr,
+        since: OffsetDateTime,
+    ) -> Result<LoginFailures, DbError> {
+        let mut tx = self.begin().await?;
+        let (by_email, by_ip): (i32, i32) = sqlx::query_as(
+            "SELECT email_failures, ip_failures FROM auth_login_failures($1, $2::inet, $3)",
+        )
+        .bind(email)
+        .bind(ip.to_string())
+        .bind(since)
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(LoginFailures { by_email, by_ip })
+    }
+
     /// Same role switch as TenantTx, without a tenant: RLS hides every tenant row.
     async fn begin(&self) -> Result<Transaction<'static, Postgres>, DbError> {
         let mut tx = self.db.pool().begin().await?;
         sqlx::query(SET_APP_ROLE).execute(&mut *tx).await?;
         Ok(tx)
     }
+}
+
+/// Input of [`AuthStore::signup`]. All text already validated and normalized.
+#[derive(Debug)]
+pub struct NewAccount<'a> {
+    pub tenant_id: TenantId,
+    pub company_name: &'a str,
+    pub user_id: UserId,
+    pub email: &'a str,
+    pub display_name: &'a str,
+    pub password_hash: &'a PasswordHash,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum SignupError {
+    #[error("email already registered")]
+    EmailTaken,
+    #[error(transparent)]
+    Db(#[from] DbError),
+}
+
+#[derive(Debug)]
+pub struct LoginRecord {
+    pub user_id: UserId,
+    pub password_hash: PasswordHash,
+    pub active: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LoginFailures {
+    pub by_email: i32,
+    pub by_ip: i32,
+}
+
+/// `users.email UNIQUE` (migration 0002), Postgres' default constraint name.
+const EMAIL_UNIQUE: &str = "users_email_key";
+const UNIQUE_VIOLATION: &str = "23505";
+const NO_DATA_FOUND: &str = "P0002";
+
+fn sqlstate(error: &sqlx::Error) -> Option<String> {
+    error
+        .as_database_error()
+        .and_then(|db| db.code())
+        .map(|code| code.into_owned())
+}
+
+fn is_unique_violation(error: &sqlx::Error, constraint: &str) -> bool {
+    error.as_database_error().is_some_and(|db| {
+        db.code().as_deref() == Some(UNIQUE_VIOLATION) && db.constraint() == Some(constraint)
+    })
+}
+
+/// The same 30 days as the cookie's Max-Age: one constant feeds both.
+fn session_expiry(now: OffsetDateTime) -> Result<OffsetDateTime, DbError> {
+    let lifetime = time::Duration::try_from(SESSION_LIFETIME)
+        .map_err(|error| DbError::Corrupt(error.to_string()))?;
+    now.checked_add(lifetime)
+        .ok_or_else(|| DbError::Corrupt(format!("session expiry overflows from {now}")))
 }
 
 fn context_from_row((user_id, tenant_id, must_change, codes): ResolvedRow) -> AuthContext {

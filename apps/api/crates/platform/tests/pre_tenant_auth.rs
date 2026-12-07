@@ -149,26 +149,26 @@ async fn signup_rejects_an_email_already_used_in_any_case(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn app_role_cannot_touch_identity_tables_directly(pool: PgPool) {
+async fn app_role_cannot_touch_identity_secrets_directly(pool: PgPool) {
     signup(&pool, "ana@acme.test", 1).await;
 
-    for table in [
-        "users",
-        "sessions",
-        "login_attempts",
-        "roles",
-        "user_roles",
-        "role_permissions",
-    ] {
+    // users is readable since migration 0003, except password_hash and any write.
+    let forbidden = [
+        "SELECT password_hash FROM users",
+        "UPDATE users SET display_name = 'x'",
+        "SELECT count(*) FROM sessions",
+        "SELECT count(*) FROM login_attempts",
+        "SELECT count(*) FROM roles",
+        "SELECT count(*) FROM user_roles",
+        "SELECT count(*) FROM role_permissions",
+    ];
+    for sql in forbidden {
         let mut tx = as_app(&pool).await;
-        let sql = format!("SELECT count(*) FROM {table}");
-        let denied = sqlx::query(sqlx::AssertSqlSafe(sql))
-            .execute(&mut *tx)
-            .await;
+        let denied = sqlx::query(sql).execute(&mut *tx).await;
         assert_eq!(
             denied.err().as_ref().and_then(sql_state).as_deref(),
             Some("42501"),
-            "app role must not read {table} directly"
+            "app role must not run: {sql}"
         );
     }
 }

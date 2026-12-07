@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+identity.workspace = true
 kernel.workspace = true
 platform.workspace = true
 axum.workspace = true
@@ -20,6 +21,8 @@ utoipa.workspace = true
 utoipa-axum.workspace = true
 
 [dev-dependencies]
+platform = { workspace = true, features = ["test-support"] }
+uuid.workspace = true
 sqlx.workspace = true
 tower = { workspace = true, features = ["util"] }
 

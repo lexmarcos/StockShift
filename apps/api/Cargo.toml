@@ -1,6 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["bin/server", "crates/kernel", "crates/platform"]
+members = [
+  "bin/server",
+  "crates/kernel",
+  "crates/platform",
+  "crates/identity/domain",
+  "crates/identity/module",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,6 +17,8 @@ publish = false
 [workspace.dependencies]
 kernel = { path = "crates/kernel" }
 platform = { path = "crates/platform" }
+identity = { path = "crates/identity/module" }
+identity-domain = { path = "crates/identity/domain" }
 
 argon2 = "0.6.0"
 axum = "0.8.9"

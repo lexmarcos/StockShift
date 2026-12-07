@@ -7,26 +7,17 @@
 
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, Response, StatusCode, header};
-use platform::auth::cookie::SessionCookie;
-use platform::db::Database;
-use platform::http::AllowedOrigins;
 use serde_json::Value;
 use sqlx::PgPool;
-use stockshift_server::app::{AppState, PUBLIC_ROUTES, openapi_json, router};
+use stockshift_server::app::{PUBLIC_ROUTES, openapi_json};
 use tower::ServiceExt;
 
+mod support;
+
 async fn get(pool: PgPool, path: &str) -> Response<Body> {
-    let app = router(test_state(pool));
+    let app = support::app(pool);
     let request = Request::get(path).body(Body::empty()).unwrap();
     app.oneshot(request).await.unwrap()
-}
-
-fn test_state(pool: PgPool) -> AppState {
-    AppState::new(
-        Database::from_pool(pool),
-        SessionCookie::secure(),
-        AllowedOrigins::new(["https://app.stockshift.test".to_owned()]),
-    )
 }
 
 async fn json_body(response: Response<Body>) -> Value {
@@ -120,7 +111,7 @@ fn is_public(method: &str, path: &str) -> bool {
 /// fails here, because without a session it answers something other than 401.
 #[sqlx::test(migrations = "../../migrations")]
 async fn every_non_public_route_rejects_anonymous_requests(pool: PgPool) {
-    let app = router(test_state(pool));
+    let app = support::app(pool);
 
     for (method, path, concrete) in contract_operations() {
         if is_public(&method, &path) {
@@ -155,7 +146,7 @@ fn public_route_list_has_no_stale_entries() {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn cross_origin_writes_are_rejected_by_the_server(pool: PgPool) {
-    let app = router(test_state(pool));
+    let app = support::app(pool);
     let request = Request::post("/health/live")
         .header(header::ORIGIN, "https://evil.test")
         .body(Body::empty())

@@ -21,6 +21,8 @@ pub struct Config {
     pub cookie_secure: bool,
     /// `ALLOWED_ORIGINS`: comma-separated web origins allowed to write.
     pub allowed_origins: Vec<String>,
+    /// `TRUST_X_FORWARDED_FOR=true` only behind our own reverse proxy.
+    pub trust_x_forwarded_for: bool,
 }
 
 impl Config {
@@ -30,6 +32,11 @@ impl Config {
             bind_addr: parse_bind_addr(required("BIND_ADDR")?)?,
             cookie_secure: parse_cookie_secure(std::env::var("COOKIE_SECURE").ok())?,
             allowed_origins: parse_origins(std::env::var("ALLOWED_ORIGINS").unwrap_or_default())?,
+            trust_x_forwarded_for: parse_flag(
+                "TRUST_X_FORWARDED_FOR",
+                std::env::var("TRUST_X_FORWARDED_FOR").ok(),
+                false,
+            )?,
         })
     }
 }
@@ -48,11 +55,21 @@ fn parse_bind_addr(value: String) -> Result<SocketAddr, ConfigError> {
 
 /// Secure unless explicitly "false": forgetting the variable can't weaken it.
 fn parse_cookie_secure(value: Option<String>) -> Result<bool, ConfigError> {
+    parse_flag("COOKIE_SECURE", value, true)
+}
+
+/// `true`/`false`, or `default` when unset. Anything else fails startup.
+fn parse_flag(
+    name: &'static str,
+    value: Option<String>,
+    default: bool,
+) -> Result<bool, ConfigError> {
     match value.as_deref() {
-        None | Some("true") => Ok(true),
+        None => Ok(default),
+        Some("true") => Ok(true),
         Some("false") => Ok(false),
         Some(other) => Err(ConfigError::Invalid {
-            name: "COOKIE_SECURE",
+            name,
             value: other.to_owned(),
             expected: "true or false",
         }),
@@ -88,6 +105,13 @@ mod tests {
         assert!(parse_cookie_secure(Some("true".into())).unwrap());
         assert!(!parse_cookie_secure(Some("false".into())).unwrap());
         assert!(parse_cookie_secure(Some("no".into())).is_err());
+    }
+
+    #[test]
+    fn forwarded_for_is_untrusted_unless_enabled() {
+        assert!(!parse_flag("TRUST_X_FORWARDED_FOR", None, false).unwrap());
+        assert!(parse_flag("TRUST_X_FORWARDED_FOR", Some("true".into()), false).unwrap());
+        assert!(parse_flag("TRUST_X_FORWARDED_FOR", Some("yes".into()), false).is_err());
     }
 
     #[test]

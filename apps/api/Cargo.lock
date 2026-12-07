@@ -775,6 +775,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "identity"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "identity-domain",
+ "kernel",
+ "platform",
+ "proptest",
+ "serde",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "utoipa-axum",
+ "uuid",
+]
+
+[[package]]
+name = "identity-domain"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "idna"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1080,6 +1108,7 @@ dependencies = [
  "sha2",
  "sqlx",
  "thiserror",
+ "time",
  "tokio",
  "tower",
  "tracing",
@@ -1644,6 +1673,7 @@ name = "stockshift-server"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "identity",
  "kernel",
  "platform",
  "serde",
@@ -1656,6 +1686,7 @@ dependencies = [
  "tracing",
  "utoipa",
  "utoipa-axum",
+ "uuid",
 ]
 
 [[package]]

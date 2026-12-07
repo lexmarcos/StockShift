@@ -85,7 +85,7 @@ where
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         let context = AuthContext::from_request_parts(parts, state).await?;
         if !context.has(P::PERMISSION) {
-            return Err(AppError::Forbidden(P::PERMISSION.code()));
+            return Err(AppError::MissingPermission(P::PERMISSION.code()));
         }
         Ok(Self {
             context,

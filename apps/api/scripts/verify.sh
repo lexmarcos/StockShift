@@ -46,6 +46,45 @@ expect_status /does-not-exist 404
 curl -si "$BASE_URL/health/live" | grep -qi '^x-request-id: ' || fail "response has no x-request-id header"
 echo "ok   x-request-id header present"
 
+# --- auth flow, as the browser does it (Origin from ALLOWED_ORIGINS) ---
+ORIGIN="${ALLOWED_ORIGINS%%,*}"
+[[ -n "$ORIGIN" ]] || fail "ALLOWED_ORIGINS is empty in .env"
+EMAIL="verify-$(date +%s%N)@stockshift.test" # the dev DB persists between runs
+PASSWORD="verify-secret-$RANDOM$RANDOM$RANDOM"
+JAR="$(mktemp -t stockshift-verify-jar.XXXXXX)"
+SIGNUP_JAR="$(mktemp -t stockshift-verify-jar.XXXXXX)"
+
+write() { # <expected-status> <path> <jar> [json-body]; extra args go to curl
+  local expected="$1" path="$2" jar="$3" body="${4:-}" status
+  status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -b "$jar" -c "$jar" \
+    -H "Origin: $ORIGIN" -H 'Content-Type: application/json' ${body:+-d "$body"} "$BASE_URL$path")"
+  [[ "$status" == "$expected" ]] || fail "POST $path returned $status, expected $expected"
+  echo "ok   POST $path -> $status"
+}
+
+me_status() { curl -s -o /dev/null -w '%{http_code}' -b "$1" "$BASE_URL/auth/me"; }
+
+write 201 /auth/signup "$SIGNUP_JAR" \
+  "{\"company_name\":\"Verify Co\",\"display_name\":\"Verify\",\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}"
+TOKEN="$(awk '$6 == "stockshift_session" { print $7 }' "$SIGNUP_JAR")"
+[[ ${#TOKEN} == 43 ]] || fail "signup set no session cookie"
+ME_EMAIL="$(curl -s -b "$SIGNUP_JAR" "$BASE_URL/auth/me" | jq -r .email)"
+[[ "$ME_EMAIL" == "$EMAIL" ]] || fail "GET /auth/me returned email $ME_EMAIL, expected $EMAIL"
+echo "ok   GET /auth/me -> $ME_EMAIL"
+
+write 204 /auth/login "$JAR" "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}"
+[[ "$(me_status "$JAR")" == 200 ]] || fail "login session can't reach /auth/me"
+cp "$JAR" "$JAR.before-logout"
+write 204 /auth/logout "$JAR"
+[[ "$(me_status "$JAR.before-logout")" == 401 ]] || fail "session still valid after logout"
+echo "ok   logged-out session answers 401"
+
+status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.test' \
+  -H 'Content-Type: application/json' -d '{}' "$BASE_URL/auth/login")"
+[[ "$status" == 403 ]] || fail "cross-origin POST /auth/login returned $status, expected 403"
+echo "ok   cross-origin write -> 403"
+rm -f "$JAR" "$JAR.before-logout" "$SIGNUP_JAR"
+
 while IFS= read -r line; do
   jq -e . >/dev/null 2>&1 <<<"$line" || fail "log line is not JSON: $line"
 done <"$LOG_FILE"
@@ -54,6 +93,13 @@ echo "ok   every log line is JSON ($(wc -l <"$LOG_FILE") lines)"
 jq -e 'select(.span.request_id? and .fields.status?)' "$LOG_FILE" >/dev/null \
   || fail "no request log line carrying request_id and status"
 echo "ok   request logs carry request_id and status"
+
+jq -e 'select(.span.uri? == "/auth/me" and .span.tenant_id? and .span.user_id? and .fields.status?)' "$LOG_FILE" >/dev/null \
+  || fail "authenticated request log lines lack tenant_id/user_id"
+echo "ok   authenticated request logs carry tenant_id and user_id"
+
+grep -qF -e "$PASSWORD" -e "$TOKEN" "$LOG_FILE" && fail "server log contains the password or the session token"
+echo "ok   no password or session token in the logs"
 
 rm -f "$LOG_FILE" # kept only on failure, for diagnosis
 echo "verify: all checks passed"

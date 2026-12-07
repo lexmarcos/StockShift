@@ -16,6 +16,10 @@ pub enum DbError {
     Sqlx(#[from] sqlx::Error),
     #[error("migration failed: {0}")]
     Migrate(#[from] sqlx::migrate::MigrateError),
+    /// A value from the database (or derived for it) breaks an invariant
+    /// the schema should guarantee.
+    #[error("unexpected data: {0}")]
+    Corrupt(String),
 }
 
 /// Connection pool wrapper. Modules receive this, never a raw `PgPool`, so

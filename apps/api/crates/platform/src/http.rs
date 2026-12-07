@@ -14,8 +14,18 @@ pub enum AppError {
     Conflict(String),
     #[error("authentication required")]
     Unauthorized,
+    /// Login failure. One message for every cause, so responses don't reveal
+    /// whether the email exists, the account is disabled or the password is wrong.
+    #[error("invalid email or password")]
+    InvalidCredentials,
     #[error("missing permission {0}")]
+    MissingPermission(&'static str),
+    #[error("{0}")]
     Forbidden(&'static str),
+    #[error("too many attempts, retry in {retry_after_secs} s")]
+    TooManyRequests { retry_after_secs: u64 },
+    #[error("{0}")]
+    ServiceUnavailable(&'static str),
     #[error("internal error: {0}")]
     Internal(String),
 }
@@ -33,8 +43,10 @@ impl AppError {
             Self::NotFound { .. } => StatusCode::NOT_FOUND,
             Self::Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Conflict(_) => StatusCode::CONFLICT,
-            Self::Unauthorized => StatusCode::UNAUTHORIZED,
-            Self::Forbidden(_) => StatusCode::FORBIDDEN,
+            Self::Unauthorized | Self::InvalidCredentials => StatusCode::UNAUTHORIZED,
+            Self::MissingPermission(_) | Self::Forbidden(_) => StatusCode::FORBIDDEN,
+            Self::TooManyRequests { .. } => StatusCode::TOO_MANY_REQUESTS,
+            Self::ServiceUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -60,12 +72,18 @@ impl IntoResponse for AppError {
             detail: self.public_detail(),
         };
         let json = serde_json::to_vec(&body).unwrap_or_default();
-        (
+        let mut response = (
             status,
             [(header::CONTENT_TYPE, "application/problem+json")],
             json,
         )
-            .into_response()
+            .into_response();
+        if let Self::TooManyRequests { retry_after_secs } = self {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, retry_after_secs.into());
+        }
+        response
     }
 }
 

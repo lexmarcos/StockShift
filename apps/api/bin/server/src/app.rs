@@ -1,8 +1,14 @@
+use std::sync::Arc;
+
 use axum::extract::FromRef;
 use axum::http::Request;
 use axum::{Router, middleware};
+use identity::IdentityDeps;
+use kernel::SystemClock;
 use platform::auth::cookie::SessionCookie;
+use platform::auth::password::PasswordHasher;
 use platform::auth::store::AuthStore;
+use platform::client_ip::ClientIpSource;
 use platform::db::Database;
 use platform::http::{AllowedOrigins, reject_cross_origin_writes};
 use tower::ServiceBuilder;
@@ -17,42 +23,62 @@ use crate::health;
 #[derive(Debug, Clone)]
 pub struct AppState {
     pub db: Database,
-    pub auth: AuthStore,
+    pub identity: IdentityDeps,
+    pub http: HttpSecurity,
+}
+
+/// Request-level security settings, from `Config`.
+#[derive(Debug, Clone)]
+pub struct HttpSecurity {
     pub session_cookie: SessionCookie,
     pub allowed_origins: AllowedOrigins,
+    pub client_ip: ClientIpSource,
 }
 
 impl AppState {
-    pub fn new(
-        db: Database,
-        session_cookie: SessionCookie,
-        allowed_origins: AllowedOrigins,
-    ) -> Self {
-        let auth = AuthStore::new(db.clone());
-        Self {
-            db,
-            auth,
-            session_cookie,
-            allowed_origins,
-        }
+    pub fn new(db: Database, hasher: PasswordHasher, http: HttpSecurity) -> Self {
+        let identity = IdentityDeps {
+            store: AuthStore::new(db.clone()),
+            hasher,
+            db: db.clone(),
+            clock: Arc::new(SystemClock),
+        };
+        Self { db, identity, http }
+    }
+}
+
+impl FromRef<AppState> for IdentityDeps {
+    fn from_ref(state: &AppState) -> Self {
+        state.identity.clone()
     }
 }
 
 impl FromRef<AppState> for AuthStore {
     fn from_ref(state: &AppState) -> Self {
-        state.auth.clone()
+        state.identity.store.clone()
     }
 }
 
 impl FromRef<AppState> for SessionCookie {
     fn from_ref(state: &AppState) -> Self {
-        state.session_cookie
+        state.http.session_cookie
+    }
+}
+
+impl FromRef<AppState> for ClientIpSource {
+    fn from_ref(state: &AppState) -> Self {
+        state.http.client_ip
     }
 }
 
 /// Routes reachable without a session. Every other route must answer 401 to
 /// an anonymous request — `bin/server/tests/http_api.rs` checks each one.
-pub const PUBLIC_ROUTES: &[(&str, &str)] = &[("GET", "/health/live"), ("GET", "/health/ready")];
+pub const PUBLIC_ROUTES: &[(&str, &str)] = &[
+    ("GET", "/health/live"),
+    ("GET", "/health/ready"),
+    ("POST", "/auth/signup"),
+    ("POST", "/auth/login"),
+];
 
 #[derive(OpenApi)]
 #[openapi(info(title = "StockShift API", version = "0.1.0"))]
@@ -64,6 +90,7 @@ fn api_router() -> OpenApiRouter<AppState> {
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .routes(routes!(health::live))
         .routes(routes!(health::ready))
+        .merge(identity::http::router())
 }
 
 pub fn router(state: AppState) -> Router {
@@ -78,7 +105,7 @@ pub fn router(state: AppState) -> Router {
                 .on_response(DefaultOnResponse::new().level(tracing::Level::INFO)),
         )
         .layer(PropagateRequestIdLayer::x_request_id());
-    let origins = state.allowed_origins.clone();
+    let origins = state.http.allowed_origins.clone();
     router
         .layer(middleware::from_fn_with_state(
             origins,

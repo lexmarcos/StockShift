@@ -56,6 +56,26 @@ impl fmt::Debug for Password {
     }
 }
 
+/// A password as it arrives in a request body, before the policy check.
+/// Request DTOs use this instead of `String`, so deriving `Debug` on a DTO
+/// can't leak it.
+#[derive(Clone, serde::Deserialize, utoipa::ToSchema)]
+#[serde(transparent)]
+#[schema(value_type = String, format = Password)]
+pub struct RawPassword(String);
+
+impl RawPassword {
+    pub fn into_password(self) -> Result<Password, PasswordPolicyError> {
+        Password::new(self.0)
+    }
+}
+
+impl fmt::Debug for RawPassword {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("RawPassword([REDACTED])")
+    }
+}
+
 /// An argon2id PHC string (`$argon2id$v=19$...`), as stored in `users.password_hash`.
 #[derive(Clone, PartialEq, Eq)]
 pub struct PasswordHash(String);
