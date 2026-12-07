@@ -256,8 +256,9 @@ CREATE TRIGGER roles_guard_write BEFORE UPDATE OR DELETE ON roles
 -- would each still see the other's owner (uncommitted) and both pass. The
 -- per-company advisory lock serializes the check up to commit; the count is
 -- a separate statement after the lock, so under READ COMMITTED it sees what
--- the previous holder committed. REPEATABLE READ would keep the old snapshot,
--- so it is refused (SERIALIZABLE is safe: SSI aborts the write skew).
+-- the previous holder committed. REPEATABLE READ and SERIALIZABLE keep the
+-- transaction's first snapshot, which may predate the other's commit, so
+-- anything but READ COMMITTED is refused.
 -- Deferred triggers run last, after every row lock the transaction takes, so
 -- holding this lock never waits on a row: no lock-order deadlock.
 -- ---------------------------------------------------------------------------
@@ -268,8 +269,9 @@ DECLARE
   v_tenant uuid;
 BEGIN
   IF TG_OP = 'DELETE' THEN v_tenant := OLD.tenant_id; ELSE v_tenant := NEW.tenant_id; END IF;
-  IF current_setting('transaction_isolation') = 'repeatable read' THEN
-    RAISE EXCEPTION 'owner changes need READ COMMITTED or SERIALIZABLE isolation'
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'owner changes need READ COMMITTED isolation, not %',
+      current_setting('transaction_isolation')
       USING ERRCODE = 'SSOWN';
   END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('tenant_owners:' || v_tenant::text, 0));
@@ -321,3 +323,33 @@ REVOKE EXECUTE ON FUNCTION identity_end_sessions_on_lockout() FROM PUBLIC;
 
 CREATE TRIGGER users_end_sessions_on_lockout AFTER UPDATE OF status, password_hash ON users
   FOR EACH ROW EXECUTE FUNCTION identity_end_sessions_on_lockout();
+
+-- A login racing a disable: the disable's trigger revokes the sessions it
+-- can see, but a session inserted by a login that commits while the disable
+-- is still open is invisible to it, and would come back on re-enable.
+-- Inserting a session doesn't conflict with a status update (FOR KEY SHARE
+-- vs FOR NO KEY UPDATE), so the 0002 function never waited. Locking the user
+-- FOR SHARE does: the login waits for the disable to commit, then re-reads
+-- the row (READ COMMITTED re-check) and refuses. Same signature, owner and
+-- grants (CREATE OR REPLACE keeps them).
+CREATE OR REPLACE FUNCTION auth_create_session(
+  p_session_id uuid,
+  p_user_id    uuid,
+  p_token_hash bytea,
+  p_expires_at timestamptz
+) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
+AS $$
+BEGIN
+  PERFORM 1 FROM users u WHERE u.id = p_user_id AND u.status = 'active' FOR SHARE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'cannot open session: user % missing or not active', p_user_id
+      USING ERRCODE = 'P0002';
+  END IF;
+
+  INSERT INTO sessions (id, tenant_id, user_id, token_hash, expires_at)
+  SELECT p_session_id, u.tenant_id, u.id, p_token_hash, p_expires_at
+  FROM users u
+  WHERE u.id = p_user_id;
+END
+$$;

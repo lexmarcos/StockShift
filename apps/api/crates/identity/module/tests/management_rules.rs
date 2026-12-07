@@ -1,181 +1,24 @@
-//! The user/role management rules of migration 0006, at the database. Each
-//! test acts as `stockshift_app` with `app.tenant_id`/`app.user_id` set, like
-//! a TenantTx: the compose login is a superuser and would bypass RLS and
-//! privileges. Setup runs as the superuser (the triggers' escalation checks
-//! skip it, so setup can build any state).
+//! The user/role management rules of migration 0006 at the database: last
+//! active owner, protected roles, temporary passwords and sessions, tenant
+//! isolation. Writes run as `stockshift_app` (support::as_actor): the compose
+//! login is a superuser and would bypass RLS and privileges. Setup runs as
+//! the superuser (the escalation checks skip it, so setup can build any state).
 
 #![allow(
     clippy::unwrap_used,
     reason = "integration test: a failed setup must fail the test"
 )]
 
-use sqlx::{PgPool, Postgres, Transaction};
+use kernel::UserId;
+use platform::auth::session_token::SessionToken;
+use platform::auth::store::AuthStore;
+use platform::db::Database;
+use sqlx::PgPool;
 use uuid::Uuid;
 
-const FAKE_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHQ$aGFzaGhhc2hoYXNo";
-const OTHER_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$b3RoZXJzYWx0$b3RoZXJoYXNo";
-const CATALOG: [&str; 2] = ["roles.manage", "users.manage"];
+mod support;
 
-struct Company {
-    tenant: Uuid,
-    owner: Uuid,
-}
-
-async fn company(pool: &PgPool, email: &str) -> Company {
-    let (tenant, owner) = (Uuid::now_v7(), Uuid::now_v7());
-    sqlx::query(
-        "SELECT auth_signup($1, 'Acme', $2, $3, 'Ana', $4, $5, $6, now() + interval '30 days')",
-    )
-    .bind(tenant)
-    .bind(owner)
-    .bind(email)
-    .bind(FAKE_HASH)
-    .bind(Uuid::now_v7())
-    .bind(Uuid::now_v7().as_bytes().repeat(2))
-    .execute(pool)
-    .await
-    .unwrap();
-    Company { tenant, owner }
-}
-
-async fn system_role(pool: &PgPool, company: &Company, key: &str) -> Uuid {
-    let (id,): (Uuid,) =
-        sqlx::query_as("SELECT id FROM roles WHERE tenant_id = $1 AND system_key = $2")
-            .bind(company.tenant)
-            .bind(key)
-            .fetch_one(pool)
-            .await
-            .unwrap();
-    id
-}
-
-/// A custom role carrying exactly `permissions` (superuser setup).
-async fn custom_role(pool: &PgPool, company: &Company, permissions: &[&str]) -> Uuid {
-    let id = Uuid::now_v7();
-    sqlx::query("INSERT INTO roles (id, tenant_id, name) VALUES ($1, $2, $3)")
-        .bind(id)
-        .bind(company.tenant)
-        .bind(format!("custom {id}"))
-        .execute(pool)
-        .await
-        .unwrap();
-    sqlx::query(
-        "INSERT INTO role_permissions (tenant_id, role_id, permission)
-         SELECT $1, $2, unnest($3::text[])",
-    )
-    .bind(company.tenant)
-    .bind(id)
-    .bind(permissions)
-    .execute(pool)
-    .await
-    .unwrap();
-    id
-}
-
-/// An active user holding `roles` (superuser setup).
-async fn member(pool: &PgPool, company: &Company, roles: &[Uuid]) -> Uuid {
-    let id = Uuid::now_v7();
-    sqlx::query(
-        "INSERT INTO users (id, tenant_id, email, display_name, password_hash)
-         VALUES ($1, $2, $3, 'Member', $4)",
-    )
-    .bind(id)
-    .bind(company.tenant)
-    .bind(format!("{id}@acme.test"))
-    .bind(FAKE_HASH)
-    .execute(pool)
-    .await
-    .unwrap();
-    sqlx::query(
-        "INSERT INTO user_roles (tenant_id, user_id, role_id) SELECT $1, $2, unnest($3::uuid[])",
-    )
-    .bind(company.tenant)
-    .bind(id)
-    .bind(roles)
-    .execute(pool)
-    .await
-    .unwrap();
-    id
-}
-
-/// A transaction as the app sees it when `actor` is logged in.
-async fn as_actor(pool: &PgPool, company: &Company, actor: Uuid) -> Transaction<'static, Postgres> {
-    let mut tx = pool.begin().await.unwrap();
-    sqlx::query("SET LOCAL ROLE stockshift_app")
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    sqlx::query(
-        "SELECT set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true)",
-    )
-    .bind(company.tenant.to_string())
-    .bind(actor.to_string())
-    .execute(&mut *tx)
-    .await
-    .unwrap();
-    tx
-}
-
-fn sql_state<T>(result: &Result<T, sqlx::Error>) -> Option<String> {
-    let error = result.as_ref().err()?;
-    error
-        .as_database_error()?
-        .code()
-        .map(|code| code.into_owned())
-}
-
-/// Runs `sql` (binding `ids` in order) as `actor` and commits: the SQLSTATE
-/// of the first failure, statement or deferred check at commit, or None.
-async fn run_as(
-    pool: &PgPool,
-    company: &Company,
-    actor: Uuid,
-    sql: &'static str,
-    ids: &[Uuid],
-) -> Option<String> {
-    let mut tx = as_actor(pool, company, actor).await;
-    let mut query = sqlx::query(sql);
-    for id in ids {
-        query = query.bind(*id);
-    }
-    let executed = query.execute(&mut *tx).await;
-    if executed.is_err() {
-        return sql_state(&executed);
-    }
-    sql_state(&tx.commit().await)
-}
-
-async fn assign(
-    pool: &PgPool,
-    company: &Company,
-    actor: Uuid,
-    user: Uuid,
-    role: Uuid,
-) -> Option<String> {
-    let sql =
-        "INSERT INTO user_roles (tenant_id, user_id, role_id) VALUES (current_tenant_id(), $1, $2)";
-    run_as(pool, company, actor, sql, &[user, role]).await
-}
-
-async fn unassign(
-    pool: &PgPool,
-    company: &Company,
-    actor: Uuid,
-    user: Uuid,
-    role: Uuid,
-) -> Option<String> {
-    let sql = "DELETE FROM user_roles WHERE user_id = $1 AND role_id = $2";
-    run_as(pool, company, actor, sql, &[user, role]).await
-}
-
-async fn disable(pool: &PgPool, company: &Company, actor: Uuid, user: Uuid) -> Option<String> {
-    let sql = "UPDATE users SET status = 'disabled' WHERE id = $1";
-    run_as(pool, company, actor, sql, &[user]).await
-}
-
-const ESCALATION: Option<&str> = Some("SSESC");
-const LAST_OWNER: Option<&str> = Some("SSOWN");
-const PROTECTED_ROLE: Option<&str> = Some("SSROL");
+use support::*;
 
 // --- every company keeps an active owner ---------------------------------
 
@@ -239,36 +82,46 @@ async fn even_the_superuser_cannot_orphan_a_company(pool: PgPool) {
     assert_eq!(sql_state(&demoted).as_deref(), LAST_OWNER);
 }
 
-/// Under REPEATABLE READ the check would count with a stale snapshot, so it
-/// refuses to run at all.
+/// Under REPEATABLE READ or SERIALIZABLE the count would use the
+/// transaction's first snapshot, possibly older than a concurrent removal's
+/// commit, so the check refuses to run at all.
 #[sqlx::test(migrations = "../../../migrations")]
-async fn owner_changes_refuse_repeatable_read(pool: PgPool) {
+async fn owner_changes_need_read_committed(pool: PgPool) {
     let acme = company(&pool, "ana@acme.test").await;
     let owner_role = system_role(&pool, &acme, "owner").await;
     let second = member(&pool, &acme, &[owner_role]).await;
 
-    let mut tx = pool.begin().await.unwrap();
-    for setup in [
-        "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ",
-        "SET LOCAL ROLE stockshift_app",
-    ] {
-        sqlx::query(setup).execute(&mut *tx).await.unwrap();
-    }
-    sqlx::query(
-        "SELECT set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true)",
-    )
-    .bind(acme.tenant.to_string())
-    .bind(acme.owner.to_string())
-    .execute(&mut *tx)
-    .await
-    .unwrap();
-    sqlx::query("UPDATE users SET status = 'disabled' WHERE id = $1")
-        .bind(second)
+    for level in ["REPEATABLE READ", "SERIALIZABLE"] {
+        let mut tx = pool.begin().await.unwrap();
+        let isolation = format!("SET TRANSACTION ISOLATION LEVEL {level}");
+        sqlx::query(sqlx::AssertSqlSafe(isolation))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SET LOCAL ROLE stockshift_app")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "SELECT set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true)",
+        )
+        .bind(acme.tenant.to_string())
+        .bind(acme.owner.to_string())
         .execute(&mut *tx)
         .await
         .unwrap();
+        sqlx::query("UPDATE users SET status = 'disabled' WHERE id = $1")
+            .bind(second)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
 
-    assert_eq!(sql_state(&tx.commit().await).as_deref(), LAST_OWNER);
+        assert_eq!(
+            sql_state(&tx.commit().await).as_deref(),
+            LAST_OWNER,
+            "{level}"
+        );
+    }
 }
 
 // --- protected roles -------------------------------------------------------
@@ -340,239 +193,6 @@ async fn an_assigned_role_cannot_be_deleted(pool: PgPool) {
     .await;
 
     assert_eq!(deleted.as_deref(), Some("23001"), "restrict_violation");
-}
-
-// --- no privilege escalation ----------------------------------------------
-
-fn subsets() -> Vec<Vec<&'static str>> {
-    (0..4_usize)
-        .map(|mask| {
-            CATALOG
-                .iter()
-                .enumerate()
-                .filter(|(bit, _)| mask & (1 << bit) != 0)
-                .map(|(_, code)| *code)
-                .collect()
-        })
-        .collect()
-}
-
-/// Exhaustive over the catalog: an actor whose permissions are A can grant
-/// or revoke a role carrying R iff R ⊆ A.
-#[sqlx::test(migrations = "../../../migrations")]
-async fn roles_are_granted_and_revoked_only_within_the_actors_permissions(pool: PgPool) {
-    let acme = company(&pool, "ana@acme.test").await;
-    for held in subsets() {
-        for carried in subsets() {
-            let actor = member(&pool, &acme, &[custom_role(&pool, &acme, &held).await]).await;
-            let role = custom_role(&pool, &acme, &carried).await;
-            let target = member(&pool, &acme, &[]).await;
-            let allowed = carried.iter().all(|code| held.contains(code));
-            let expected = (!allowed).then_some("SSESC");
-
-            let granted = assign(&pool, &acme, actor, target, role).await;
-            assert_eq!(
-                granted.as_deref(),
-                expected,
-                "grant {carried:?} holding {held:?}"
-            );
-            sqlx::query("INSERT INTO user_roles (tenant_id, user_id, role_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING")
-                .bind(acme.tenant).bind(target).bind(role).execute(&pool).await.unwrap();
-            let revoked = unassign(&pool, &acme, actor, target, role).await;
-            assert_eq!(
-                revoked.as_deref(),
-                expected,
-                "revoke {carried:?} holding {held:?}"
-            );
-        }
-    }
-}
-
-/// The owner role has no permission rows, so "R ⊆ A" holds vacuously: the
-/// owner check must be separate. A non-owner holding the whole catalog still
-/// can't grant or revoke it, nor act on an owner.
-#[sqlx::test(migrations = "../../../migrations")]
-async fn only_owners_grant_revoke_or_manage_owners(pool: PgPool) {
-    let acme = company(&pool, "ana@acme.test").await;
-    let owner_role = system_role(&pool, &acme, "owner").await;
-    let almighty = member(&pool, &acme, &[custom_role(&pool, &acme, &CATALOG).await]).await;
-    let target = member(&pool, &acme, &[]).await;
-
-    assert_eq!(
-        assign(&pool, &acme, almighty, target, owner_role)
-            .await
-            .as_deref(),
-        ESCALATION
-    );
-    assert_eq!(
-        assign(&pool, &acme, almighty, almighty, owner_role)
-            .await
-            .as_deref(),
-        ESCALATION
-    );
-    assert_eq!(
-        unassign(&pool, &acme, almighty, acme.owner, owner_role)
-            .await
-            .as_deref(),
-        ESCALATION
-    );
-    assert_eq!(
-        disable(&pool, &acme, almighty, acme.owner).await.as_deref(),
-        ESCALATION
-    );
-
-    assert_eq!(
-        assign(&pool, &acme, acme.owner, target, owner_role).await,
-        None
-    );
-}
-
-/// Resetting a password hands the actor the target's account, so acting on
-/// someone who holds more is refused for every kind of write.
-#[sqlx::test(migrations = "../../../migrations")]
-async fn users_who_outrank_the_actor_are_out_of_reach(pool: PgPool) {
-    let acme = company(&pool, "ana@acme.test").await;
-    let manager = member(&pool, &acme, &[system_role(&pool, &acme, "manager").await]).await;
-    let admin = member(&pool, &acme, &[custom_role(&pool, &acme, &CATALOG).await]).await;
-    let peer = member(&pool, &acme, &[system_role(&pool, &acme, "manager").await]).await;
-    let writes = [
-        "UPDATE users SET display_name = 'X' WHERE id = $1",
-        "UPDATE users SET status = 'disabled' WHERE id = $1",
-        "UPDATE users SET password_hash = $2, must_change_password = true WHERE id = $1",
-    ];
-    for sql in writes {
-        let above = write_user(&pool, &acme, manager, sql, admin).await;
-        assert_eq!(
-            sql_state(&above).as_deref(),
-            ESCALATION,
-            "{sql} on a superior"
-        );
-        let same = write_user(&pool, &acme, manager, sql, peer).await;
-        assert!(same.is_ok(), "{sql} on a peer: {same:?}");
-    }
-}
-
-/// Runs one write on `target` as `actor` and rolls back; `$2`, when the SQL
-/// uses it, is a password hash.
-async fn write_user(
-    pool: &PgPool,
-    company: &Company,
-    actor: Uuid,
-    sql: &'static str,
-    target: Uuid,
-) -> Result<sqlx::postgres::PgQueryResult, sqlx::Error> {
-    let mut tx = as_actor(pool, company, actor).await;
-    let mut query = sqlx::query(sql).bind(target);
-    if sql.contains("$2") {
-        query = query.bind(OTHER_HASH);
-    }
-    let result = query.execute(&mut *tx).await;
-    tx.rollback().await.unwrap();
-    result
-}
-
-#[sqlx::test(migrations = "../../../migrations")]
-async fn role_permissions_change_only_within_the_actors_permissions(pool: PgPool) {
-    let acme = company(&pool, "ana@acme.test").await;
-    let editor = member(
-        &pool,
-        &acme,
-        &[custom_role(&pool, &acme, &["roles.manage"]).await],
-    )
-    .await;
-    let plain = custom_role(&pool, &acme, &[]).await;
-    let powerful = custom_role(&pool, &acme, &["users.manage"]).await;
-    let add = "INSERT INTO role_permissions (tenant_id, role_id, permission) VALUES (current_tenant_id(), $1, 'users.manage')";
-    let add_held = "INSERT INTO role_permissions (tenant_id, role_id, permission) VALUES (current_tenant_id(), $1, 'roles.manage')";
-    let remove = "DELETE FROM role_permissions WHERE role_id = $1 AND permission = 'users.manage'";
-    let rename = "UPDATE roles SET name = 'Renamed' WHERE id = $1";
-    let delete = "DELETE FROM roles WHERE id = $1";
-
-    assert_eq!(
-        run_as(&pool, &acme, editor, add, &[plain]).await.as_deref(),
-        ESCALATION
-    );
-    assert_eq!(
-        run_as(&pool, &acme, editor, remove, &[powerful])
-            .await
-            .as_deref(),
-        ESCALATION
-    );
-    assert_eq!(
-        run_as(&pool, &acme, editor, add_held, &[powerful])
-            .await
-            .as_deref(),
-        ESCALATION
-    );
-    assert_eq!(
-        run_as(&pool, &acme, editor, rename, &[powerful])
-            .await
-            .as_deref(),
-        ESCALATION
-    );
-    assert_eq!(
-        run_as(&pool, &acme, editor, delete, &[powerful])
-            .await
-            .as_deref(),
-        ESCALATION
-    );
-    assert_eq!(run_as(&pool, &acme, editor, add_held, &[plain]).await, None);
-}
-
-/// The trap an AFTER trigger falls into: once the row is in, the actor
-/// "holds" what they just gave themselves.
-#[sqlx::test(migrations = "../../../migrations")]
-async fn nobody_raises_their_own_permissions(pool: PgPool) {
-    let acme = company(&pool, "ana@acme.test").await;
-    let own_role = custom_role(&pool, &acme, &["roles.manage"]).await;
-    let editor = member(&pool, &acme, &[own_role]).await;
-    let manager = member(&pool, &acme, &[system_role(&pool, &acme, "manager").await]).await;
-    let powerful = custom_role(&pool, &acme, &["roles.manage", "users.manage"]).await;
-    let grow = "INSERT INTO role_permissions (tenant_id, role_id, permission) VALUES (current_tenant_id(), $1, 'users.manage')";
-
-    assert_eq!(
-        run_as(&pool, &acme, editor, grow, &[own_role])
-            .await
-            .as_deref(),
-        ESCALATION
-    );
-    assert_eq!(
-        assign(&pool, &acme, manager, manager, powerful)
-            .await
-            .as_deref(),
-        ESCALATION
-    );
-    let owner_role = system_role(&pool, &acme, "owner").await;
-    assert_eq!(
-        assign(&pool, &acme, manager, manager, owner_role)
-            .await
-            .as_deref(),
-        ESCALATION
-    );
-}
-
-/// Without app.user_id the triggers can't tell who acts: they refuse.
-#[sqlx::test(migrations = "../../../migrations")]
-async fn identity_writes_without_an_actor_are_refused(pool: PgPool) {
-    let acme = company(&pool, "ana@acme.test").await;
-    let target = member(&pool, &acme, &[]).await;
-    let mut tx = pool.begin().await.unwrap();
-    sqlx::query("SET LOCAL ROLE stockshift_app")
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    sqlx::query("SELECT set_config('app.tenant_id', $1, true)")
-        .bind(acme.tenant.to_string())
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-
-    let renamed = sqlx::query("UPDATE users SET display_name = 'X' WHERE id = $1")
-        .bind(target)
-        .execute(&mut *tx)
-        .await;
-
-    assert_eq!(sql_state(&renamed).as_deref(), ESCALATION);
 }
 
 // --- passwords and sessions --------------------------------------------------
@@ -740,4 +360,60 @@ async fn another_companys_users_and_roles_are_out_of_reach(pool: PgPool) {
     .execute(&mut *tx)
     .await;
     assert!(crossed.is_err(), "assigned another company's role");
+}
+
+/// A login that opens its session while a disable is in flight must not
+/// slip past the revocation: it waits for the disable, then is refused.
+/// Deterministic: the disable commits only once the login is seen waiting on
+/// a lock, or has already finished (the bug).
+#[sqlx::test(migrations = "../../../migrations")]
+async fn a_login_racing_a_disable_gets_no_session(pool: PgPool) {
+    let acme = company(&pool, "ana@acme.test").await;
+    let target = member(&pool, &acme, &[]).await;
+    let mut disabling = as_actor(&pool, &acme, acme.owner).await;
+    sqlx::query("UPDATE users SET status = 'disabled' WHERE id = $1")
+        .bind(target)
+        .execute(&mut *disabling)
+        .await
+        .unwrap();
+
+    let store = AuthStore::new(Database::from_pool(pool.clone()));
+    let token = SessionToken::from_bytes_for_tests([7; 32]);
+    let now = time::OffsetDateTime::now_utc();
+    let login = tokio::spawn(async move {
+        store
+            .open_session(UserId::from_uuid(target), &token.hash(), now)
+            .await
+    });
+    wait_until_blocked_or_done(&pool, &login).await;
+    disabling.commit().await.unwrap();
+
+    assert!(
+        !login.await.unwrap().unwrap(),
+        "a session opened past the disable"
+    );
+    assert_eq!(live_sessions(&pool, target).await, 0);
+}
+
+async fn wait_until_blocked_or_done<T>(pool: &PgPool, task: &tokio::task::JoinHandle<T>) {
+    let condition = async {
+        while !task.is_finished() && !waiting_on_a_row(pool).await {
+            tokio::task::yield_now().await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(10), condition)
+        .await
+        .unwrap();
+}
+
+async fn waiting_on_a_row(pool: &PgPool) -> bool {
+    let (waiting,): (bool,) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock'
+           AND wait_event IN ('transactionid', 'tuple'))",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    waiting
 }
