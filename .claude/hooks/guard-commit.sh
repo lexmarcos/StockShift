@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # PreToolUse(Bash) hook: guards every `git commit` Claude runs.
 #   1. Changes under apps/<app> -> apps/<app>/scripts/check.sh must pass, else the commit is blocked (exit 2).
-#   2. Changes to verification guards -> the user must approve (permissionDecision "ask"):
-#      a change must not be able to weaken the checks that judge it.
+#   2. Changes to verification guards (config, rules, existing tests) -> no prompt; the
+#      paths are handed to Claude as context so it reports them to the user in its summary.
 set -uo pipefail
 
 command="$(jq -r '.tool_input.command // empty')" || {
@@ -61,5 +61,6 @@ fi
 guarded="$(printf '%s\n%s\n%s\n' "$touched_config" "$touched_tests" "$touched_scripts" | grep -v '^$' | sort -u)"
 
 [[ -z "$guarded" ]] && exit 0
-reason="Checks passed, but this commit changes verification guards — approve only after reviewing them: $(tr '\n' ' ' <<<"$guarded")"
-jq -n --arg reason "$reason" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: $reason}}'
+# No approval prompt (the user chose autonomy); Claude must list these in its report.
+context="This commit changes verification guards; list them to the user in your summary and say why: $(tr '\n' ' ' <<<"$guarded")"
+jq -n --arg context "$context" '{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $context}}'

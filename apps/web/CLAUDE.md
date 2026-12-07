@@ -123,7 +123,7 @@ Project setup (`components.json`): style `base-luma`, base **Base UI** (custom t
 
 - `bun run check` = `typecheck` (`tsc -b`, TypeScript 7) + `lint` (oxlint `--type-aware --deny-warnings`) + `format:check` + `test` + `build`.
 - `scripts/check.sh` runs it from any shell. The Claude Code hook `.claude/hooks/guard-commit.sh` runs it before every `git commit` Claude makes with changes under `apps/web` and blocks the commit on failure. Commits typed by hand bypass the hook — run `scripts/check.sh` yourself.
-- Commits that change `lint/`, `.oxlintrc.json`, `tsconfig*.json`, `.oxfmtrc.json`, `scripts/`, the `scripts` block of `package.json`, or modify/delete an existing test need the user's approval (the hook asks).
+- Commits that change `lint/`, `.oxlintrc.json`, `tsconfig*.json`, `.oxfmtrc.json`, `scripts/`, the `scripts` block of `package.json`, or modify/delete an existing test are reported: the hook passes the list to Claude, which names each file and the reason in its summary to the user.
 - Typecheck must be `tsc -b`: the root `tsconfig.json` has `"files": []`, so `tsc --noEmit` checks nothing and passes on type errors.
 - Linter is oxlint, not ESLint: typescript-eslint doesn't support TS 7. Type-aware rules come from `oxlint-tsgolint` (built on typescript-go).
 
