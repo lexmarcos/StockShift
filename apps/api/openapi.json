@@ -228,6 +228,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many signups from this address; see Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Password hashing saturated",
             "content": {

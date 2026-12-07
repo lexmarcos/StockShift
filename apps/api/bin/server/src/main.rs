@@ -14,6 +14,7 @@ use platform::db::Database;
 use platform::http::AllowedOrigins;
 use stockshift_server::app;
 use stockshift_server::config::{self, Config};
+use stockshift_server::workers::{self, AttemptPruner};
 
 #[derive(Debug, thiserror::Error)]
 enum StartupError {
@@ -61,23 +62,31 @@ async fn serve() -> Result<(), StartupError> {
     let db = Database::connect(&config.database_url).await?;
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
     tracing::info!(addr = %config.bind_addr, "listening");
+    let state = app::AppState::new(db, PasswordHasher::production()?, http_security(config));
+    let pruner = AttemptPruner::spawn(
+        state.identity.clone(),
+        workers::prune_ticker(workers::PRUNE_ATTEMPTS_EVERY),
+    );
+    // Connect info gives ClientIp the TCP peer address (rate limiting).
+    let service = app::router(state).into_make_service_with_connect_info::<SocketAddr>();
+    let served = axum::serve(listener, service)
+        .with_graceful_shutdown(shutdown_signal())
+        .await;
+    pruner.stop().await;
+    Ok(served?)
+}
+
+fn http_security(config: Config) -> app::HttpSecurity {
     if config.allowed_origins.is_empty() {
         tracing::warn!(
             "ALLOWED_ORIGINS is empty: browsers send Origin on every write, so web signup/login will get 403"
         );
     }
-    let http = app::HttpSecurity {
+    app::HttpSecurity {
         session_cookie: session_cookie(&config),
         client_ip: client_ip_source(&config),
         allowed_origins: AllowedOrigins::new(config.allowed_origins),
-    };
-    let state = app::AppState::new(db, PasswordHasher::production()?, http);
-    // Connect info gives ClientIp the TCP peer address (rate limiting).
-    let service = app::router(state).into_make_service_with_connect_info::<SocketAddr>();
-    axum::serve(listener, service)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
-    Ok(())
+    }
 }
 
 fn client_ip_source(config: &Config) -> ClientIpSource {

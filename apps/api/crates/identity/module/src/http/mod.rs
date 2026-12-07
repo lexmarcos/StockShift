@@ -76,10 +76,12 @@ type WithCookie = (StatusCode, [(axum::http::HeaderName, HeaderValue); 1]);
         (status = 201, description = "Created; session cookie set"),
         (status = 409, body = ProblemDetails, description = "Email already registered"),
         (status = 422, body = ProblemDetails),
+        (status = 429, body = ProblemDetails, description = "Too many signups from this address; see Retry-After"),
         (status = 503, body = ProblemDetails, description = "Password hashing saturated")))]
 pub async fn signup(
     State(deps): State<IdentityDeps>,
     State(cookie): State<SessionCookie>,
+    ClientIp(ip): ClientIp,
     Json(body): Json<SignupRequest>,
 ) -> Result<WithCookie, AppError> {
     let input = SignupInput {
@@ -87,6 +89,7 @@ pub async fn signup(
         display_name: body.display_name,
         email: body.email,
         password: body.password,
+        ip,
     };
     let token = app::signup(&deps, input).await?;
     Ok((StatusCode::CREATED, [(SET_COOKIE, cookie.issue(&token))]))

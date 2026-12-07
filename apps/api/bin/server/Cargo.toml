@@ -25,6 +25,8 @@ platform = { workspace = true, features = ["test-support"] }
 uuid.workspace = true
 sqlx.workspace = true
 tower = { workspace = true, features = ["util"] }
+# Paused clock for the pruning ticker test.
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

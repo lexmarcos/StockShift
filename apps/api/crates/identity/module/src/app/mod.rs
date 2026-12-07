@@ -13,7 +13,9 @@ use platform::auth::AuthContext;
 use platform::auth::password::{PasswordError, PasswordHasher, PasswordPolicyError, RawPassword};
 use platform::auth::permission::Permission;
 use platform::auth::session_token::{SessionToken, TokenError};
-use platform::auth::store::{AuthStore, NewAccount, SignupError as StoreSignupError};
+use platform::auth::store::{
+    AuthStore, NewAccount, PrunedAttempts, SignupError as StoreSignupError,
+};
 use platform::db::{Database, DbError, TenantTx};
 use platform::http::AppError;
 use time::OffsetDateTime;
@@ -26,6 +28,23 @@ pub const LOGIN_WINDOW: Duration = Duration::from_secs(15 * 60);
 pub const MAX_FAILURES_PER_EMAIL: i32 = 5;
 /// Per IP: stops one client spraying a common password over many emails.
 pub const MAX_FAILURES_PER_IP: i32 = 50;
+
+/// Signup attempts are counted over this window.
+pub const SIGNUP_WINDOW: Duration = Duration::from_secs(60 * 60);
+/// Per IP, every attempt that reaches the use case counts (422, 409 and 503
+/// too): stops bulk company creation and argon2 CPU burn from one client,
+/// while leaving room for typos and a few people behind one NAT.
+pub const MAX_SIGNUPS_PER_IP: i32 = 10;
+
+/// Login and signup attempts older than this are deleted. A day keeps recent
+/// abuse visible for investigation; the limits only need their window.
+pub const ATTEMPT_RETENTION: Duration = Duration::from_secs(24 * 60 * 60);
+
+// Pruning inside a window would silently reset its limit.
+const _: () = assert!(
+    ATTEMPT_RETENTION.as_secs() > LOGIN_WINDOW.as_secs()
+        && ATTEMPT_RETENTION.as_secs() > SIGNUP_WINDOW.as_secs()
+);
 
 /// What the identity use cases need. Built once in the server's `AppState`.
 #[derive(Clone)]
@@ -47,10 +66,13 @@ pub(crate) struct SignupInput {
     pub display_name: String,
     pub email: String,
     pub password: RawPassword,
+    pub ip: std::net::IpAddr,
 }
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum SignupError {
+    #[error("too many signups from this address")]
+    TooManyAttempts,
     #[error(transparent)]
     Rule(#[from] IdentityRuleError),
     #[error(transparent)]
@@ -66,7 +88,25 @@ pub(crate) enum SignupError {
 }
 
 /// Creates a company with its owner and returns the owner's first session.
+///
+/// The attempt is claimed first, before validation and hashing: a client
+/// over the limit costs one query, never an argon2 hash.
 pub(crate) async fn signup(
+    deps: &IdentityDeps,
+    input: SignupInput,
+) -> Result<SessionToken, SignupError> {
+    let since = deps.clock.now() - SIGNUP_WINDOW;
+    if !deps
+        .store
+        .claim_signup_attempt(input.ip, since, MAX_SIGNUPS_PER_IP)
+        .await?
+    {
+        return Err(SignupError::TooManyAttempts);
+    }
+    create_account(deps, input).await
+}
+
+async fn create_account(
     deps: &IdentityDeps,
     input: SignupInput,
 ) -> Result<SessionToken, SignupError> {
@@ -94,6 +134,17 @@ pub(crate) async fn signup(
         Err(StoreSignupError::EmailTaken) => Err(SignupError::EmailTaken),
         Err(StoreSignupError::Db(error)) => Err(SignupError::Db(error)),
     }
+}
+
+/// Deletes login and signup attempts older than [`ATTEMPT_RETENTION`]. Run
+/// periodically by the server; the tables would otherwise grow forever.
+///
+/// ```ignore
+/// let pruned = identity::prune_attempts(&deps).await?;
+/// ```
+pub async fn prune_attempts(deps: &IdentityDeps) -> Result<PrunedAttempts, DbError> {
+    let before = deps.clock.now() - ATTEMPT_RETENTION;
+    deps.store.prune_attempts(before).await
 }
 
 pub(crate) struct LoginInput {
@@ -220,6 +271,9 @@ pub(crate) async fn me(deps: &IdentityDeps, context: AuthContext) -> Result<Me, 
 impl From<SignupError> for AppError {
     fn from(error: SignupError) -> Self {
         match error {
+            SignupError::TooManyAttempts => Self::TooManyRequests {
+                retry_after_secs: SIGNUP_WINDOW.as_secs(),
+            },
             SignupError::Rule(rule) => Self::Validation(rule.to_string()),
             SignupError::Password(policy) => Self::Validation(policy.to_string()),
             SignupError::EmailTaken => Self::Conflict("email already registered".to_owned()),

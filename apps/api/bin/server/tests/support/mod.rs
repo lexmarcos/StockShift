@@ -15,6 +15,7 @@ use platform::http::AllowedOrigins;
 use sqlx::PgPool;
 use stockshift_server::app::{AppState, HttpSecurity, router};
 
+/// HTTP helpers (requests, replies, signup/login/me) shared by the test binaries.
 pub mod client;
 
 pub const WEB_ORIGIN: &str = "https://app.stockshift.test";

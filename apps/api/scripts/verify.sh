@@ -30,7 +30,10 @@ expect_status() { # <path> <expected-status>
 
 cargo build -q -p stockshift-server
 ./target/debug/stockshift-server migrate
-./target/debug/stockshift-server serve >"$LOG_FILE" 2>&1 &
+# Signups are limited per client IP and every run comes from 127.0.0.1, so
+# repeated runs would hit the limit. Like a deployment behind our proxy, the
+# server trusts X-Forwarded-For here and each run sends its own client IP.
+TRUST_X_FORWARDED_FOR=true ./target/debug/stockshift-server serve >"$LOG_FILE" 2>&1 &
 SERVER_PID=$!
 
 for _ in $(seq 1 50); do
@@ -49,7 +52,10 @@ echo "ok   x-request-id header present"
 # --- auth flow, as the browser does it (Origin from ALLOWED_ORIGINS) ---
 ORIGIN="${ALLOWED_ORIGINS%%,*}"
 [[ -n "$ORIGIN" ]] || fail "ALLOWED_ORIGINS is empty in .env"
-EMAIL="verify-$(date +%s%N)@stockshift.test" # the dev DB persists between runs
+RUN_ID="$(date +%s%N)"                  # the dev DB persists between runs
+EMAIL="verify-$RUN_ID@stockshift.test"
+CLIENT_IP="$(printf '2001:db8::%x:%x:%x:%x' $((RUN_ID >> 48 & 0xffff)) $((RUN_ID >> 32 & 0xffff)) \
+  $((RUN_ID >> 16 & 0xffff)) $((RUN_ID & 0xffff)))" # documentation prefix, unique per run
 PASSWORD="verify-secret-$RANDOM$RANDOM$RANDOM"
 JAR="$(mktemp -t stockshift-verify-jar.XXXXXX)"
 SIGNUP_JAR="$(mktemp -t stockshift-verify-jar.XXXXXX)"
@@ -57,7 +63,8 @@ SIGNUP_JAR="$(mktemp -t stockshift-verify-jar.XXXXXX)"
 write() { # <expected-status> <path> <jar> [json-body]; extra args go to curl
   local expected="$1" path="$2" jar="$3" body="${4:-}" status
   status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -b "$jar" -c "$jar" \
-    -H "Origin: $ORIGIN" -H 'Content-Type: application/json' ${body:+-d "$body"} "$BASE_URL$path")"
+    -H "Origin: $ORIGIN" -H "X-Forwarded-For: $CLIENT_IP" -H 'Content-Type: application/json' \
+    ${body:+-d "$body"} "$BASE_URL$path")"
   [[ "$status" == "$expected" ]] || fail "POST $path returned $status, expected $expected"
   echo "ok   POST $path -> $status"
 }
@@ -112,7 +119,31 @@ status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evi
   -H 'Content-Type: application/json' -d '{}' "$BASE_URL/auth/login")"
 [[ "$status" == 403 ]] || fail "cross-origin POST /auth/login returned $status, expected 403"
 echo "ok   cross-origin write -> 403"
+
+# Signup limit: this run's signup already counts; invalid signups (422, no
+# hashing) count too, until the limit answers 429 with Retry-After.
+INVALID_SIGNUP='{"company_name":"Verify Co","display_name":" ","email":"x@stockshift.test","password":"verify-secret-0000"}'
+for attempt in $(seq 1 30); do
+  headers="$(curl -s -o /dev/null -D - -X POST -H "Origin: $ORIGIN" -H "X-Forwarded-For: $CLIENT_IP" \
+    -H 'Content-Type: application/json' -d "$INVALID_SIGNUP" "$BASE_URL/auth/signup" | tr -d '\r')"
+  status="$(awk 'NR == 1 { print $2 }' <<<"$headers")"
+  [[ "$status" == 429 ]] && break
+  [[ "$status" == 422 ]] || fail "invalid signup $attempt returned $status, expected 422 or 429"
+done
+[[ "$status" == 429 ]] || fail "signup limit never answered 429"
+grep -qi '^retry-after: 3600$' <<<"$headers" || fail "signup 429 has no Retry-After: 3600"
+echo "ok   signup limit -> 429 after $((attempt - 1)) invalid signups (422), Retry-After 3600"
 rm -f "$JAR" "$JAR.before-logout" "$SIGNUP_JAR"
+
+# Graceful shutdown (ctrl-c) stops the background pruning task cleanly.
+kill -INT "$SERVER_PID"
+wait "$SERVER_PID" || fail "server exited with status $? after SIGINT"
+SERVER_PID=""
+jq -e 'select(.fields.message? == "pruned old auth attempts")' "$LOG_FILE" >/dev/null \
+  || fail "no startup run of the attempt pruning task in the log"
+jq -e 'select(.fields.message? == "attempt pruning stopped")' "$LOG_FILE" >/dev/null \
+  || fail "attempt pruning task did not stop on shutdown"
+echo "ok   attempt pruning ran at startup and stopped on shutdown"
 
 while IFS= read -r line; do
   jq -e . >/dev/null 2>&1 <<<"$line" || fail "log line is not JSON: $line"

@@ -212,6 +212,47 @@ impl AuthStore {
         Ok(outcome)
     }
 
+    /// Records a signup attempt from `ip` unless `limit` attempts already
+    /// happened after `since`; `false` = refused and not recorded. Atomic per
+    /// IP, so concurrent requests can't all slip under the limit.
+    ///
+    /// ```ignore
+    /// if !store.claim_signup_attempt(ip, now - WINDOW, 10).await? { /* 429 */ }
+    /// ```
+    pub async fn claim_signup_attempt(
+        &self,
+        ip: IpAddr,
+        since: OffsetDateTime,
+        limit: i32,
+    ) -> Result<bool, DbError> {
+        let mut tx = self.begin().await?;
+        let (claimed,): (bool,) =
+            sqlx::query_as("SELECT auth_claim_signup_attempt($1::inet, $2, $3)")
+                .bind(ip.to_string())
+                .bind(since)
+                .bind(limit)
+                .fetch_one(&mut *tx)
+                .await?;
+        tx.commit().await?;
+        Ok(claimed)
+    }
+
+    /// Deletes login and signup attempts older than `before`.
+    ///
+    /// ```ignore
+    /// let pruned = store.prune_attempts(now - RETENTION).await?;
+    /// ```
+    pub async fn prune_attempts(&self, before: OffsetDateTime) -> Result<PrunedAttempts, DbError> {
+        let mut tx = self.begin().await?;
+        let (login, signup): (i64, i64) =
+            sqlx::query_as("SELECT login_deleted, signup_deleted FROM auth_prune_attempts($1)")
+                .bind(before)
+                .fetch_one(&mut *tx)
+                .await?;
+        tx.commit().await?;
+        Ok(PrunedAttempts { login, signup })
+    }
+
     /// Same role switch as TenantTx, without a tenant: RLS hides every tenant row.
     async fn begin(&self) -> Result<Transaction<'static, Postgres>, DbError> {
         let mut tx = self.db.pool().begin().await?;
@@ -261,6 +302,13 @@ pub enum PasswordChange {
 pub struct LoginFailures {
     pub by_email: i32,
     pub by_ip: i32,
+}
+
+/// Rows removed by [`AuthStore::prune_attempts`], per table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PrunedAttempts {
+    pub login: i64,
+    pub signup: i64,
 }
 
 /// `users.email UNIQUE` (migration 0002), Postgres' default constraint name.

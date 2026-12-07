@@ -391,6 +391,15 @@ export interface operations {
           "application/json": components["schemas"]["ProblemDetails"]
         }
       }
+      /** @description Too many signups from this address; see Retry-After */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
       /** @description Password hashing saturated */
       503: {
         headers: {
