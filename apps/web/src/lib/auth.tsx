@@ -5,8 +5,13 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query"
-import type { ReactNode } from "react"
-import { Navigate, useLocation, useSearchParams } from "react-router"
+import { useEffect, type ReactNode } from "react"
+import {
+  Navigate,
+  useLocation,
+  useSearchParams,
+  type Location,
+} from "react-router"
 import { z } from "zod"
 
 import {
@@ -14,8 +19,9 @@ import {
   FullScreenLoading,
 } from "@/components/feedback/full-screen-status"
 import { paths } from "@/config/paths"
-import { api, ApiError } from "@/lib/api-client"
+import { api, ApiError, onUnauthorized } from "@/lib/api-client"
 import { apiErrorMessage } from "@/lib/api-error-message"
+import { showToast, type Notice, type Notifier } from "@/lib/toasts"
 import type { MeResponse } from "@/types/api"
 import { toSafeRedirect } from "@/utils/safe-redirect"
 
@@ -24,15 +30,15 @@ import { toSafeRedirect } from "@/utils/safe-redirect"
 
 // --- input schemas (mirror the API's rules in identity-domain, so a 422 is rare)
 
-const MIN_PASSWORD_CHARS = 10
-const MAX_PASSWORD_CHARS = 128
+export const MIN_PASSWORD_CHARS = 10
+export const MAX_PASSWORD_CHARS = 128
 const MAX_NAME_CHARS = 100
 const MAX_EMAIL_CHARS = 254
 // Printable ASCII without spaces, exactly one @ with text on both sides.
 const EMAIL_SHAPE = /^[\x21-\x3F\x41-\x7E]+@[\x21-\x3F\x41-\x7E]+$/
 
 /** Characters as the API counts them (Unicode scalars, not UTF-16 units). */
-function charCount(value: string): number {
+export function charCount(value: string): number {
   return Array.from(value).length
 }
 
@@ -60,7 +66,8 @@ function nameSchema(blankMessage: string) {
     })
 }
 
-const newPasswordSchema = z.string().check((ctx) => {
+/** A password the API's policy accepts: 10–128 characters. */
+export const newPasswordSchema = z.string().check((ctx) => {
   const count = charCount(ctx.value)
   if (count >= MIN_PASSWORD_CHARS && count <= MAX_PASSWORD_CHARS) return
   ctx.issues.push({
@@ -157,7 +164,13 @@ export class SessionNotKeptError extends Error {
 
 // Signup and login don't return the user: read it, and fail loudly if the
 // cookie didn't stick (e.g. a Secure cookie over plain HTTP).
-async function refreshMe(queryClient: QueryClient): Promise<MeResponse> {
+/**
+ * Reads `/auth/me` again, skipping the cache; throws `SessionNotKeptError`
+ * when there's no session.
+ *
+ * @example await refreshMe(queryClient)
+ */
+export async function refreshMe(queryClient: QueryClient): Promise<MeResponse> {
   const me = await queryClient.fetchQuery({
     ...getMeQueryOptions(),
     staleTime: 0,
@@ -177,7 +190,7 @@ export function signup(input: SignupInput): Promise<void> {
 /** A 401 means the session is already gone, which is what logout wants. */
 export async function logout(): Promise<void> {
   try {
-    await api.post("/auth/logout")
+    await api.post("/auth/logout", undefined, { ownsUnauthorized: true })
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) return
     throw error
@@ -218,23 +231,88 @@ export function useSignup() {
  */
 export function useLogout() {
   const queryClient = useQueryClient()
-  const meKey = getMeQueryOptions().queryKey
   return useMutation({
     mutationFn: logout,
-    onSuccess: () => {
-      queryClient.removeQueries({
-        predicate: (query) => query.queryKey[0] !== meKey[0],
-      })
-      queryClient.setQueryData(meKey, null)
-    },
+    onSuccess: () => forgetSession(queryClient),
   })
+}
+
+/** Drops every cached query and marks the visitor anonymous. */
+function forgetSession(queryClient: QueryClient): void {
+  const meKey = getMeQueryOptions().queryKey
+  queryClient.removeQueries({
+    predicate: (query) => query.queryKey[0] !== meKey[0],
+  })
+  queryClient.setQueryData(meKey, null)
+}
+
+// --- session ended elsewhere (expired, revoked, password changed on another device)
+
+export const SESSION_ENDED_NOTICE: Notice = {
+  id: "session-ended",
+  tone: "warning",
+  title: "Sua sessão terminou. Entre de novo.",
+}
+
+/**
+ * Reaction to an API 401: if a user was logged in, forget the session and
+ * say so; `ProtectedRoute` then sends them to login with `redirectTo`.
+ * Without a known user (first `/auth/me` check, a wrong password on login)
+ * nothing ended, so nothing happens — which also makes repeats and
+ * redirect loops impossible.
+ *
+ * @example endExpiredSession(queryClient, toastManager)
+ */
+export function endExpiredSession(
+  queryClient: QueryClient,
+  notifier: Notifier
+): void {
+  if (!queryClient.getQueryData(getMeQueryOptions().queryKey)) return
+  forgetSession(queryClient)
+  showToast(notifier, SESSION_ENDED_NOTICE)
+}
+
+/**
+ * Connects every API 401 to `endExpiredSession`. Rendered once, by
+ * `AppProvider`.
+ *
+ * @example <SessionExpiryWatcher notifier={toastManager} />
+ */
+export function SessionExpiryWatcher({ notifier }: { notifier: Notifier }) {
+  const queryClient = useQueryClient()
+  useEffect(
+    () => onUnauthorized(() => endExpiredSession(queryClient, notifier)),
+    [queryClient, notifier]
+  )
+  return null
 }
 
 // --- route guards (UX only: the API enforces every rule)
 
 /**
+ * Where `ProtectedRoute` must send this visitor instead of rendering, or
+ * null to render: login without a session, the password screen while a
+ * password change is pending (except on that screen). Both remember the page.
+ *
+ * @example protectedRedirect(null, location) // "/entrar?redirectTo=%2Festoque"
+ */
+export function protectedRedirect(
+  me: MeResponse | null,
+  location: Pick<Location, "pathname" | "search">
+): string | null {
+  const target = `${location.pathname}${location.search}`
+  if (me === null) return paths.auth.login.getHref(target)
+  const onPasswordScreen = location.pathname === paths.account.password.path
+  if (me.must_change_password && !onPasswordScreen) {
+    return paths.account.password.getHref(target)
+  }
+  return null
+}
+
+/**
  * Renders its children only with a session; otherwise sends to login,
- * remembering where the person was going.
+ * remembering where the person was going. A user with a pending password
+ * change only reaches the password screen (logout stays available there).
  *
  * @example <ProtectedRoute><Outlet /></ProtectedRoute>
  */
@@ -250,10 +328,8 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
       />
     )
   }
-  if (me.data === null) {
-    const target = `${location.pathname}${location.search}`
-    return <Navigate to={paths.auth.login.getHref(target)} replace />
-  }
+  const redirect = protectedRedirect(me.data, location)
+  if (redirect !== null) return <Navigate to={redirect} replace />
   return children
 }
 

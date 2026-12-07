@@ -42,6 +42,7 @@ const TEXT_ON_BACKGROUND = [
   ["muted-foreground", "background"],
   ["muted-foreground", "muted"],
   ["muted-foreground", "card"],
+  ["muted-foreground", "popover"], // toast descriptions
   ["accent-foreground", "accent"],
   ["destructive", "background"], // destructive buttons and error text
   ["destructive", "card"],

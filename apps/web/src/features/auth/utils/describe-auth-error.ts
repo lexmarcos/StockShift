@@ -4,10 +4,10 @@ import { SessionNotKeptError, type SignupInput } from "@/lib/auth"
 
 export type AuthField = keyof SignupInput
 
-/** Where a failed login/signup shows up on the form. */
-export type AuthErrorPlacement =
+/** Where a failed auth call shows up on its form; `F` = the form's fields. */
+export type AuthErrorPlacement<F extends string = AuthField> =
   | { at: "form"; message: string }
-  | { at: "field"; field: AuthField; message: string }
+  | { at: "field"; field: F; message: string }
   /** Signup 409: shown at the email field with a link to log in. */
   | { at: "email-taken"; message: string }
 

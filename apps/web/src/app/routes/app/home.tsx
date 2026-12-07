@@ -1,5 +1,9 @@
+import { Link } from "react-router"
+
 import { StockShiftLogo } from "@/components/brand/stockshift-logo"
 import { SAFE_AREA_BOTTOM } from "@/components/safe-area"
+import { buttonVariants } from "@/components/ui/button"
+import { paths } from "@/config/paths"
 import { LogoutButton } from "@/features/auth/components/logout-button"
 import { useUser } from "@/lib/auth"
 import { cn } from "@/lib/utils"
@@ -30,7 +34,18 @@ export default function HomeRoute() {
         <p className="text-base">
           Produtos, lotes e depósitos vão aparecer aqui.
         </p>
-        <div className="mt-auto md:mt-0">
+        {/* Until the "Conta" area exists, its one page is linked from here. */}
+        <div className="mt-auto flex flex-col gap-4 md:mt-0 md:flex-row">
+          <Link
+            to={paths.account.password.getHref()}
+            className={buttonVariants({
+              variant: "outline",
+              size: "lg",
+              className: "w-full md:w-auto",
+            })}
+          >
+            Alterar senha
+          </Link>
           <LogoutButton />
         </div>
       </main>

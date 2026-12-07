@@ -68,7 +68,7 @@ describe("route guard", () => {
     }
   )
 
-  it("shows the home even with a pending password change", async () => {
+  it("sends a user with a pending password change to the password screen", async () => {
     const api = new FakeAuthApi()
       .withAccount({
         email: EMAIL,
@@ -76,11 +76,12 @@ describe("route guard", () => {
         must_change_password: true,
       })
       .loggedInAs(EMAIL)
-    renderApp("/", { api })
+    const { router } = renderApp("/", { api })
 
     expect(
-      await screen.findByRole("heading", { name: "Acme Distribuidora" })
+      await screen.findByRole("heading", { name: "Crie uma senha sua" })
     ).toBeVisible()
+    expect(router.state.location.pathname).toBe("/conta/senha")
   })
 
   it("offers a retry when the session can't be checked", async () => {

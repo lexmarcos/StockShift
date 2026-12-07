@@ -58,6 +58,11 @@ export const routes: RouteObject[] = [
             path: paths.home.path,
             lazy: () => lazyRoute(() => import("./routes/app/home")),
           },
+          {
+            path: paths.account.password.path,
+            lazy: () =>
+              lazyRoute(() => import("./routes/account/change-password")),
+          },
         ],
       },
       { path: "*", lazy: () => lazyRoute(() => import("./routes/not-found")) },

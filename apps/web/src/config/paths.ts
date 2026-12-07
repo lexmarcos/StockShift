@@ -24,4 +24,14 @@ export const paths = {
         withRedirect("/criar-conta", redirectTo),
     },
   },
+  // "Conta": the user's own administration (password now; company, users,
+  // roles and settings later), outside the bottom tab bar.
+  account: {
+    password: {
+      path: "/conta/senha",
+      /** @example paths.account.password.getHref("/estoque") // "/conta/senha?redirectTo=%2Festoque" */
+      getHref: (redirectTo?: string | null): string =>
+        withRedirect("/conta/senha", redirectTo),
+    },
+  },
 } as const

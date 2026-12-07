@@ -69,10 +69,39 @@ export class UnexpectedResponseError extends Error {
   }
 }
 
+/** Per-request options. */
+export type RequestOptions = {
+  /**
+   * This call reads a 401 as its own answer, not as "the session ended"
+   * (logout: the session being gone is what it wants). Skips the 401 listeners.
+   */
+  ownsUnauthorized?: boolean
+}
+
+type UnauthorizedListener = (path: string) => void
+
+const unauthorizedListeners = new Set<UnauthorizedListener>()
+
+/**
+ * Calls `listener` with the path of every 401 the API answers (except calls
+ * marked `ownsUnauthorized`), before the request rejects. The single place
+ * that learns a session ended (CLAUDE.md "Global 401"). Returns the
+ * unsubscribe function, so it fits a `useEffect`.
+ *
+ * @example useEffect(() => onUnauthorized(() => endExpiredSession(queryClient, notify)), [])
+ */
+export function onUnauthorized(listener: UnauthorizedListener): () => void {
+  unauthorizedListeners.add(listener)
+  return () => {
+    unauthorizedListeners.delete(listener)
+  }
+}
+
 async function send(
   method: string,
   path: string,
-  body?: unknown
+  body?: unknown,
+  options: RequestOptions = {}
 ): Promise<Response> {
   const url = new URL(`${env.apiUrl}${path}`, window.location.origin)
   let response: Response
@@ -89,6 +118,9 @@ async function send(
     })
   } catch (cause) {
     throw new NetworkError(path, cause)
+  }
+  if (response.status === 401 && !options.ownsUnauthorized) {
+    unauthorizedListeners.forEach((listener) => listener(path))
   }
   if (!response.ok) {
     const retryAfter = parseRetryAfter(response.headers.get("Retry-After"))
@@ -124,7 +156,11 @@ export const api = {
   get: async <T>(path: string, schema: z.ZodType<T>): Promise<T> =>
     parseBody(path, await send("GET", path), schema),
   /** For writes that answer without a body (201/204). */
-  post: async (path: string, body?: unknown): Promise<void> => {
-    await send("POST", path, body)
+  post: async (
+    path: string,
+    body?: unknown,
+    options?: RequestOptions
+  ): Promise<void> => {
+    await send("POST", path, body, options)
   },
 }

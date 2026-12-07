@@ -2,7 +2,12 @@ import { http, HttpResponse, type HttpHandler } from "msw"
 import { z } from "zod"
 
 import { apiUrl } from "@/testing/api-url"
-import type { LoginRequest, MeResponse, SignupRequest } from "@/types/api"
+import type {
+  ChangePasswordRequest,
+  LoginRequest,
+  MeResponse,
+  SignupRequest,
+} from "@/types/api"
 
 // What the fake accepts; a body the real API would reject with 422 fails the test.
 const loginBody: z.ZodType<LoginRequest> = z.object({
@@ -15,8 +20,12 @@ const signupBody: z.ZodType<SignupRequest> = z.object({
   email: z.string(),
   password: z.string(),
 })
+const changePasswordBody: z.ZodType<ChangePasswordRequest> = z.object({
+  current_password: z.string(),
+  new_password: z.string(),
+})
 
-export type AuthRoute = "signup" | "login" | "logout" | "me"
+export type AuthRoute = "signup" | "login" | "logout" | "me" | "password"
 
 /** A scripted failure: an API error answer, or no answer at all. */
 export type AuthFailure =
@@ -24,6 +33,13 @@ export type AuthFailure =
   | "network"
 
 type Account = { password: string; me: MeResponse }
+
+/** The API's password policy check (identity-domain), with its 422 detail. */
+function policyViolation(password: string): string | null {
+  const count = Array.from(password).length
+  if (count >= 10 && count <= 128) return null
+  return `password has ${count} characters, expected 10 to 128`
+}
 
 /** Pending request the test releases by hand, to observe loading states. */
 type Hold = { release: () => void; promise: Promise<void> }
@@ -104,6 +120,12 @@ export class FakeAuthApi {
     return this
   }
 
+  /** The session ends on the server (expired, revoked): the next call gets 401. */
+  endSession(): this {
+    this.session = null
+    return this
+  }
+
   /** Login/signup succeed but no session survives (browser dropped the cookie). */
   dropSessions(): this {
     this.keepsSessions = false
@@ -127,6 +149,9 @@ export class FakeAuthApi {
       ),
       http.post(apiUrl("/auth/logout"), ({ request }) =>
         this.handle("logout", request, () => this.logout())
+      ),
+      http.post(apiUrl("/auth/password"), ({ request }) =>
+        this.handle("password", request, (body) => this.changePassword(body))
       ),
       http.get(apiUrl("/auth/me"), ({ request }) =>
         this.handle("me", request, () => this.me())
@@ -177,6 +202,24 @@ export class FakeAuthApi {
   private logout(): Response {
     if (this.session === null) return problem(401, "authentication required")
     this.session = null
+    return new HttpResponse(null, { status: 204 })
+  }
+
+  // Same checks in the same order as the API (change_password.rs), with its
+  // 422 details, so the screen's mapping is tested against real strings.
+  private changePassword(body: unknown): Response {
+    if (this.session === null) return problem(401, "authentication required")
+    const input = changePasswordBody.parse(body)
+    const account = this.account(this.session.email)
+    const policy = policyViolation(input.new_password)
+    if (policy !== null) return problem(422, `new_password: ${policy}`)
+    if (input.current_password === input.new_password)
+      return problem(422, "new_password must differ from current_password")
+    if (account.password !== input.current_password)
+      return problem(422, "current_password is incorrect")
+    account.password = input.new_password
+    account.me = { ...account.me, must_change_password: false }
+    this.session = account.me
     return new HttpResponse(null, { status: 204 })
   }
 

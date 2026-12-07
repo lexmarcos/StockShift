@@ -22,4 +22,11 @@ describe("paths", () => {
     expect(paths.auth.login.getHref("/")).toBe("/entrar")
     expect(paths.auth.login.getHref(null)).toBe("/entrar")
   })
+
+  it("links the password screen, with the page to return to", () => {
+    expect(paths.account.password.getHref()).toBe("/conta/senha")
+    expect(paths.account.password.getHref("/estoque")).toBe(
+      "/conta/senha?redirectTo=%2Festoque"
+    )
+  })
 })

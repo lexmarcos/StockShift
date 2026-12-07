@@ -10,6 +10,7 @@ import {
   NetworkError,
   UnexpectedResponseError,
   api,
+  onUnauthorized,
   parseRetryAfter,
 } from "./api-client"
 
@@ -137,5 +138,49 @@ describe("parseRetryAfter", () => {
     [null, null],
   ])("%s → %s", (header, seconds) => {
     expect(parseRetryAfter(header, now)).toBe(seconds)
+  })
+})
+
+function unauthorized() {
+  return HttpResponse.json(
+    { title: "Unauthorized", status: 401, detail: "authentication required" },
+    { status: 401 }
+  )
+}
+
+describe("onUnauthorized", () => {
+  it("hears every 401 before the request rejects, with its path", async () => {
+    serve(new ScriptedEndpoint("get", "/things/1").respondWith(unauthorized))
+    const heard: string[] = []
+    const stop = onUnauthorized((path) => heard.push(path))
+
+    await expect(api.get("/things/1", thing)).rejects.toMatchObject({
+      status: 401,
+    })
+    stop()
+
+    expect(heard).toEqual(["/things/1"])
+  })
+
+  it("stays quiet for other statuses, calls that own their 401, and after unsubscribing", async () => {
+    serve(
+      new ScriptedEndpoint("post", "/auth/logout").respondWith(unauthorized)
+    )
+    serve(
+      new ScriptedEndpoint("get", "/things/1").respondWith(() =>
+        HttpResponse.json({ detail: "forbidden" }, { status: 403 })
+      )
+    )
+    const heard: string[] = []
+    const stop = onUnauthorized((path) => heard.push(path))
+
+    await api.get("/things/1", thing).catch(() => undefined)
+    await api
+      .post("/auth/logout", undefined, { ownsUnauthorized: true })
+      .catch(() => undefined)
+    stop()
+    await api.post("/auth/logout").catch(() => undefined)
+
+    expect(heard).toEqual([])
   })
 })

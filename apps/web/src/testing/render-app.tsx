@@ -10,6 +10,7 @@ import {
   TAB_BAR_VIEWPORT_QUERY,
 } from "@/hooks/use-device-traits"
 import { createQueryClient } from "@/lib/react-query"
+import { createToasts } from "@/lib/toasts"
 import { FakeAuthApi } from "@/testing/fake-auth-api"
 import { FakeMediaQueries } from "@/testing/fake-media-queries"
 import { testServer } from "@/testing/test-server"
@@ -43,7 +44,7 @@ export function renderApp(
   const router = createMemoryRouter(routes, { initialEntries: [url] })
   const user = userEvent.setup()
   render(
-    <AppProvider queryClient={queryClient}>
+    <AppProvider queryClient={queryClient} toastManager={createToasts()}>
       <RouterProvider router={router} />
     </AppProvider>
   )

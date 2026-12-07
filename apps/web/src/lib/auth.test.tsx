@@ -5,16 +5,22 @@ import { describe, expect, it } from "vitest"
 
 import { FakeAuthApi } from "@/testing/fake-auth-api"
 import { testServer } from "@/testing/test-server"
+import type { MeResponse } from "@/types/api"
 
 import { ApiError } from "./api-client"
 import {
+  endExpiredSession,
   getMe,
+  getMeQueryOptions,
   loginInputSchema,
   logout,
+  protectedRedirect,
+  SESSION_ENDED_NOTICE,
   signupInputSchema,
   useUser,
 } from "./auth"
 import { createQueryClient } from "./react-query"
+import type { Notifier } from "./toasts"
 
 const SIGNUP = {
   company_name: "Acme Distribuidora",
@@ -175,5 +181,92 @@ describe("useUser", () => {
 
     await waitFor(() => expect(result.current).toBeInstanceOf(Error))
     expect(String(result.current)).toMatch(/render it under <ProtectedRoute>/)
+  })
+})
+
+const ME: MeResponse = {
+  user_id: "6f1c2a52-4f3e-4a59-9d8e-1b2c3d4e5f60",
+  tenant_id: "0b7d3e21-8c4a-4f6e-a1b2-c3d4e5f60718",
+  email: "ana@acme.com",
+  display_name: "Ana Souza",
+  company_name: "Acme Distribuidora",
+  permissions: [],
+  must_change_password: false,
+}
+
+function at(pathname: string, search = "") {
+  return { pathname, search }
+}
+
+describe("protectedRedirect", () => {
+  it("sends a visitor without a session to login, remembering the page", () => {
+    expect(protectedRedirect(null, at("/estoque", "?lote=7"))).toBe(
+      "/entrar?redirectTo=%2Festoque%3Flote%3D7"
+    )
+  })
+
+  it("lets a user in", () => {
+    expect(protectedRedirect(ME, at("/estoque"))).toBeNull()
+  })
+
+  it("sends a user with a pending password change to the password screen", () => {
+    const pending = { ...ME, must_change_password: true }
+
+    expect(protectedRedirect(pending, at("/estoque"))).toBe(
+      "/conta/senha?redirectTo=%2Festoque"
+    )
+    expect(
+      protectedRedirect(pending, at("/conta/senha", "?redirectTo=%2Fx"))
+    ).toBeNull()
+  })
+})
+
+/** Counts the notices it was asked to show. */
+class CountingNotifier implements Notifier {
+  readonly titles: unknown[] = []
+  add: Notifier["add"] = (options) => {
+    this.titles.push(options.title)
+    return "toast"
+  }
+}
+
+describe("endExpiredSession", () => {
+  it("forgets a known user, clears cached data and says the session ended", () => {
+    const queryClient = createQueryClient()
+    queryClient.setQueryData(getMeQueryOptions().queryKey, ME)
+    queryClient.setQueryData(["products"], ["Lote 7"])
+    const notifier = new CountingNotifier()
+
+    endExpiredSession(queryClient, notifier)
+
+    expect(queryClient.getQueryData(getMeQueryOptions().queryKey)).toBeNull()
+    expect(queryClient.getQueryData(["products"])).toBeUndefined()
+    expect(notifier.titles).toEqual([SESSION_ENDED_NOTICE.title])
+  })
+
+  it.each([
+    ["the first session check", undefined],
+    ["an anonymous visitor", null],
+  ])("does nothing for %s", (_case, me) => {
+    const queryClient = createQueryClient()
+    if (me !== undefined)
+      queryClient.setQueryData(getMeQueryOptions().queryKey, me)
+    const notifier = new CountingNotifier()
+
+    endExpiredSession(queryClient, notifier)
+    endExpiredSession(queryClient, notifier)
+
+    expect(notifier.titles).toEqual([])
+  })
+
+  it("says it once when several requests fail together", () => {
+    const queryClient = createQueryClient()
+    queryClient.setQueryData(getMeQueryOptions().queryKey, ME)
+    const notifier = new CountingNotifier()
+
+    endExpiredSession(queryClient, notifier)
+    endExpiredSession(queryClient, notifier)
+
+    expect(notifier.titles).toHaveLength(1)
   })
 })

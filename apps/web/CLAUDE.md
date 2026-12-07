@@ -25,7 +25,7 @@ src/
       components/
       hooks/  stores/  types/  utils/   # only the ones the feature needs
   hooks/                 # shared hooks
-  lib/                   # preconfigured libs: api-client, react-query, auth, authorization
+  lib/                   # preconfigured libs: api-client, react-query, auth, authorization, toasts
   stores/                # global zustand stores
   testing/               # MSW server, FakeAuthApi, renderApp, fakes
   types/                 # openapi.ts (generated) + api.ts (named DTO aliases)
@@ -80,11 +80,14 @@ src/
 
 - Every route has `path` and `getHref()` in `config/paths.ts`. Never hard-code URLs.
 - Routes are lazy-loaded in `app/router.tsx`. `clientLoader` only warms the cache (`queryClient.fetchQuery(getXQueryOptions())`); components still read through `useX`.
-- `lib/auth.tsx`: session state, input schemas, login/signup/logout mutations and the route guards. `GET /auth/me` (`getMeQueryOptions`) is the single source of "who is logged in": `null` = anonymous (401). Login and signup call `/auth/me` afterwards (they return no body) and fail with `SessionNotKeptError` if the cookie didn't stick. Logout removes every cached query except the session.
-- Guards are layout routes in `app/router.tsx`: `ProtectedRoute` sends anonymous visitors to `/entrar?redirectTo=<path>`; `GuestRoute` sends a logged-in visitor of `/entrar` or `/criar-conta` to `redirectTo` (checked by `utils/safe-redirect.ts`: in-app paths only) or `/`. `must_change_password` doesn't block anything yet (the change-password screen doesn't exist).
+- `lib/auth.tsx`: session state, input schemas, login/signup/logout mutations, the session-ended handler and the route guards. `GET /auth/me` (`getMeQueryOptions`) is the single source of "who is logged in": `null` = anonymous (401). Login and signup call `/auth/me` afterwards (they return no body) and fail with `SessionNotKeptError` if the cookie didn't stick. Logout removes every cached query except the session.
+- Guards are layout routes in `app/router.tsx`: `ProtectedRoute` sends anonymous visitors to `/entrar?redirectTo=<path>`; `GuestRoute` sends a logged-in visitor of `/entrar` or `/criar-conta` to `redirectTo` (checked by `utils/safe-redirect.ts`: in-app paths only) or `/`. The decision is `protectedRedirect()`.
+- **Forced password change.** While `/auth/me` says `must_change_password`, `ProtectedRoute` sends every page except `/conta/senha` there, with `redirectTo` = the page asked for (the API answers 403 to everything else anyway). Logout stays available on that screen. After `POST /auth/password` the mutation reloads `/auth/me` before navigating (or the guard would bounce back), then goes to `redirectTo` or `/` with the toast "Senha alterada". The same screen is the voluntary change, with "Cancelar" instead of "Sair".
+- **Global 401.** Every 401 the API answers passes through `onUnauthorized` in `api-client.ts` (calls that read 401 as their own answer pass `ownsUnauthorized`: logout). `SessionExpiryWatcher` (rendered by `AppProvider`) connects it to `endExpiredSession`: if a user was cached, it drops every cached query, sets the session to `null` and shows "Sua sessão terminou. Entre de novo." (fixed toast id, so parallel 401s show one); `ProtectedRoute` then redirects to login with `redirectTo`. With no cached user (the first `/auth/me` check, a wrong password on login or signup) nothing ended and nothing happens, which also rules out loops. A later `/auth/me` 401 (refetch after expiry) counts. Screens don't handle 401 themselves.
 - `lib/authorization.tsx`: `<Authorization allowedRoles>` (RBAC) or `policyCheck` (PBAC). Client checks are UX only — the Rust API enforces.
 - Error boundaries at three levels: app (root route `ErrorBoundary` = `app/route-error.tsx`, plus `HydrateFallback` while the first chunk loads), route (`ErrorBoundary` export), and section (wrap independent widgets so one failure doesn't break the page).
 - `config/env.ts` validates `VITE_APP_*` variables with zod and fails fast listing the bad keys.
+- **Toasts**: Base UI toast via shadcn `ui/toast.tsx` (local fixes: anchored at the top so it never covers bottom-pinned actions, 16px on phones, pt-BR labels, `ease-fluid`, reduced motion). The app creates one manager (`createToasts()` in `lib/toasts.tsx`) and passes it to `AppProvider`; screens call `useShowToast()({ tone, title })`, code outside React `showToast(notifier, notice)`. Warning/error tones are announced urgently. Tests find toasts with `findToast` / `queryToasts` (`testing/find-toast.ts`).
 - Links that look like buttons are real links: `<Link className={buttonVariants(...)}>`. `Button render={<Link />}` makes Base UI announce them as `role="button"`.
 
 ## shadcn/ui Components
@@ -118,7 +121,7 @@ Project setup (`components.json`): style `base-luma`, base **Base UI** (custom t
 - Run with: `bun run test` (vitest). Not `bun test` — that runs Bun's own test runner.
 - Tests that read repository files from disk (`node:fs`) are named `*.repo.test.ts(x)`: only `tsconfig.repo-tests.json` gives them Node types; app code has none, so it can't use `node:fs` by accident.
 - Every new function gets a test. Bug fixes get a regression test.
-- Mock external I/O with named classes, not inline stubs. The network is MSW (`src/testing/test-server.ts`, started in `setup-tests.ts`; an unhandled request fails the test). `FakeAuthApi` is an in-memory `/auth` API (accounts, session, scripted failures, `hold()` for pending states); `ScriptedEndpoint` answers one path for api-client tests; `renderApp(url, { api, device })` renders the real routes and providers in a memory router.
+- Mock external I/O with named classes, not inline stubs. The network is MSW (`src/testing/test-server.ts`, started in `setup-tests.ts`; an unhandled request fails the test). `FakeAuthApi` is an in-memory `/auth` API (accounts, session, password change with the API's real 422 details, `endSession()` for a session ended server-side, scripted failures, `hold()` for pending states); `ScriptedEndpoint` answers one path for api-client tests; `renderApp(url, { api, device })` renders the real routes and providers in a memory router.
 - MSW stays on 2.x: vitest runs on Bun here (no Node), and MSW 3 intercepts `fetch` at Node's socket layer, which Bun lacks, so requests escape to the real network.
 - Tests must be F.I.R.S.T.
 - Flaky tests: never skip, add sleeps, or retry until green. Find the root cause; if you can't, delete the test and say why in the commit message.
@@ -165,9 +168,9 @@ Rules:
 
 - **Thumb reach.** Primary actions go at the bottom on phones: overlay `footer`, or a bottom bar on pages. Never only at the top.
 - **Touch targets.** Buttons get `min-h-11`/`min-w-11` (44px) on touch screens from `button.tsx` itself — don't shrink them.
-- **Navigation.** Below `lg`: bottom tab bar (max 5 sections; the 5th is "Mais", opening a drawer with the rest). From `lg` up: shadcn `Sidebar` with the same sections. (Built with the router.)
+- **Navigation.** Below `lg`: bottom tab bar with only the 4–5 sections used all day, no overflow ("Mais") tab. From `lg` up: shadcn `Sidebar` with the same sections. Administration (company, users, roles, settings, password) lives under "Conta" (`/conta/...`). Not built yet; until then the home links "Alterar senha".
 - **Safe areas.** `index.html` has `viewport-fit=cover`; bottom-fixed UI uses `SAFE_AREA_BOTTOM` (`src/components/safe-area.ts`) so the home indicator never covers it.
-- **Copy** is pt-BR ("Fechar", "Cancelar", "Mais").
+- **Copy** is pt-BR ("Fechar", "Cancelar", "Conta").
 - Keep `open` state and close/reset rules in the feature component or hook that owns the overlay.
 - **Tests** pick the device with `FakeMediaQueries.install({ [COARSE_POINTER_QUERY]: true })` (`src/testing/fake-media-queries.ts`) and cover both variants.
 - **Real-device check.** Swipe-to-close uses real touch events (synthetic ones are ignored), so verify gestures on an actual phone: `bun run dev --host` and open the LAN URL.
@@ -193,7 +196,7 @@ Distilled from Apple's design-review practice and translated to this web app. Ru
 - Tabs navigate between sections; they never perform an action (no "Novo" tab). Actions live on the screen.
 - A tab is never disabled or hidden by state. A section the user has no permission for is simply not in the list.
 - Every tab has an icon and a one-word pt-BR label ("Estoque", "Vendas"). The selected tab differs by more than color (filled icon or heavier label).
-- Open question: Apple's guidelines advise against an overflow tab, which the "Mais" tab above is. Decide before building the tab bar.
+- No overflow tab (Apple's guidelines advise against it). The bar holds only the 4–5 sections people use all day; administration (company, users, roles, settings, password) lives under a "Conta" tab/area.
 
 ### Overlays
 
