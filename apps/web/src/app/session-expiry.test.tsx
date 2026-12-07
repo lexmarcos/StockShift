@@ -110,17 +110,16 @@ it("replaces the notice instead of stacking when a new session ends at once", as
   api.endSession()
   await checkUser()
   await findToast(SESSION_ENDED)
+  // Let each redirect settle (the login route is lazy) before the next
+  // step, or the next navigation overtakes a pending one.
+  await screen.findByRole("heading", { name: "Entrar" })
   api.loggedInAs(EMAIL)
   await checkUser()
+  await waitFor(() => expect(app.router.state.location.pathname).toBe("/"))
   await screen.findByRole("heading", { name: "Acme Distribuidora" })
   api.endSession()
   await checkUser()
 
-  // Under load the login route mounts twice during this second redirect
-  // (the router emits a late "/" state, then "/entrar"), so a heading found
-  // mid-redirect can already be detached: wait for the settled screen.
-  await waitFor(() =>
-    expect(screen.getByRole("heading", { name: "Entrar" })).toBeVisible()
-  )
+  expect(await screen.findByRole("heading", { name: "Entrar" })).toBeVisible()
   expect(queryToasts(SESSION_ENDED)).toHaveLength(1)
 })
