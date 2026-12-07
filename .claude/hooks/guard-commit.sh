@@ -5,7 +5,8 @@
 #      paths are handed to Claude as context so it reports them to the user in its summary.
 set -uo pipefail
 
-command="$(jq -r '.tool_input.command // empty')" || {
+input="$(cat)"
+command="$(jq -r '.tool_input.command // empty' <<<"$input")" || {
   echo "guard-commit hook: cannot parse hook input with jq (installed?); refusing to run unguarded" >&2
   exit 2
 }
@@ -15,7 +16,12 @@ grep -Eq 'git[^;&|]*[[:space:]]commit([[:space:]]|$)' <<<"$command" || exit 0
 # Fail closed: from here on, any internal error blocks the commit (exit 2).
 fail() { echo "Commit blocked: guard-commit hook error: $*" >&2; exit 2; }
 
-cd "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}" || fail "cannot cd to project root"
+# Judge the tree the commit runs in: a git worktree (parallel agents) is a
+# different checkout from CLAUDE_PROJECT_DIR.
+shell_cwd="$(jq -r '.cwd // empty' <<<"$input")"
+root="$(git -C "${shell_cwd:-${CLAUDE_PROJECT_DIR:-.}}" rev-parse --show-toplevel 2>/dev/null)" \
+  || fail "cannot find the git checkout of ${shell_cwd:-$CLAUDE_PROJECT_DIR}"
+cd "$root" || fail "cannot cd to $root"
 
 # The command may stage files itself (`git add -A && git commit`), so inspect
 # the whole working tree, not just the index.

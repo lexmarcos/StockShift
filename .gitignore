@@ -1,0 +1,2 @@
+# Git worktrees of parallel Claude agents (one checkout each).
+.claude/worktrees/
