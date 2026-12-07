@@ -105,7 +105,9 @@ impl Database {
 const DEFINER_OWNER: &str = "stockshift_auth";
 
 /// Transaction scoped to one tenant: switches to the RLS-bound role and sets
-/// `app.tenant_id`, both `LOCAL`, so nothing leaks to the next pool user.
+/// `app.tenant_id` and `app.user_id`, all `LOCAL`, so nothing leaks to the
+/// next pool user. `app.user_id` names the acting user for the identity
+/// escalation triggers (migration 0006), which refuse writes without it.
 ///
 /// ```ignore
 /// let mut tx = TenantTx::begin(&db, &auth).await?;
@@ -122,10 +124,13 @@ impl TenantTx {
     pub async fn begin(db: &Database, auth: &AuthContext) -> Result<Self, DbError> {
         let mut tx = db.pool.begin().await?;
         sqlx::query(SET_APP_ROLE).execute(&mut *tx).await?;
-        sqlx::query("SELECT set_config('app.tenant_id', $1, true)")
-            .bind(auth.tenant_id().to_string())
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "SELECT set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true)",
+        )
+        .bind(auth.tenant_id().to_string())
+        .bind(auth.user_id().to_string())
+        .execute(&mut *tx)
+        .await?;
         Ok(Self {
             tx,
             auth: auth.clone(),

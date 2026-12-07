@@ -20,6 +20,12 @@ pub enum AppError {
     InvalidCredentials,
     #[error("missing permission {0}")]
     MissingPermission(&'static str),
+    #[error("missing permission: needs {0} or {1}")]
+    MissingAnyPermission(&'static str, &'static str),
+    /// The caller has the permission for the route but not for this target
+    /// (e.g. granting a role carrying permissions they don't hold).
+    #[error("{0}")]
+    Refused(String),
     #[error("{0}")]
     Forbidden(&'static str),
     #[error("too many attempts, retry in {retry_after_secs} s")]
@@ -46,7 +52,10 @@ impl AppError {
             Self::Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Conflict(_) => StatusCode::CONFLICT,
             Self::Unauthorized | Self::InvalidCredentials => StatusCode::UNAUTHORIZED,
-            Self::MissingPermission(_) | Self::Forbidden(_) => StatusCode::FORBIDDEN,
+            Self::MissingPermission(_)
+            | Self::MissingAnyPermission(..)
+            | Self::Forbidden(_)
+            | Self::Refused(_) => StatusCode::FORBIDDEN,
             Self::TooManyRequests { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::ServiceUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::UnsupportedMediaType(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
@@ -194,6 +203,34 @@ fn body_error(error: serde_path_to_error::Error<serde_json::Error>) -> AppError 
         }
     };
     AppError::Validation(message)
+}
+
+/// Path parameters. Use this, never `axum::extract::Path`: a malformed value
+/// (an id that isn't a UUID) becomes a 422 problem+json like every other
+/// error, instead of axum's plain-text 400.
+///
+/// ```ignore
+/// async fn show(proof: Authorized<..>, Path(id): Path<Uuid>) -> Result<Json<UserView>, AppError>
+/// ```
+#[derive(Debug, Clone, Copy)]
+pub struct Path<T>(pub T);
+
+impl<T, S> axum::extract::FromRequestParts<S> for Path<T>
+where
+    T: serde::de::DeserializeOwned + Send,
+    S: Send + Sync,
+{
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        state: &S,
+    ) -> Result<Self, AppError> {
+        axum::extract::Path::<T>::from_request_parts(parts, state)
+            .await
+            .map(|axum::extract::Path(value)| Self(value))
+            .map_err(|rejection| AppError::Validation(format!("path: {}", rejection.body_text())))
+    }
 }
 
 /// Origins allowed to make state-changing requests with the session cookie.

@@ -70,6 +70,93 @@ impl fmt::Debug for Password {
     }
 }
 
+/// Readable without ambiguity when handed over by voice or on paper: no
+/// `i`/`l`/`1`, `o`/`0`. 31 symbols; 16 of them carry ~79 bits of entropy.
+const TEMPORARY_ALPHABET: [char; 31] = [
+    'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'j', 'k', 'm', 'n', 'p', 'q', 'r', 's', 't', 'u', 'v',
+    'w', 'x', 'y', 'z', '2', '3', '4', '5', '6', '7', '8', '9',
+];
+const TEMPORARY_GROUPS: usize = 4;
+const TEMPORARY_GROUP_CHARS: usize = 4;
+
+/// A server-generated password for a user who must replace it on first
+/// login. The manager sees it once, in the response that created it; only
+/// its hash is stored. Format `abcd-efgh-jkmn-pqrs`.
+///
+/// ```
+/// use platform::auth::password::TemporaryPassword;
+/// let temporary = TemporaryPassword::generate().unwrap();
+/// assert_eq!(format!("{temporary:?}"), "TemporaryPassword([REDACTED])");
+/// assert_eq!(temporary.reveal().as_str().len(), 19);
+/// ```
+pub struct TemporaryPassword(Password);
+
+impl TemporaryPassword {
+    pub fn generate() -> Result<Self, PasswordError> {
+        let mut symbols = Vec::with_capacity(TEMPORARY_GROUPS * TEMPORARY_GROUP_CHARS);
+        while symbols.len() < TEMPORARY_GROUPS * TEMPORARY_GROUP_CHARS {
+            let mut bytes = [0_u8; 32];
+            getrandom::fill(&mut bytes)
+                .map_err(|error| PasswordError::Entropy(error.to_string()))?;
+            symbols.extend(bytes.into_iter().filter_map(temporary_symbol));
+        }
+        let groups: Vec<String> = symbols
+            .chunks(TEMPORARY_GROUP_CHARS)
+            .take(TEMPORARY_GROUPS)
+            .map(|group| group.iter().collect())
+            .collect();
+        Ok(Self(Password(groups.join("-"))))
+    }
+
+    /// The password to hash.
+    pub fn password(&self) -> &Password {
+        &self.0
+    }
+
+    /// The plaintext for the one response that hands it to the manager.
+    /// Consumes `self`: nothing else can read it afterwards.
+    pub fn reveal(self) -> RevealedPassword {
+        RevealedPassword(self.0.0)
+    }
+}
+
+impl fmt::Debug for TemporaryPassword {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("TemporaryPassword([REDACTED])")
+    }
+}
+
+/// Maps a random byte to a symbol without bias: bytes past the largest
+/// multiple of the alphabet size are dropped, so each symbol has exactly 8.
+fn temporary_symbol(byte: u8) -> Option<char> {
+    let size = TEMPORARY_ALPHABET.len();
+    let usable = 256 - 256 % size;
+    let index = usize::from(byte);
+    (index < usable)
+        .then(|| TEMPORARY_ALPHABET.get(index % size).copied())
+        .flatten()
+}
+
+/// A temporary password on its way out in a response body. Serializes as a
+/// plain string; `Debug` is redacted and there is no `Display`, so logging
+/// the response DTO can't leak it.
+#[derive(Clone, serde::Serialize, utoipa::ToSchema)]
+#[serde(transparent)]
+#[schema(value_type = String, format = Password)]
+pub struct RevealedPassword(String);
+
+impl RevealedPassword {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for RevealedPassword {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("RevealedPassword([REDACTED])")
+    }
+}
+
 /// A password as it arrives in a request body, before the policy check.
 /// Request DTOs use this instead of `String`, so deriving `Debug` on a DTO
 /// can't leak it.
@@ -136,6 +223,8 @@ pub enum PasswordError {
     Argon2(String),
     #[error("hashing task died: {0}")]
     Task(String),
+    #[error("OS random source failed: {0}")]
+    Entropy(String),
 }
 
 /// argon2id cost parameters.
@@ -292,4 +381,44 @@ fn verify_blocking(
         prefix: phc_prefix(phc),
     })?;
     Ok(argon2.verify_password(plaintext, &parsed).is_ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Exhaustive over every byte: each symbol is reachable exactly as often
+    /// as every other (no modulo bias), and only the tail is dropped.
+    #[test]
+    fn temporary_symbols_are_unbiased() {
+        let mut counts = std::collections::BTreeMap::new();
+        for byte in 0..=u8::MAX {
+            if let Some(symbol) = temporary_symbol(byte) {
+                *counts.entry(symbol).or_insert(0) += 1;
+            }
+        }
+        assert_eq!(counts.len(), TEMPORARY_ALPHABET.len());
+        assert!(counts.values().all(|&count| count == 8), "{counts:?}");
+        assert_eq!(temporary_symbol(247), Some('9'));
+        assert_eq!(temporary_symbol(248), None);
+    }
+
+    #[test]
+    fn temporary_passwords_fit_the_policy_and_the_format() {
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..500 {
+            let text = TemporaryPassword::generate().unwrap().reveal().0;
+            assert!(Password::new(text.clone()).is_ok(), "{text}");
+            let groups: Vec<&str> = text.split('-').collect();
+            assert_eq!(groups.len(), TEMPORARY_GROUPS, "{text}");
+            for group in groups {
+                assert_eq!(group.chars().count(), TEMPORARY_GROUP_CHARS, "{text}");
+                assert!(
+                    group.chars().all(|c| TEMPORARY_ALPHABET.contains(&c)),
+                    "{text}"
+                );
+            }
+            assert!(seen.insert(text), "duplicate temporary password");
+        }
+    }
 }

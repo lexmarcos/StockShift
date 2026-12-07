@@ -308,6 +308,26 @@ fn session_cookie_is_hardened_and_secure_by_default() {
     assert!(cleared.to_str().unwrap().contains("Max-Age=0"));
 }
 
+/// A second active owner in `user_id`'s company, so disabling that user
+/// doesn't trip the last-owner rule (migration 0006).
+async fn add_backup_owner(pool: &PgPool, user_id: Uuid) {
+    sqlx::query(
+        "WITH target AS (SELECT tenant_id FROM users WHERE id = $1),
+         backup AS (
+           INSERT INTO users (id, tenant_id, email, display_name, password_hash)
+           SELECT gen_random_uuid(), tenant_id, 'backup-' || $1 || '@acme.test', 'Backup', $2
+           FROM target RETURNING id, tenant_id)
+         INSERT INTO user_roles (tenant_id, user_id, role_id)
+         SELECT b.tenant_id, b.id, r.id FROM backup b
+         JOIN roles r ON r.tenant_id = b.tenant_id AND r.system_key = 'owner'",
+    )
+    .bind(user_id)
+    .bind(FAKE_HASH)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 /// A user disabled between the password check and the insert gets no
 /// session: the database refuses (P0002) and the store reports `false`.
 #[sqlx::test(migrations = "../../migrations")]
@@ -328,7 +348,9 @@ async fn open_session_refuses_a_disabled_user(pool: PgPool) {
             .unwrap()
     );
 
-    sqlx::query("UPDATE users SET status = 'disabled'")
+    add_backup_owner(&pool, user_id.as_uuid()).await;
+    sqlx::query("UPDATE users SET status = 'disabled' WHERE id = $1")
+        .bind(user_id.as_uuid())
         .execute(&pool)
         .await
         .unwrap();

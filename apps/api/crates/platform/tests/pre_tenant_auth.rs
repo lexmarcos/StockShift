@@ -152,15 +152,22 @@ async fn signup_rejects_an_email_already_used_in_any_case(pool: PgPool) {
 async fn app_role_cannot_touch_identity_secrets_directly(pool: PgPool) {
     signup(&pool, "ana@acme.test", 1).await;
 
-    // users is readable since migration 0003, except password_hash and any write.
+    // users is readable since migration 0003, except password_hash. Since
+    // 0006 the app manages users and roles of its own company (RLS), so
+    // display_name/status/password writes and the role tables are allowed;
+    // the hash stays write-only, and identity, sessions and system roles
+    // stay out of reach.
     let forbidden = [
         "SELECT password_hash FROM users",
-        "UPDATE users SET display_name = 'x'",
+        "SELECT count(*) FROM users WHERE password_hash LIKE '$argon2id$%'",
+        "UPDATE users SET email = 'x@acme.test'",
+        "UPDATE users SET tenant_id = tenant_id",
+        "DELETE FROM users",
         "SELECT count(*) FROM sessions",
+        "UPDATE sessions SET revoked_at = now()",
         "SELECT count(*) FROM login_attempts",
-        "SELECT count(*) FROM roles",
-        "SELECT count(*) FROM user_roles",
-        "SELECT count(*) FROM role_permissions",
+        "UPDATE roles SET system_key = NULL",
+        "INSERT INTO roles (id, tenant_id, name, system_key) VALUES (gen_random_uuid(), gen_random_uuid(), 'x', 'owner')",
     ];
     for sql in forbidden {
         let mut tx = as_app(&pool).await;
@@ -257,7 +264,10 @@ async fn revoke_kills_the_session(pool: PgPool) {
 #[sqlx::test(migrations = "../../migrations")]
 async fn create_session_refuses_a_disabled_user(pool: PgPool) {
     let company = signup(&pool, "ana@acme.test", 1).await;
-    sqlx::query("UPDATE users SET status = 'disabled'")
+    // Not the last owner: migration 0006 refuses to disable that one.
+    add_member(&pool, &company, "owner", 2).await;
+    sqlx::query("UPDATE users SET status = 'disabled' WHERE id = $1")
+        .bind(company.owner_id)
         .execute(&pool)
         .await
         .unwrap();
