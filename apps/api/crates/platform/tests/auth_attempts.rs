@@ -69,24 +69,77 @@ async fn signup_claims_before_the_window_do_not_count(pool: PgPool) {
     assert!(claim(&pool, ip(1), later).await);
 }
 
-/// The per-IP lock makes count + insert atomic: a burst of concurrent
-/// requests from one IP gets exactly LIMIT through, not "all that raced".
+/// A NULL argument (a caller bug) must not read as "allowed": STRICT turns
+/// the answer into NULL, which `AuthStore` can't decode as a bool (500).
 #[sqlx::test(migrations = "../../migrations")]
-async fn concurrent_signup_claims_never_exceed_the_limit(pool: PgPool) {
+async fn a_claim_without_a_limit_fails_closed(pool: PgPool) {
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL ROLE stockshift_app")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let (claimed,): (Option<bool>,) = sqlx::query_as(
+        "SELECT auth_claim_signup_attempt('198.51.100.1', now() - interval '1 hour', NULL)",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    assert_eq!(claimed, None);
+    assert_eq!(counts(&pool).await.1, 0, "a NULL-limit claim was recorded");
+}
+
+/// Count + insert are atomic per IP. The first claim's transaction stays
+/// open, so its row is invisible to others: without the per-IP lock a second
+/// claim would count zero and slip in. With it, the second waits, then sees
+/// the first. Deterministic: the first commits only once the second is
+/// either seen waiting on the lock or already finished (the bug).
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_claim_waits_for_a_concurrent_claim_from_the_same_ip(pool: PgPool) {
     let since = an_hour_ago();
-    let claims = (0..8).map(|_| {
-        let store = store(&pool);
-        tokio::spawn(async move { store.claim_signup_attempt(ip(1), since, LIMIT).await })
-    });
+    let mut first = pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL ROLE stockshift_app")
+        .execute(&mut *first)
+        .await
+        .unwrap();
+    let (claimed,): (bool,) = sqlx::query_as("SELECT auth_claim_signup_attempt($1::inet, $2, 1)")
+        .bind(ip(1).to_string())
+        .bind(since)
+        .fetch_one(&mut *first)
+        .await
+        .unwrap();
+    assert!(claimed);
 
-    let mut granted = 0;
-    for handle in claims.collect::<Vec<_>>() {
-        if handle.await.unwrap().unwrap() {
-            granted += 1;
+    let store = store(&pool);
+    let second = tokio::spawn(async move { store.claim_signup_attempt(ip(1), since, 1).await });
+    wait_until_blocked_or_done(&pool, &second).await;
+    first.commit().await.unwrap();
+
+    let second_claimed = second.await.unwrap().unwrap();
+    assert!(!second_claimed, "second claim slipped past the first");
+}
+
+async fn wait_until_blocked_or_done<T>(pool: &PgPool, task: &tokio::task::JoinHandle<T>) {
+    let condition = async {
+        while !task.is_finished() && !waiting_on_advisory_lock(pool).await {
+            tokio::task::yield_now().await;
         }
-    }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(10), condition)
+        .await
+        .unwrap();
+}
 
-    assert_eq!(granted, LIMIT);
+async fn waiting_on_advisory_lock(pool: &PgPool) -> bool {
+    let (waiting,): (bool,) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event = 'advisory')",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    waiting
 }
 
 /// One login and one signup attempt made `minutes` ago.
