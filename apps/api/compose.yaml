@@ -2,6 +2,10 @@
 services:
   postgres:
     image: postgres:18
+    # tini as PID 1 reaps processes left by `docker exec` (psql in scripts).
+    # Without it Postgres is PID 1, adopts them, and treats one exiting with
+    # an error as a crashed backend: it restarts and drops every connection.
+    init: true
     environment:
       POSTGRES_USER: stockshift
       POSTGRES_PASSWORD: stockshift
