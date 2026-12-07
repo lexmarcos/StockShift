@@ -1,0 +1,10 @@
+{
+  "name": "api-types-generator",
+  "private": true,
+  "description": "Isolated on purpose: openapi-typescript needs the TypeScript 5 compiler API, and the web app runs TypeScript 7 (no JS API). Used by scripts/api-types.sh.",
+  "type": "module",
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

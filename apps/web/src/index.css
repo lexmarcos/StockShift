@@ -6,6 +6,9 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  /* One easing curve for every entrance and transition (ease-fluid): fast
+     start, long soft settle, no overshoot. */
+  --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
   --font-heading: var(--font-sans);
   --font-sans: "Public Sans Variable", sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);

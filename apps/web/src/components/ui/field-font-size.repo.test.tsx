@@ -7,7 +7,9 @@ import path from "node:path"
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
+import { Input } from "./input"
 import { NativeSelect, NativeSelectOption } from "./native-select"
+import { Textarea } from "./textarea"
 
 /** Primitives that render a focusable text or select field. */
 const FIELD_SOURCE =
@@ -23,9 +25,31 @@ const FIELDS: Record<string, () => HTMLElement> = {
     )
     return screen.getByRole("combobox", { name: "Depósito" })
   },
+  "input.tsx": () => {
+    render(<Input aria-label="E-mail" />)
+    return screen.getByRole("textbox", { name: "E-mail" })
+  },
+  "textarea.tsx": () => {
+    render(<Textarea aria-label="Observação" />)
+    return screen.getByRole("textbox", { name: "Observação" })
+  },
 }
 
 const SMALL_TEXT = new Set(["text-xs", "text-sm"])
+// Variants that style something other than the typed text (Safari's zoom
+// only looks at the field's own font size).
+const NOT_THE_FIELD_TEXT = new Set(["pointer-fine", "file", "placeholder"])
+
+/**
+ * Small text that can reach a touch screen: `text-sm`, but also variant
+ * forms like `md:text-sm` (a touch tablet is `md` wide).
+ */
+function isSmallOnTouch(className: string): boolean {
+  const variants = className.split(":")
+  const utility = variants.pop() ?? ""
+  if (!SMALL_TEXT.has(utility)) return false
+  return !variants.some((variant) => NOT_THE_FIELD_TEXT.has(variant))
+}
 
 function fieldFiles(): string[] {
   const dir = import.meta.dirname
@@ -49,7 +73,7 @@ describe("form fields on touch screens", () => {
     const renderField = FIELDS[file]
     if (renderField === undefined) throw new Error(`no renderer for ${file}`)
     const classes = renderField().className.split(/\s+/)
-    const small = classes.filter((name) => SMALL_TEXT.has(name))
+    const small = classes.filter(isSmallOnTouch)
     if (small.length === 0) return
     expect(classes, `${file} uses ${small.join(", ")}`).toContain(
       "pointer-coarse:text-base"

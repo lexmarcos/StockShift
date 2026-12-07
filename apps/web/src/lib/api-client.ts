@@ -1,0 +1,130 @@
+import { z } from "zod"
+
+import { env } from "@/config/env"
+
+/**
+ * The API answered with an error status. `detail` is the API's English text:
+ * for logs and tests only — screens map `status` to pt-BR copy.
+ */
+export class ApiError extends Error {
+  readonly status: number
+  readonly detail: string
+  /** From `Retry-After` on 429/503, in seconds; null when absent. */
+  readonly retryAfterSeconds: number | null
+
+  constructor(
+    status: number,
+    detail: string,
+    retryAfterSeconds: number | null
+  ) {
+    super(`API answered ${status}: ${detail}`)
+    this.name = "ApiError"
+    this.status = status
+    this.detail = detail
+    this.retryAfterSeconds = retryAfterSeconds
+  }
+}
+
+/** The request never got an answer (offline, DNS, API or proxy down). */
+export class NetworkError extends Error {
+  constructor(path: string, cause: unknown) {
+    super(`no response from ${path}`, { cause })
+    this.name = "NetworkError"
+  }
+}
+
+/**
+ * `Retry-After` in seconds. Accepts both forms the HTTP spec allows
+ * (delta-seconds and an HTTP date); anything else is null.
+ *
+ * @example parseRetryAfter("900") // 900
+ */
+export function parseRetryAfter(
+  header: string | null,
+  now: Date = new Date()
+): number | null {
+  if (header === null || header.trim() === "") return null
+  if (/^\d+$/.test(header.trim())) return Number(header.trim())
+  const date = Date.parse(header)
+  if (Number.isNaN(date)) return null
+  return Math.max(0, Math.ceil((date - now.getTime()) / 1000))
+}
+
+const problemSchema = z.object({ detail: z.string() })
+
+async function readProblemDetail(response: Response): Promise<string> {
+  const body: unknown = await response.json().catch(() => null)
+  const parsed = problemSchema.safeParse(body)
+  return parsed.success ? parsed.data.detail : response.statusText
+}
+
+/** The API answered 2xx with a body that doesn't match the contract. */
+export class UnexpectedResponseError extends Error {
+  constructor(path: string, cause: z.ZodError) {
+    super(
+      `${path} answered a body that doesn't match its schema: ${cause.message}`,
+      { cause }
+    )
+    this.name = "UnexpectedResponseError"
+  }
+}
+
+async function send(
+  method: string,
+  path: string,
+  body?: unknown
+): Promise<Response> {
+  const url = new URL(`${env.apiUrl}${path}`, window.location.origin)
+  let response: Response
+  try {
+    response = await fetch(url, {
+      method,
+      // Session cookie is HttpOnly and first-party (same origin via the proxy).
+      credentials: "same-origin",
+      headers: {
+        Accept: "application/json",
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch (cause) {
+    throw new NetworkError(path, cause)
+  }
+  if (!response.ok) {
+    const retryAfter = parseRetryAfter(response.headers.get("Retry-After"))
+    throw new ApiError(
+      response.status,
+      await readProblemDetail(response),
+      retryAfter
+    )
+  }
+  return response
+}
+
+async function parseBody<T>(
+  path: string,
+  response: Response,
+  schema: z.ZodType<T>
+): Promise<T> {
+  const body: unknown = await response.json()
+  const parsed = schema.safeParse(body)
+  if (!parsed.success) throw new UnexpectedResponseError(path, parsed.error)
+  return parsed.data
+}
+
+/**
+ * The only HTTP client. Endpoint code imports it directly (documented
+ * exception to "inject via parameter", CLAUDE.md "API layer"); tests swap the
+ * network with MSW instead of swapping this module. Response bodies are
+ * parsed with a zod schema typed against `types/api.ts`, never cast.
+ *
+ * @example const me = await api.get("/auth/me", meResponseSchema)
+ */
+export const api = {
+  get: async <T>(path: string, schema: z.ZodType<T>): Promise<T> =>
+    parseBody(path, await send("GET", path), schema),
+  /** For writes that answer without a body (201/204). */
+  post: async (path: string, body?: unknown): Promise<void> => {
+    await send("POST", path, body)
+  },
+}

@@ -27,8 +27,8 @@ src/
   hooks/                 # shared hooks
   lib/                   # preconfigured libs: api-client, react-query, auth, authorization
   stores/                # global zustand stores
-  testing/               # test-utils, MSW handlers, data generators
-  types/                 # shared types; api.ts mirrors the Rust DTOs
+  testing/               # MSW server, FakeAuthApi, renderApp, fakes
+  types/                 # openapi.ts (generated) + api.ts (named DTO aliases)
   utils/                 # shared pure functions
 ```
 
@@ -48,32 +48,44 @@ src/
 
 ### API layer
 
-- `lib/api-client.ts` is the only HTTP client: base URL from `env`, credentials, unwraps the body, error toast, redirect to login on 401.
+- `lib/api-client.ts` is the only HTTP client: base URL from `env`, same-origin credentials, JSON in, bodies parsed with a zod schema (`api.get(path, schema)`, never a cast). Failures throw `ApiError` (status, English `detail`, `retryAfterSeconds`), `NetworkError` (no answer) or `UnexpectedResponseError` (body breaks the contract). It shows nothing itself: screens map errors to pt-BR in place (`lib/api-error-message.ts` for 429/503/network/5xx, feature maps for their own statuses, e.g. `features/auth/utils/describe-auth-error.ts`). Never show the API's `detail` to users.
+- **Exception to "inject via parameter":** endpoint code imports `api` from `@/lib/api-client` directly. Tests replace the network with MSW, not the module.
 - One file per endpoint, named after the action (`get-products.ts`, `create-product.ts`, `delete-product.ts`), containing:
   - zod input schema + `z.infer` type (the form reuses this schema);
   - fetcher with an explicit `Promise<...>` return type;
   - queries: `getXQueryOptions()` — the single source of the query key, reused by hook, loader, prefetch and invalidation — plus `useX({ queryConfig })`;
   - mutations: `useX({ mutationConfig })`, invalidating keys from the matching `get*QueryOptions` before calling the caller's `onSuccess`.
 - Hierarchical query keys: `['products']`, `['products', { page }]`, `['products', id]`.
-- Entity and response types live in `types/api.ts`, kept in sync with the Rust DTOs.
+- Types come from the API contract: `scripts/api-types.sh` runs openapi-typescript on `apps/api/openapi.json` into `src/types/openapi.ts` (generated, formatted with oxfmt; never edit). `types/api.ts` gives the DTOs names (`MeResponse`, …). After the API's `openapi.json` changes: `bun run api:types` and commit. `bun run check` starts with `api:types:check`, which fails when the file is stale.
+- The generator lives in `tools/api-types/` with its own lockfile and TypeScript 5: openapi-typescript needs the TS 5 compiler API, which the app's TypeScript 7 doesn't have.
+- Response schemas are typed against the generated DTO (`const meResponseSchema: z.ZodType<MeResponse> = …`), so an API change that the schema doesn't follow fails `tsc -b`.
+
+### API proxy and environment
+
+- The browser only calls same-origin `/api/...`; `vite.config.ts` (`server.proxy` and `preview.proxy`) forwards to `STOCKSHIFT_API_URL` (default `http://127.0.0.1:8081`) and strips `/api`. No CORS; the session cookie is first-party.
+- `config/env.ts`: `VITE_APP_API_URL` (default `/api`, must be a same-origin path).
+- The API rejects writes whose `Origin` isn't in its `ALLOWED_ORIGINS` (CSRF guard). Phone testing over LAN (`bun run dev --host`) sends `Origin: http://<lan-ip>:5173`, so add that origin to `apps/api/.env` (`ALLOWED_ORIGINS=http://localhost:5173,http://192.168.0.12:5173`) and restart the API. Don't make the proxy rewrite `Origin`: that would turn the dev proxy into a CSRF bypass.
 
 ### State
 
-| Kind      | Tool                                  | Where                                  |
-| --------- | ------------------------------------- | -------------------------------------- |
-| Component | `useState` / `useReducer`             | colocated; lift only when needed       |
-| Global    | zustand                               | `src/stores/` — only if truly app-wide |
-| Server    | TanStack Query                        | `features/*/api/`                      |
-| Form      | react-hook-form + zod (shadcn `Form`) | schema imported from the endpoint file |
-| URL       | router params / search params         | filters, pagination, selected ids      |
+| Kind      | Tool                                | Where                                  |
+| --------- | ----------------------------------- | -------------------------------------- |
+| Component | `useState` / `useReducer`           | colocated; lift only when needed       |
+| Global    | zustand                             | `src/stores/` — only if truly app-wide |
+| Server    | TanStack Query                      | `features/*/api/`                      |
+| Form      | react-hook-form + zod (`FormField`) | schema imported from the endpoint file |
+| URL       | router params / search params       | filters, pagination, selected ids      |
 
 ### Routing, auth, errors
 
 - Every route has `path` and `getHref()` in `config/paths.ts`. Never hard-code URLs.
 - Routes are lazy-loaded in `app/router.tsx`. `clientLoader` only warms the cache (`queryClient.fetchQuery(getXQueryOptions())`); components still read through `useX`.
-- `lib/auth.tsx`: current user, login/logout, `ProtectedRoute`. `lib/authorization.tsx`: `<Authorization allowedRoles>` (RBAC) or `policyCheck` (PBAC). Client checks are UX only — the Rust API enforces.
-- Error boundaries at three levels: app (`provider.tsx`), route (`ErrorBoundary` export), and section (wrap independent widgets so one failure doesn't break the page).
-- `config/env.ts` validates `VITE_APP_*` variables with zod and fails fast listing the missing keys.
+- `lib/auth.tsx`: session state, input schemas, login/signup/logout mutations and the route guards. `GET /auth/me` (`getMeQueryOptions`) is the single source of "who is logged in": `null` = anonymous (401). Login and signup call `/auth/me` afterwards (they return no body) and fail with `SessionNotKeptError` if the cookie didn't stick. Logout removes every cached query except the session.
+- Guards are layout routes in `app/router.tsx`: `ProtectedRoute` sends anonymous visitors to `/entrar?redirectTo=<path>`; `GuestRoute` sends a logged-in visitor of `/entrar` or `/criar-conta` to `redirectTo` (checked by `utils/safe-redirect.ts`: in-app paths only) or `/`. `must_change_password` doesn't block anything yet (the change-password screen doesn't exist).
+- `lib/authorization.tsx`: `<Authorization allowedRoles>` (RBAC) or `policyCheck` (PBAC). Client checks are UX only — the Rust API enforces.
+- Error boundaries at three levels: app (root route `ErrorBoundary` = `app/route-error.tsx`, plus `HydrateFallback` while the first chunk loads), route (`ErrorBoundary` export), and section (wrap independent widgets so one failure doesn't break the page).
+- `config/env.ts` validates `VITE_APP_*` variables with zod and fails fast listing the bad keys.
+- Links that look like buttons are real links: `<Link className={buttonVariants(...)}>`. `Button render={<Link />}` makes Base UI announce them as `role="button"`.
 
 ## shadcn/ui Components
 
@@ -81,7 +93,7 @@ All components live in `src/components/ui/`. **Always use them** to build screen
 
 Do **not** add utility classes that override the component's built-in styling — no custom colors, typography, border radius, spacing, or shadows. The design system already handles these. Only use layout/positioning classes (flex, grid, gap, width, height, padding, margin) to compose components into screens.
 
-Project setup (`components.json`): style `base-luma`, base **Base UI** (custom triggers use `render`, not `asChild`), icons **Hugeicons** (`@hugeicons/react`), `cn` from the `cn` package. Add components with `bunx --bun shadcn@latest add <name>` and follow the `shadcn` skill in `.claude/skills/`.
+Project setup (`components.json`): style `base-luma`, base **Base UI** (custom triggers use `render`, not `asChild`), icons **Hugeicons** (`@hugeicons/react`), `cn` from the `cn` package. Add components with `bunx --bun shadcn@latest add <name>` and follow the `shadcn` skill in `.claude/skills/`. Components here carry local fixes (touch sizes, a11y types, lint): when the CLI offers to overwrite one (`button.tsx` comes with most), answer no — `yes n | bunx --bun shadcn@latest add <name>` — and re-check new files against oxlint and the guards.
 
 ## Code style
 
@@ -106,14 +118,15 @@ Project setup (`components.json`): style `base-luma`, base **Base UI** (custom t
 - Run with: `bun run test` (vitest). Not `bun test` — that runs Bun's own test runner.
 - Tests that read repository files from disk (`node:fs`) are named `*.repo.test.ts(x)`: only `tsconfig.repo-tests.json` gives them Node types; app code has none, so it can't use `node:fs` by accident.
 - Every new function gets a test. Bug fixes get a regression test.
-- Mock external I/O with named classes, not inline stubs.
+- Mock external I/O with named classes, not inline stubs. The network is MSW (`src/testing/test-server.ts`, started in `setup-tests.ts`; an unhandled request fails the test). `FakeAuthApi` is an in-memory `/auth` API (accounts, session, scripted failures, `hold()` for pending states); `ScriptedEndpoint` answers one path for api-client tests; `renderApp(url, { api, device })` renders the real routes and providers in a memory router.
+- MSW stays on 2.x: vitest runs on Bun here (no Node), and MSW 3 intercepts `fetch` at Node's socket layer, which Bun lacks, so requests escape to the real network.
 - Tests must be F.I.R.S.T.
 - Flaky tests: never skip, add sleeps, or retry until green. Find the root cause; if you can't, delete the test and say why in the commit message.
 - A failing check means fixing the code, never the check. After 3 failed fix rounds, stop and ask the user with what was tried.
 
 ## Dependencies
 
-- Inject via constructor/parameter, not global/import.
+- Inject via constructor/parameter, not global/import. Exception: `api` from `@/lib/api-client` (see "API layer").
 - Wrap third-party libs behind a thin interface owned by this project.
 
 ## Formatting
@@ -167,11 +180,12 @@ Distilled from Apple's design-review practice and translated to this web app. Ru
 
 - **Contrast (enforced).** Text on its background is at least 4.5:1 (WCAG AA) in light and dark mode. `src/theme-contrast.repo.test.ts` computes every text/background token pair from `index.css`; a new pair used for text gets a line there. Text colors come from tokens, never picked by hand. Inline links use `text-link` (not `text-primary`, which is unreadable on the dark background).
 - **Text size.** Body text is 16px on phones (`text-base`). Nothing people need to read goes below 12px (`text-xs`), and small text never uses light or thin weights.
-- **Field font size (enforced).** Form fields are 16px on touch screens (`pointer-coarse:text-base`), or iPhone Safari zooms the page on focus. `src/components/ui/field-font-size.repo.test.tsx` checks every field primitive in `ui/` and fails when a new one isn't listed.
+- **Field font size (enforced).** Form fields are 16px on touch screens (`pointer-coarse:text-base`, or small text only behind `pointer-fine:`), or iPhone Safari zooms the page on focus. `src/components/ui/field-font-size.repo.test.tsx` checks every field primitive in `ui/` (including variant forms like `md:text-sm`, which hit touch tablets) and fails when a new one isn't listed. Inputs and input groups are 44px tall on touch screens.
+- **Labels (enforced).** `Label` doesn't compile without `htmlFor`; `FormField` (`components/form/form-field.tsx`) wires label, control, description and error for react-hook-form.
 - **Touch targets.** 44px (from `button.tsx`), plus at least 8px (`gap-2`) between neighbouring targets so a thumb doesn't hit the wrong one.
-- **Icon-only buttons (enforced).** `Button` with an `icon*` size doesn't compile without `aria-label`.
+- **Icon-only buttons (enforced).** `Button` and `InputGroupButton` with an `icon*` size don't compile without `aria-label`.
 - **Color is never the only signal.** Status also gets text or an icon (an expired batch shows "Vencido", not just red).
-- **Motion is optional.** Respect `prefers-reduced-motion` (`motion-safe:` / `motion-reduce:`); an animation never carries meaning alone.
+- **Motion is optional.** Respect `prefers-reduced-motion` (`motion-safe:` / `motion-reduce:`); an animation never carries meaning alone. One easing curve, `ease-fluid` (token in `index.css`); at most one entrance per screen (fade + 8px rise, 500ms).
 - **Zoom.** Layouts survive the browser's font-size setting and 200% zoom: no fixed heights on containers that hold text.
 
 ### Navigation
