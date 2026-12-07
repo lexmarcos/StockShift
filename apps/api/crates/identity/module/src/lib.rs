@@ -4,4 +4,7 @@
 mod app;
 pub mod http;
 
-pub use app::{IdentityDeps, LOGIN_WINDOW, MAX_FAILURES_PER_EMAIL, MAX_FAILURES_PER_IP};
+pub use app::{
+    ATTEMPT_RETENTION, IdentityDeps, LOGIN_WINDOW, MAX_FAILURES_PER_EMAIL, MAX_FAILURES_PER_IP,
+    MAX_SIGNUPS_PER_IP, SIGNUP_WINDOW, prune_attempts,
+};
