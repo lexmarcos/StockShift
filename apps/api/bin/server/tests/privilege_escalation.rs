@@ -274,3 +274,26 @@ async fn an_owner_can_make_and_unmake_owners(pool: PgPool) {
         json!(["users.manage"])
     );
 }
+
+/// Holding every permission doesn't make you an owner: the owner role and
+/// owners themselves stay out of reach (a reset would be a takeover).
+#[sqlx::test(migrations = "../../migrations")]
+async fn holding_the_whole_catalog_is_not_being_an_owner(pool: PgPool) {
+    let app = support::app(pool);
+    let acme = company(&app).await;
+    let body = json!({ "name": "Admin", "permissions": ["roles.manage", "users.manage"] });
+    let admin_role = call(&app, Method::POST, "/roles", &acme.ana, Some(body))
+        .await
+        .json();
+    let admin_role = admin_role["id"].as_str().unwrap().to_owned();
+    let (_, zed) = join(&app, &acme.ana, "zed@acme.test", &[&admin_role]).await;
+    let ana_id = my_id(&app, &acme.ana).await;
+    let reset_path = format!("/users/{ana_id}/password-reset");
+
+    let reset = call(&app, Method::POST, &reset_path, &zed, Some(json!({}))).await;
+    let made_owner = create_user(&app, &zed, "o@acme.test", &[&acme.owner_role]).await;
+
+    assert_refused(&reset, "reset an owner's password");
+    assert_refused(&made_owner, "grant the owner role");
+    assert_eq!(me(&app, &acme.ana).await.status, StatusCode::OK);
+}
