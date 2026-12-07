@@ -58,6 +58,27 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/auth/password": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Changes the caller's password. Works during a pending password change
+     *     (that's how a temporary password gets replaced) and clears it. Every other
+     *     session of the user ends; this one stays logged in.
+     */
+    post: operations["change_password"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/auth/signup": {
     parameters: {
       query?: never
@@ -113,6 +134,10 @@ export interface paths {
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
+    ChangePasswordRequest: {
+      current_password: components["schemas"]["RawPassword"]
+      new_password: components["schemas"]["RawPassword"]
+    }
     HealthStatus: {
       status: string
     }
@@ -254,6 +279,72 @@ export interface operations {
         }
       }
       401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  change_password: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ChangePasswordRequest"]
+      }
+    }
+    responses: {
+      /** @description Changed; other sessions revoked, this one kept */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Changed meanwhile by another request */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description current_password incorrect, or new_password outside the policy or equal to it */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Too many failures for this email or IP (shared with login); see Retry-After */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Password hashing saturated */
+      503: {
         headers: {
           [name: string]: unknown
         }

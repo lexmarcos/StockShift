@@ -79,6 +79,35 @@ write 204 /auth/logout "$JAR"
 [[ "$(me_status "$JAR.before-logout")" == 401 ]] || fail "session still valid after logout"
 echo "ok   logged-out session answers 401"
 
+# --- password change, as on a first login with a temporary password ---
+NEW_PASSWORD="verify-new-secret-$RANDOM$RANDOM$RANDOM"
+OTHER_JAR="$(mktemp -t stockshift-verify-jar.XXXXXX)"
+write 204 /auth/login "$OTHER_JAR" "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}"
+OTHER_TOKEN="$(awk '$6 == "stockshift_session" { print $7 }' "$OTHER_JAR")"
+[[ ${#OTHER_TOKEN} == 43 ]] || fail "login set no session cookie"
+DB_URL_REST="${DATABASE_URL#*://}"
+DB_USER="${DB_URL_REST%%[:@]*}"
+DB_NAME="${DB_URL_REST##*/}"
+DB_NAME="${DB_NAME%%\?*}"
+docker compose -p stockshift exec -T postgres psql -U "$DB_USER" -d "$DB_NAME" -qtAc \
+  "UPDATE users SET must_change_password = true WHERE email = '$EMAIL'" >/dev/null \
+  || fail "could not flag $EMAIL for a password change"
+must_change() { curl -s -b "$1" "$BASE_URL/auth/me" | jq -r .must_change_password; }
+[[ "$(must_change "$SIGNUP_JAR")" == true ]] || fail "/auth/me does not report the pending change"
+write 422 /auth/password "$SIGNUP_JAR" \
+  "{\"current_password\":\"wrong-$PASSWORD\",\"new_password\":\"$NEW_PASSWORD\"}"
+write 204 /auth/password "$SIGNUP_JAR" \
+  "{\"current_password\":\"$PASSWORD\",\"new_password\":\"$NEW_PASSWORD\"}"
+[[ "$(must_change "$SIGNUP_JAR")" == false ]] || fail "password change left must_change_password set"
+echo "ok   password change kept this session and cleared must_change_password"
+[[ "$(me_status "$OTHER_JAR")" == 401 ]] || fail "another session survived the password change"
+echo "ok   the user's other session answers 401"
+write 401 /auth/login "$OTHER_JAR" "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}"
+write 204 /auth/login "$OTHER_JAR" "{\"email\":\"$EMAIL\",\"password\":\"$NEW_PASSWORD\"}"
+NEW_TOKEN="$(awk '$6 == "stockshift_session" { print $7 }' "$OTHER_JAR")"
+[[ ${#NEW_TOKEN} == 43 ]] || fail "login with the new password set no session cookie"
+rm -f "$OTHER_JAR"
+
 status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.test' \
   -H 'Content-Type: application/json' -d '{}' "$BASE_URL/auth/login")"
 [[ "$status" == 403 ]] || fail "cross-origin POST /auth/login returned $status, expected 403"
@@ -98,7 +127,8 @@ jq -e 'select(.span.uri? == "/auth/me" and .span.tenant_id? and .span.user_id? a
   || fail "authenticated request log lines lack tenant_id/user_id"
 echo "ok   authenticated request logs carry tenant_id and user_id"
 
-grep -qF -e "$PASSWORD" -e "$TOKEN" "$LOG_FILE" && fail "server log contains the password or the session token"
+grep -qF -e "$PASSWORD" -e "$NEW_PASSWORD" -e "$TOKEN" -e "$OTHER_TOKEN" -e "$NEW_TOKEN" "$LOG_FILE" \
+  && fail "server log contains a password or a session token"
 echo "ok   no password or session token in the logs"
 
 rm -f "$LOG_FILE" # kept only on failure, for diagnosis

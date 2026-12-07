@@ -1,6 +1,9 @@
 //! Use cases. Each takes its dependencies explicitly; HTTP lives in `http`.
 
+mod change_password;
+
 use std::fmt;
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,6 +16,9 @@ use platform::auth::session_token::{SessionToken, TokenError};
 use platform::auth::store::{AuthStore, NewAccount, SignupError as StoreSignupError};
 use platform::db::{Database, DbError, TenantTx};
 use platform::http::AppError;
+use time::OffsetDateTime;
+
+pub(crate) use change_password::{ChangePasswordInput, change_password};
 
 /// Failed logins are counted over this window.
 pub const LOGIN_WINDOW: Duration = Duration::from_secs(15 * 60);
@@ -93,7 +99,7 @@ pub(crate) async fn signup(
 pub(crate) struct LoginInput {
     pub email: String,
     pub password: RawPassword,
-    pub ip: std::net::IpAddr,
+    pub ip: IpAddr,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -125,12 +131,7 @@ pub(crate) async fn login(
         return Err(LoginError::InvalidCredentials);
     };
     let now = deps.clock.now();
-    let since = now - LOGIN_WINDOW;
-    let failures = deps
-        .store
-        .login_failures(email.as_str(), input.ip, since)
-        .await?;
-    if failures.by_email >= MAX_FAILURES_PER_EMAIL || failures.by_ip >= MAX_FAILURES_PER_IP {
+    if over_failure_limit(deps, email.as_str(), input.ip, now).await? {
         return Err(LoginError::TooManyAttempts);
     }
 
@@ -166,6 +167,21 @@ pub(crate) async fn login(
         .record_login_attempt(email.as_str(), input.ip, true)
         .await?;
     Ok(token)
+}
+
+/// One failure budget per email and per IP, shared by login and password
+/// change, checked before any hashing.
+async fn over_failure_limit(
+    deps: &IdentityDeps,
+    email: &str,
+    ip: IpAddr,
+    now: OffsetDateTime,
+) -> Result<bool, DbError> {
+    let failures = deps
+        .store
+        .login_failures(email, ip, now - LOGIN_WINDOW)
+        .await?;
+    Ok(failures.by_email >= MAX_FAILURES_PER_EMAIL || failures.by_ip >= MAX_FAILURES_PER_IP)
 }
 
 #[derive(Debug)]

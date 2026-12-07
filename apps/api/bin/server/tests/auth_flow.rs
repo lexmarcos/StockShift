@@ -9,95 +9,19 @@ use std::net::IpAddr;
 use std::time::Duration;
 
 use axum::Router;
-use axum::body::{Body, to_bytes};
+use axum::body::Body;
 use axum::extract::connect_info::MockConnectInfo;
-use axum::http::{HeaderMap, Request, StatusCode, header};
+use axum::http::{Request, StatusCode, header};
 use identity::{MAX_FAILURES_PER_EMAIL, MAX_FAILURES_PER_IP};
 use platform::auth::password::{HashCost, PasswordHasher};
 use platform::client_ip::ClientIpSource;
-use serde_json::{Value, json};
+use serde_json::json;
 use sqlx::PgPool;
 use stockshift_server::app::{AppState, router};
-use tower::ServiceExt;
 
 mod support;
 
-const PASSWORD: &str = "correct horse battery";
-
-struct Reply {
-    status: StatusCode,
-    headers: HeaderMap,
-    body: String,
-}
-
-impl Reply {
-    fn json(&self) -> Value {
-        serde_json::from_str(&self.body).unwrap()
-    }
-
-    /// `stockshift_session=<token>` from Set-Cookie, ready for a Cookie header.
-    fn session_cookie(&self) -> String {
-        let set_cookie = self
-            .headers
-            .get(header::SET_COOKIE)
-            .unwrap()
-            .to_str()
-            .unwrap();
-        set_cookie.split(';').next().unwrap().to_owned()
-    }
-}
-
-async fn send(app: &Router, request: Request<Body>) -> Reply {
-    let response = app.clone().oneshot(request).await.unwrap();
-    let status = response.status();
-    let headers = response.headers().clone();
-    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    let body = String::from_utf8_lossy(&bytes).into_owned();
-    Reply {
-        status,
-        headers,
-        body,
-    }
-}
-
-/// A browser-like write: JSON content type and our web origin.
-fn post(path: &str) -> axum::http::request::Builder {
-    Request::post(path)
-        .header(header::ORIGIN, support::WEB_ORIGIN)
-        .header(header::CONTENT_TYPE, "application/json")
-}
-
-async fn post_json(app: &Router, path: &str, body: Value) -> Reply {
-    let request = post(path).body(Body::from(body.to_string())).unwrap();
-    send(app, request).await
-}
-
-async fn signup(app: &Router, email: &str) -> Reply {
-    let body = json!({
-        "company_name": "  Acme Perfumes ",
-        "display_name": "Ana",
-        "email": email,
-        "password": PASSWORD,
-    });
-    post_json(app, "/auth/signup", body).await
-}
-
-async fn login(app: &Router, email: &str, password: &str) -> Reply {
-    post_json(
-        app,
-        "/auth/login",
-        json!({ "email": email, "password": password }),
-    )
-    .await
-}
-
-async fn me(app: &Router, cookie: &str) -> Reply {
-    let request = Request::get("/auth/me")
-        .header(header::COOKIE, cookie)
-        .body(Body::empty())
-        .unwrap();
-    send(app, request).await
-}
+use support::client::{PASSWORD, Reply, login, me, post, post_json, send, signup};
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn signup_creates_the_company_and_logs_the_owner_in(pool: PgPool) {
