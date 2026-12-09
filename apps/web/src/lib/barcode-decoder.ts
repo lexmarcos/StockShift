@@ -72,6 +72,19 @@ export function normalizeDetection(raw: RawDetection): ScanResult | null {
   return { format: raw.format, value }
 }
 
+/**
+ * The formats actually read for `formats`: asking for EAN-13 includes UPC-A,
+ * because a UPC-A is an EAN-13 with a leading 0 and comes out as `upc_a`
+ * (see `normalizeDetection`), whichever decoder read it.
+ *
+ * @example formatsToRead(["ean_13"]) // ["ean_13", "upc_a"]
+ */
+export function formatsToRead(formats: readonly ScanFormat[]): ScanFormat[] {
+  const read = [...formats]
+  if (read.includes("ean_13") && !read.includes("upc_a")) read.push("upc_a")
+  return read
+}
+
 async function nativeReadsAll(
   native: DetectorConstructor | undefined,
   formats: readonly ScanFormat[]
@@ -96,8 +109,9 @@ export async function createBarcodeDecoder(
   formats: readonly ScanFormat[],
   sources: DecoderSources
 ): Promise<BarcodeDecoder | null> {
+  const read = formatsToRead(formats)
   let Detector: DetectorConstructor
-  if (sources.native && (await nativeReadsAll(sources.native, formats))) {
+  if (sources.native && (await nativeReadsAll(sources.native, read))) {
     Detector = sources.native
   } else {
     try {
@@ -107,7 +121,7 @@ export async function createBarcodeDecoder(
       return null
     }
   }
-  const detector = new Detector({ formats: [...formats] })
+  const detector = new Detector({ formats: read })
   return {
     async detect(source) {
       const found = await detector.detect(source)

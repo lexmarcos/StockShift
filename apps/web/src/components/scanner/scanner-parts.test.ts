@@ -14,9 +14,18 @@ describe("readManualCode", () => {
     [" 789 1234 567895 ", { format: "ean_13", value: "7891234567895" }],
     ["96385074", { format: "ean_8", value: "96385074" }],
     ["036000291452", { format: "upc_a", value: "036000291452" }],
+    // Typed as printed under some UPC-A bars: the same value a scan gives.
+    ["0036000291452", { format: "upc_a", value: "036000291452" }],
     ["SS-7K3QX9", { format: "qr_code", value: "SS-7K3QX9" }],
   ])("reads %j", (typed, expected) => {
     expect(readManualCode(typed, ALL)).toEqual(expected)
+  })
+
+  it("accepts a UPC-A where EAN-13 is asked for", () => {
+    expect(readManualCode("036000291452", ["ean_13"])).toEqual({
+      format: "upc_a",
+      value: "036000291452",
+    })
   })
 
   it("catches a typo in a barcode's digits", () => {

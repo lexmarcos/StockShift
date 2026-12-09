@@ -2,6 +2,7 @@
 // worker with Workbox from these options; `pwa.test.ts` runs Workbox's own
 // matching rules against them, so a change that lets the worker answer or
 // cache `/api` fails the tests.
+import type { Plugin } from "vite"
 import type { VitePWAOptions } from "vite-plugin-pwa"
 
 /**
@@ -15,7 +16,16 @@ export const DEFAULT_API_BASE = "/api"
  * the precache so phones with a native `BarcodeDetector` never download it;
  * cached on first use instead, so an iPhone scans offline afterwards.
  */
-export const DECODER_WASM_URL = /\/assets\/[^/?#]+\.wasm$/
+export function isDecoderWasm({
+  url,
+  sameOrigin,
+}: {
+  url: URL
+  sameOrigin: boolean
+}): boolean {
+  // Workbox copies this function's source into sw.js: keep it self-contained.
+  return sameOrigin && /^\/assets\/[^/]+\.wasm$/.test(url.pathname)
+}
 
 const PRECACHED_FILES = "**/*.{js,css,html,svg,png,webmanifest,woff2}"
 
@@ -54,7 +64,7 @@ export function pwaOptions({ apiBase }: { apiBase: string }) {
       clientsClaim: false,
       runtimeCaching: [
         {
-          urlPattern: DECODER_WASM_URL,
+          urlPattern: isDecoderWasm,
           handler: "CacheFirst",
           options: {
             cacheName: "barcode-decoder",
@@ -64,4 +74,55 @@ export function pwaOptions({ apiBase }: { apiBase: string }) {
       ],
     },
   } satisfies Partial<VitePWAOptions>
+}
+
+/** Where the built worker lives (and what `lib/service-worker.ts` registers). */
+export const SERVICE_WORKER_PATH = "/sw.js"
+
+/**
+ * What the dev server answers at `/sw.js`: a worker that deletes the caches,
+ * unregisters itself and reloads its pages. A preview build tested on the
+ * same origin (localhost:5173, the `*.ts.net` address) leaves its worker
+ * behind; without this, dev would keep showing that old precached build.
+ */
+export const DEV_WORKER_RESET = `
+self.addEventListener("install", () => self.skipWaiting())
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) await caches.delete(key)
+    await self.registration.unregister()
+    const pages = await self.clients.matchAll({ type: "window" })
+    for (const page of pages) page.navigate(page.url)
+  })())
+})
+`
+
+/**
+ * Dev-only Vite plugin serving `DEV_WORKER_RESET` at `/sw.js` (the browser
+ * checks that URL for updates on every navigation).
+ *
+ * @example plugins: [devWorkerReset()]
+ */
+export function devWorkerReset(): Plugin {
+  return {
+    name: "dev-worker-reset",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use(SERVICE_WORKER_PATH, (_request, response) =>
+        sendDevWorkerReset(response)
+      )
+    },
+  }
+}
+
+type ScriptResponse = {
+  setHeader(name: string, value: string): unknown
+  end(body: string): unknown
+}
+
+/** @example sendDevWorkerReset(response) // in a connect middleware */
+export function sendDevWorkerReset(response: ScriptResponse): void {
+  response.setHeader("Content-Type", "text/javascript")
+  response.setHeader("Cache-Control", "no-cache")
+  response.end(DEV_WORKER_RESET)
 }

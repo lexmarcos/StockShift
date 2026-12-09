@@ -1,5 +1,9 @@
-import type { ScanFormat, ScanResult } from "@/lib/barcode-decoder"
-import { isValidGtin } from "@/utils/gtin"
+import {
+  formatsToRead,
+  normalizeDetection,
+  type ScanFormat,
+  type ScanResult,
+} from "@/lib/barcode-decoder"
 
 const GTIN_FORMAT_BY_LENGTH: Record<number, ScanFormat> = {
   8: "ean_8",
@@ -28,15 +32,19 @@ export function readManualCode(
   const gtinFormat = /^\d+$/.test(value)
     ? GTIN_FORMAT_BY_LENGTH[value.length]
     : undefined
-  if (gtinFormat && !isValidGtin(value)) {
+  // Same rules as a scan: check digit, UPC-A typed with a leading 0 → upc_a.
+  const read = normalizeDetection({
+    format: gtinFormat ?? "qr_code",
+    rawValue: value,
+  })
+  if (!read) {
     return {
       error:
         "Código de barras inválido: algum número está errado. Confira os números embaixo das barras.",
     }
   }
-  const format = gtinFormat ?? "qr_code"
-  if (!accepted.includes(format)) {
+  if (!formatsToRead(accepted).includes(read.format)) {
     return { error: "Este tipo de código não serve aqui." }
   }
-  return { format, value }
+  return read
 }

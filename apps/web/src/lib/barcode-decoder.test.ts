@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 import {
   browserDecoderSources,
   createBarcodeDecoder,
+  formatsToRead,
   normalizeDetection,
   type DetectorConstructor,
   type RawDetection,
@@ -127,5 +128,30 @@ describe("createBarcodeDecoder", () => {
 describe("browserDecoderSources", () => {
   it("finds no native decoder where the browser has none (jsdom, iPhone)", () => {
     expect(browserDecoderSources().native).toBeUndefined()
+  })
+})
+
+describe("formatsToRead", () => {
+  it("reads UPC-A along with EAN-13 (the same package either way)", () => {
+    expect(formatsToRead(["qr_code", "ean_13"])).toEqual([
+      "qr_code",
+      "ean_13",
+      "upc_a",
+    ])
+    expect(formatsToRead(["qr_code"])).toEqual(["qr_code"])
+  })
+
+  it("skips a native decoder that reads EAN-13 but not UPC-A", async () => {
+    const fallback = detectorReading(ALL, [
+      { format: "upc_a", rawValue: "036000291452" },
+    ])
+    const decoder = await createBarcodeDecoder(["ean_13"], {
+      native: detectorReading(["ean_13"]),
+      loadFallback: () => Promise.resolve(fallback),
+    })
+
+    expect(await decoder?.detect(FRAME)).toEqual([
+      { format: "upc_a", value: "036000291452" },
+    ])
   })
 })

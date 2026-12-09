@@ -2,10 +2,12 @@ import { beforeAll, describe, expect, it } from "vitest"
 import { NavigationRoute, RegExpRoute, Route } from "workbox-routing"
 
 import {
-  DECODER_WASM_URL,
   DEFAULT_API_BASE,
+  devWorkerReset,
   pathPrefixPattern,
   pwaOptions,
+  sendDevWorkerReset,
+  SERVICE_WORKER_PATH,
 } from "./pwa.ts"
 
 // Guard test for the service worker policy (build/pwa.ts): runs Workbox's
@@ -14,7 +16,10 @@ import {
 
 type Mode = "navigate" | "cors" | "same-origin"
 
-const ORIGIN = "https://stockshift.example"
+// The worker's own origin (jsdom's page). API calls are same-origin, and
+// Workbox matches a RegExp anywhere in a same-origin URL but only from the
+// start of a cross-origin one: a foreign origin here would hide a bad route.
+const ORIGIN = new URL(String(Reflect.get(globalThis, "location"))).origin
 const options = pwaOptions({ apiBase: DEFAULT_API_BASE })
 const { workbox } = options
 
@@ -53,8 +58,11 @@ function runtimeRoutes(): Route[] {
     if (urlPattern instanceof RegExp) {
       return new RegExpRoute(urlPattern, noHandler)
     }
+    if (typeof urlPattern === "function") {
+      return new Route(urlPattern, noHandler)
+    }
     throw new Error(
-      `pwa.test: urlPattern ${String(urlPattern)} isn't a RegExp; teach this test how Workbox matches it`
+      `pwa.test: urlPattern ${String(urlPattern)} is neither a RegExp nor a function; teach this test how Workbox matches it`
     )
   })
 }
@@ -99,9 +107,13 @@ describe("service worker for the app", () => {
   })
 
   it("caches the barcode decoder's wasm after first use", () => {
+    const [decoder] = runtimeRoutes()
+    expect(runtimeRoutes()).toHaveLength(1)
+
     expect(
-      DECODER_WASM_URL.test(`${ORIGIN}/assets/zxing_reader-Ab12.wasm`)
+      matches(decoder, "/assets/zxing_reader-Ab12.wasm", "same-origin")
     ).toBe(true)
+    expect(matches(decoder, "/assets/index-Ab12.js", "same-origin")).toBe(false)
   })
 
   it("waits for the user before activating a new version", () => {
@@ -120,5 +132,35 @@ describe("pathPrefixPattern", () => {
       expect(pattern.test("/backend")).toBe(true)
       expect(pattern.test("/backendy")).toBe(false)
     }
+  })
+})
+
+describe("dev server and a worker left by a preview build", () => {
+  class RecordingResponse {
+    readonly headers = new Map<string, string>()
+    body = ""
+    setHeader(name: string, value: string) {
+      this.headers.set(name, value)
+    }
+    end(body: string) {
+      this.body = body
+    }
+  }
+
+  it("answers /sw.js with a worker that clears caches and unregisters itself", () => {
+    const response = new RecordingResponse()
+
+    sendDevWorkerReset(response)
+
+    expect(response.headers.get("Content-Type")).toBe("text/javascript")
+    expect(response.headers.get("Cache-Control")).toBe("no-cache")
+    expect(response.body).toContain("self.skipWaiting()")
+    expect(response.body).toContain("caches.delete(key)")
+    expect(response.body).toContain("self.registration.unregister()")
+    expect(SERVICE_WORKER_PATH).toBe("/sw.js")
+  })
+
+  it("only runs in dev", () => {
+    expect(devWorkerReset().apply).toBe("serve")
   })
 })
