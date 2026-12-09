@@ -8,17 +8,18 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { MenuAction } from "@/components/action-menu/action-menu"
+import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
 import { Page } from "@/components/layouts/page"
 import { Button } from "@/components/ui/button"
 import { paths } from "@/config/paths"
+import { useOverlayTask } from "@/hooks/use-overlay-task"
 import { useUser } from "@/lib/auth"
 import type { RoleView, UserView } from "@/types/api"
 
 import { useRoles } from "../api/get-roles"
 import { useUsers } from "../api/get-users"
-import { useOverlayTask } from "../hooks/use-overlay-task"
 import { useToggleAccess } from "../hooks/use-toggle-access"
-import { ListFailure, ListSkeleton } from "./list-states"
+import { accessErrorMessage } from "../utils/describe-access-error"
 import {
   CreateUserOverlay,
   EditUserOverlay,
@@ -102,7 +103,11 @@ function UsersList({
   if (users.isPending) return <ListSkeleton label="Carregando usuários" />
   if (users.isError)
     return (
-      <ListFailure error={users.error} onRetry={() => void users.refetch()} />
+      <ListFailure
+        error={users.error}
+        onRetry={() => void users.refetch()}
+        describe={accessErrorMessage}
+      />
     )
   return (
     <ul className="flex flex-col overflow-hidden rounded-2xl border">

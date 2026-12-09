@@ -12,6 +12,7 @@ import type { MeResponse } from "@/types/api"
 export const PERMISSIONS = {
   usersManage: "users.manage",
   rolesManage: "roles.manage",
+  catalogManage: "catalog.manage",
 } as const
 
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]

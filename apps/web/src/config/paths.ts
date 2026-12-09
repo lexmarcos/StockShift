@@ -24,6 +24,37 @@ export const paths = {
         withRedirect("/criar-conta", redirectTo),
     },
   },
+  // "Produtos": the catalog. Static segments ("novo", "marcas") outrank
+  // `:productId` in React Router's ranking, so they never read as an id.
+  catalog: {
+    products: {
+      path: "/produtos",
+      getHref: (): string => "/produtos",
+    },
+    newProduct: {
+      path: "/produtos/novo",
+      getHref: (): string => "/produtos/novo",
+    },
+    product: {
+      path: "/produtos/:productId",
+      /** @example paths.catalog.product.getHref("p-1") // "/produtos/p-1" */
+      getHref: (productId: string): string =>
+        `/produtos/${encodeURIComponent(productId)}`,
+    },
+    editProduct: {
+      path: "/produtos/:productId/editar",
+      getHref: (productId: string): string =>
+        `/produtos/${encodeURIComponent(productId)}/editar`,
+    },
+    brands: {
+      path: "/produtos/marcas",
+      getHref: (): string => "/produtos/marcas",
+    },
+    categories: {
+      path: "/produtos/categorias",
+      getHref: (): string => "/produtos/categorias",
+    },
+  },
   // "Conta": the user's profile and the company's administration (users,
   // roles, password), reached from the "Conta" tab.
   account: {

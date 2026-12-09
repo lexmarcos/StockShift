@@ -1,6 +1,8 @@
 import { useId, useRef } from "react"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
+import { PendingButton } from "@/components/overlay-task/overlay-buttons"
+import type { OverlayTaskProps } from "@/components/overlay-task/overlay-task"
 import { ResponsiveOverlay } from "@/components/responsive-overlay/responsive-overlay"
 import { Button } from "@/components/ui/button"
 import { useShowToast } from "@/lib/toasts"
@@ -15,8 +17,6 @@ import {
   accessErrorMessage,
 } from "../utils/describe-access-error"
 import { userCountLabel } from "../utils/role-choices"
-import { PendingButton } from "./overlay-buttons"
-import type { OverlayTaskProps } from "./overlay-task"
 import { RoleForm, useRoleForm } from "./role-form"
 
 /** Saves a new role, or only what changed on an existing one. */

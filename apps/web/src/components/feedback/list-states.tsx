@@ -6,9 +6,8 @@ import { NoAccess } from "@/components/feedback/no-access"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError } from "@/lib/api-client"
+import { apiErrorMessage } from "@/lib/api-error-message"
 import { getMeQueryOptions } from "@/lib/auth"
-
-import { accessErrorMessage } from "../utils/describe-access-error"
 
 /**
  * Placeholder rows while a list loads, shaped like the real ones.
@@ -35,7 +34,7 @@ export function ListSkeleton({ label }: { label: string }) {
 /**
  * A list that couldn't load: what happened, and a retry.
  *
- * @example <ListError message={accessErrorMessage(error)} onRetry={refetch} />
+ * @example <ListError message={apiErrorMessage(error)} onRetry={refetch} />
  */
 export function ListError({
   message,
@@ -57,16 +56,19 @@ export function ListError({
 /**
  * A list that couldn't load. A 403 means the permission was taken away
  * while the page was open: reload the user (the navigation and route guard
- * follow) and say there's no access; anything else gets a retry.
+ * follow) and say there's no access; anything else gets a retry, worded by
+ * the feature's own mapper when it passes `describe`.
  *
- * @example if (users.isError) return <ListFailure error={users.error} onRetry={refetch} />
+ * @example if (users.isError) return <ListFailure error={users.error} onRetry={refetch} describe={accessErrorMessage} />
  */
 export function ListFailure({
   error,
   onRetry,
+  describe = apiErrorMessage,
 }: {
   error: unknown
   onRetry: () => void
+  describe?: (error: unknown) => string
 }) {
   const queryClient = useQueryClient()
   const forbidden = error instanceof ApiError && error.status === 403
@@ -77,5 +79,5 @@ export function ListFailure({
       })
   }, [forbidden, queryClient])
   if (forbidden) return <NoAccess />
-  return <ListError message={accessErrorMessage(error)} onRetry={onRetry} />
+  return <ListError message={describe(error)} onRetry={onRetry} />
 }

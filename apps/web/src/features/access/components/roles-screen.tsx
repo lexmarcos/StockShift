@@ -6,15 +6,16 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { MenuAction } from "@/components/action-menu/action-menu"
+import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
 import { Page } from "@/components/layouts/page"
 import { Button } from "@/components/ui/button"
 import { paths } from "@/config/paths"
+import { useOverlayTask } from "@/hooks/use-overlay-task"
 import type { RoleView } from "@/types/api"
 
 import { useRoles } from "../api/get-roles"
-import { useOverlayTask } from "../hooks/use-overlay-task"
+import { accessErrorMessage } from "../utils/describe-access-error"
 import { isDefaultRole, isOwnerRole } from "../utils/role-kinds"
-import { ListFailure, ListSkeleton } from "./list-states"
 import { DeleteRoleOverlay, RoleFormOverlay } from "./role-overlays"
 import { RoleRow } from "./role-row"
 
@@ -58,7 +59,11 @@ function RolesList({ start }: { start: (task: RoleTask) => void }) {
   if (roles.isPending) return <ListSkeleton label="Carregando papéis" />
   if (roles.isError)
     return (
-      <ListFailure error={roles.error} onRetry={() => void roles.refetch()} />
+      <ListFailure
+        error={roles.error}
+        onRetry={() => void roles.refetch()}
+        describe={accessErrorMessage}
+      />
     )
   return (
     <ul className="flex flex-col overflow-hidden rounded-2xl border">

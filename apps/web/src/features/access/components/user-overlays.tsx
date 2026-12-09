@@ -1,6 +1,11 @@
 import { useId, useRef, useState, type RefObject } from "react"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
+import {
+  DoneButton,
+  PendingButton,
+} from "@/components/overlay-task/overlay-buttons"
+import type { OverlayTaskProps } from "@/components/overlay-task/overlay-task"
 import { ResponsiveOverlay } from "@/components/responsive-overlay/responsive-overlay"
 import { Button } from "@/components/ui/button"
 import { useShowToast } from "@/lib/toasts"
@@ -15,8 +20,6 @@ import {
 } from "../api/update-user"
 import { applyAccessError } from "../utils/apply-access-error"
 import { accessErrorMessage } from "../utils/describe-access-error"
-import { DoneButton, PendingButton } from "./overlay-buttons"
-import type { OverlayTaskProps } from "./overlay-task"
 import { TemporaryPassword } from "./temporary-password"
 import {
   CreateUserForm,

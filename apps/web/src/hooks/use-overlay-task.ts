@@ -1,6 +1,6 @@
 import { useState } from "react"
 
-import type { OverlayTaskProps } from "../components/overlay-task"
+import type { OverlayTaskProps } from "@/components/overlay-task/overlay-task"
 
 /**
  * The one overlay task a screen runs at a time (CLAUDE.md "Overlays"). The

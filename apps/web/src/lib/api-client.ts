@@ -97,6 +97,18 @@ export function onUnauthorized(listener: UnauthorizedListener): () => void {
   }
 }
 
+// FormData (file uploads) goes as multipart: the browser writes the
+// Content-Type with its boundary, so it must not be set here.
+function contentType(body: unknown): Record<string, string> {
+  if (body === undefined || body instanceof FormData) return {}
+  return { "Content-Type": "application/json" }
+}
+
+function encodeBody(body: unknown): BodyInit | undefined {
+  if (body === undefined || body instanceof FormData) return body
+  return JSON.stringify(body)
+}
+
 async function send(
   method: string,
   path: string,
@@ -110,11 +122,8 @@ async function send(
       method,
       // Session cookie is HttpOnly and first-party (same origin via the proxy).
       credentials: "same-origin",
-      headers: {
-        Accept: "application/json",
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { Accept: "application/json", ...contentType(body) },
+      body: encodeBody(body),
     })
   } catch (cause) {
     throw new NetworkError(path, cause)
@@ -169,6 +178,16 @@ export const api = {
     body: unknown,
     schema: z.ZodType<T>
   ): Promise<T> => parseBody(path, await send("POST", path, body), schema),
+  /**
+   * Multipart upload answering with a body (`POST /catalog/products/{id}/photos`).
+   *
+   * @example await api.upload(`/catalog/products/${id}/photos`, form, photoSchema)
+   */
+  upload: async <T>(
+    path: string,
+    form: FormData,
+    schema: z.ZodType<T>
+  ): Promise<T> => parseBody(path, await send("POST", path, form), schema),
   patch: async <T>(
     path: string,
     body: unknown,
