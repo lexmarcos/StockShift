@@ -59,6 +59,39 @@ export const paths = {
       getHref: (): string => "/produtos/categorias",
     },
   },
+  // "Estoque": stock per store, entries, units (each label's code) and
+  // write-offs.
+  stock: {
+    home: {
+      path: "/estoque",
+      getHref: (): string => "/estoque",
+    },
+    newEntry: {
+      path: "/estoque/entrada",
+      getHref: (): string => "/estoque/entrada",
+    },
+    entry: {
+      path: "/estoque/entradas/:entryId",
+      /** @example paths.stock.entry.getHref("e-1") // "/estoque/entradas/e-1" */
+      getHref: (entryId: string): string =>
+        `/estoque/entradas/${encodeURIComponent(entryId)}`,
+    },
+    unit: {
+      path: "/estoque/unidades/:code",
+      /** @example paths.stock.unit.getHref("7K3QX9A") // "/estoque/unidades/7K3QX9A" */
+      getHref: (code: string): string =>
+        `/estoque/unidades/${encodeURIComponent(code)}`,
+    },
+    variant: {
+      path: "/estoque/variantes/:variantId",
+      getHref: (variantId: string): string =>
+        `/estoque/variantes/${encodeURIComponent(variantId)}`,
+    },
+    writeOff: {
+      path: "/estoque/baixa",
+      getHref: (): string => "/estoque/baixa",
+    },
+  },
   // "Conta": the user's profile and the company's administration (users,
   // roles, password), reached from the "Conta" tab.
   account: {
@@ -79,6 +112,10 @@ export const paths = {
     roles: {
       path: "/conta/papeis",
       getHref: (): string => "/conta/papeis",
+    },
+    stores: {
+      path: "/conta/lojas",
+      getHref: (): string => "/conta/lojas",
     },
     // Temporary: tries the camera scanner until a real screen (inventory)
     // uses it. Remove with `app/routes/account/scanner-test.tsx`.

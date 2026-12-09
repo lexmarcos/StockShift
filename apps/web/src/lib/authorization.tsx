@@ -13,6 +13,10 @@ export const PERMISSIONS = {
   usersManage: "users.manage",
   rolesManage: "roles.manage",
   catalogManage: "catalog.manage",
+  /** Create, rename, archive stores; their members and prices. */
+  storesManage: "stores.manage",
+  /** Entries and write-offs (phase B: transfers, counts). */
+  stockManage: "stock.manage",
 } as const
 
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]

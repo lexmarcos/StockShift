@@ -3,6 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useFieldArray, useFormContext, useWatch } from "react-hook-form"
 
 import { FormField } from "@/components/form/form-field"
+import { MoneyInput } from "@/components/form/money-input"
 import { Button } from "@/components/ui/button"
 import { FieldGroup } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -19,7 +20,6 @@ import {
 } from "../utils/product-form"
 import { BarcodeList, type RenderScanButton } from "./barcode-list"
 import { CheckField } from "./check-field"
-import { MoneyInput } from "./money-input"
 
 type VariantProps = { index: number; renderScanButton?: RenderScanButton }
 

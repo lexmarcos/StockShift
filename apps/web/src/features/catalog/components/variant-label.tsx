@@ -3,8 +3,7 @@ import type { ReactNode } from "react"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import type { Variant } from "@/types/api"
-
-import { formatBrl } from "../utils/money"
+import { formatBrl } from "@/utils/money"
 
 type VariantLabelProps = {
   variant: Variant

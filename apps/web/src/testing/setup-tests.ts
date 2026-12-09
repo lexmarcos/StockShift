@@ -18,6 +18,10 @@ beforeAll(() => {
 afterEach(() => {
   cleanup()
   testServer.resetHandlers()
+  // Drafts and remembered choices (inventory) live in localStorage, which
+  // jsdom keeps for the whole file: each test starts without them. (The
+  // wasm project runs in Node, without localStorage.)
+  globalThis.localStorage?.clear()
 })
 
 afterAll(() => {

@@ -74,6 +74,7 @@ export function createRoutes({
                   lazy: () => lazyRoute(() => import("./routes/app/home")),
                 },
                 ...catalogRoutes(),
+                ...inventoryRoutes(),
                 {
                   path: paths.account.root.path,
                   lazy: () =>
@@ -140,6 +141,24 @@ function catalogRoutes(): RouteObject[] {
     {
       path: paths.catalog.categories.path,
       lazy: () => lazyRoute(() => import("./routes/catalog/categories")),
+    },
+  ]
+}
+
+// "Estoque" and Conta › Lojas: each screen its own chunk, like the catalog.
+function inventoryRoutes(): RouteObject[] {
+  return [
+    {
+      path: paths.stock.newEntry.path,
+      lazy: () => lazyRoute(() => import("./routes/inventory/new-entry")),
+    },
+    {
+      path: paths.stock.entry.path,
+      lazy: () => lazyRoute(() => import("./routes/inventory/entry")),
+    },
+    {
+      path: paths.stock.unit.path,
+      lazy: () => lazyRoute(() => import("./routes/inventory/unit")),
     },
   ]
 }

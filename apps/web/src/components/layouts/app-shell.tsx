@@ -9,10 +9,12 @@ import { cn } from "@/lib/utils"
 
 import { AppSidebar } from "./app-sidebar"
 import { TAB_BAR_CLEARANCE, TabBar } from "./tab-bar"
+import { useReachesStore } from "./use-reaches-store"
 
 /**
  * Frame of every signed-in section: bottom tab bar below `lg`, sidebar from
- * `lg`, both from `NAV_SECTIONS` filtered by the user's permissions. The
+ * `lg`, both from `NAV_SECTIONS` filtered by the user's permissions (and,
+ * for "Estoque", whether they reach a store). The
  * page stays in the same place in the tree when the viewport crosses `lg`
  * (a tablet rotating), so it keeps its state.
  *
@@ -22,7 +24,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const user = useUser()
   const tabBar = useTabBarViewport()
   const { pathname } = useLocation()
-  const sections = visibleSections(NAV_SECTIONS, user.permissions)
+  const reachesStore = useReachesStore(user)
+  const sections = visibleSections(NAV_SECTIONS, user.permissions, reachesStore)
   return (
     <SidebarProvider>
       {!tabBar && (

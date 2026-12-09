@@ -23,7 +23,8 @@ type ChoiceListProps = {
 }
 
 /**
- * Several-of-many as checkboxes (roles of a user, permissions of a role).
+ * Several-of-many as checkboxes (roles of a user, permissions of a role,
+ * members of a store).
  * Each row is a 44px target: tapping the label toggles too.
  *
  * @example <ChoiceList legend="Papéis" choices={roles} value={ids} onChange={setIds} />

@@ -193,6 +193,15 @@ export const api = {
     body: unknown,
     schema: z.ZodType<T>
   ): Promise<T> => parseBody(path, await send("PATCH", path, body), schema),
+  /**
+   * A PUT whose answer body the screen doesn't read (it refetches instead):
+   * `PUT /stores/{id}/members`, `PUT /stores/{id}/prices/{variant}`.
+   *
+   * @example await api.put(`/stores/${id}/members`, { user_ids })
+   */
+  put: async (path: string, body: unknown): Promise<void> => {
+    await send("PUT", path, body)
+  },
   delete: async (path: string): Promise<void> => {
     await send("DELETE", path)
   },

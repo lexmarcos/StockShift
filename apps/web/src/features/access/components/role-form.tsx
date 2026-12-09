@@ -2,6 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { Controller, useForm, type UseFormReturn } from "react-hook-form"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
+import { ChoiceList } from "@/components/form/choice-list"
 import { FormField } from "@/components/form/form-field"
 import { FieldGroup } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -12,7 +13,6 @@ import { roleInputSchema, type RoleInput } from "../api/create-role"
 import { usePermissions } from "../api/get-permissions"
 import { accessErrorMessage } from "../utils/describe-access-error"
 import { permissionLabel } from "../utils/permission-labels"
-import { ChoiceList } from "./choice-list"
 
 /** @example const form = useRoleForm(role) // role = undefined for a new one */
 export function useRoleForm(role?: RoleView) {
