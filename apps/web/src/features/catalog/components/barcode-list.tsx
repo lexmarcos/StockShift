@@ -66,7 +66,6 @@ export function BarcodeList({
                   inputMode="numeric"
                   autoComplete="off"
                   enterKeyHint="next"
-                  placeholder="7891234567895"
                   className="font-mono tabular-nums"
                   {...field}
                 />

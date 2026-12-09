@@ -51,7 +51,7 @@ export function ProductSearch({ value, onSearch }: ProductSearchProps) {
         enterKeyHint="search"
         autoComplete="off"
         aria-label="Buscar produtos"
-        placeholder="Nome, variação ou código de barras"
+        placeholder="Nome, variação ou código"
         value={text}
         onChange={(event) => setText(event.target.value)}
       />

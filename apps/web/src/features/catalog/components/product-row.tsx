@@ -29,7 +29,9 @@ export function ProductRow({ product }: { product: ProductSummary }) {
       >
         <ProductThumb photo={product.cover_photo} size={56} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-base font-medium">{product.name}</span>
+          <span className="line-clamp-2 text-base font-medium">
+            {product.name}
+          </span>
           {meta && (
             <span className="truncate text-sm text-muted-foreground">
               {meta}

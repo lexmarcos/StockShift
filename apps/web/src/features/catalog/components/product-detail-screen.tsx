@@ -103,9 +103,10 @@ function Pricing({ product, start }: { product: Product; start: Start }) {
     archived.length === 0
   )
     return (
-      <section aria-label="Preço" className="flex flex-col gap-3">
+      <section className="flex flex-col gap-3">
         <VariantLabel
           variant={only}
+          title="Preço de venda"
           actions={
             <Button
               variant="ghost"

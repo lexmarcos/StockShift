@@ -456,13 +456,19 @@ describe("editing", () => {
     expect(session.catalog.requestsTo("updateVariant")).toHaveLength(0)
   })
 
-  it("isn't open to someone who can only read", async () => {
-    const session = catalogSession([])
-    session.catalog.withProduct({ id: "p-1", name: "Kaiak" })
-    openCatalog("/produtos/p-1/editar", "phone", session)
+  it.each(["/produtos/p-1/editar", "/produtos/novo"])(
+    "%s isn't open to someone who can only read",
+    async (url) => {
+      const session = catalogSession([])
+      session.catalog.withProduct({ id: "p-1", name: "Kaiak" })
+      openCatalog(url, "phone", session)
 
-    expect(
-      await screen.findByText("Você não tem acesso a esta página.")
-    ).toBeVisible()
-  })
+      expect(
+        await screen.findByText("Você não tem acesso a esta página.")
+      ).toBeVisible()
+      expect(
+        screen.queryByRole("button", { name: "Salvar produto" })
+      ).toBeNull()
+    }
+  )
 })

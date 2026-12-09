@@ -77,7 +77,7 @@ describe("product page", () => {
   it("shows a simple product's price with no variation vocabulary", async () => {
     openCatalog("/produtos/p-sab", "phone", kaiakSession())
 
-    const price = await screen.findByRole("article", { name: "Preço" })
+    const price = await screen.findByRole("article", { name: "Preço de venda" })
     expect(within(price).getByText(shownBrl(990))).toBeVisible()
     expect(screen.queryByText(/varia/i)).toBeNull()
   })
