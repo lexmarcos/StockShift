@@ -5,7 +5,11 @@ import { ResponsiveOverlay } from "@/components/responsive-overlay/responsive-ov
 import { useShowToast } from "@/lib/toasts"
 
 import { useWriteOff } from "../hooks/use-write-off"
-import { inventoryErrorMessage } from "../utils/describe-inventory-error"
+import {
+  inventoryErrorMessage,
+  outcomeUnknown,
+  UNCERTAIN_WRITE_OFF,
+} from "../utils/describe-inventory-error"
 import { WriteOffFields } from "./write-off-fields"
 
 /**
@@ -46,7 +50,11 @@ export function WriteOffOverlay({
       <div className="flex flex-col gap-4 pb-4">
         {writeOff.mutation.isError && (
           <ErrorAlert
-            message={inventoryErrorMessage(writeOff.mutation.error)}
+            message={
+              outcomeUnknown(writeOff.mutation.error)
+                ? UNCERTAIN_WRITE_OFF
+                : inventoryErrorMessage(writeOff.mutation.error)
+            }
           />
         )}
         <WriteOffFields

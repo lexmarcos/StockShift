@@ -9,6 +9,7 @@ import {
   inventorySession,
   openInventory,
   preloadInventoryRoutes,
+  sentKeys,
 } from "@/testing/inventory-fixtures"
 import type { Device } from "@/testing/render-app"
 
@@ -90,6 +91,33 @@ describe("unit page", () => {
 })
 
 describe.each(DEVICES)("Dar baixa on one unit (%s)", (device) => {
+  it("retries a lost answer with the same key and writes the unit off once", async () => {
+    const { session, code } = stocked()
+    session.inventory.failWith("writeOff", "lost-response")
+    const app = openInventory(`/estoque/unidades/${code}`, device, session)
+    await app.user.click(
+      await screen.findByRole("button", { name: "Dar baixa" })
+    )
+    const dialog = await screen.findByRole("dialog", { name: "Dar baixa" })
+    await pickOption(app.user, device, "Motivo", "Perdido", dialog)
+    const send = within(dialog).getByRole("button", { name: "Dar baixa" })
+
+    await app.user.click(send)
+    expect(
+      await within(dialog).findByText(
+        /Não deu para confirmar se a baixa foi registrada/
+      )
+    ).toBeVisible()
+    await app.user.click(send)
+
+    expect(await findToast(`Baixa registrada: ${code}`)).toBeVisible()
+    const [lost, retry] = sentKeys(session.inventory, "writeOff")
+    expect(retry).toBe(lost)
+    expect(session.inventory.unitCodes(undefined, "written_off")).toEqual([
+      code,
+    ])
+  })
+
   it("takes the unit out with the reason picked", async () => {
     const { session, code } = stocked()
     const app = openInventory(`/estoque/unidades/${code}`, device, session)

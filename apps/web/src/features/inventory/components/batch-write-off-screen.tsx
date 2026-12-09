@@ -19,6 +19,7 @@ import { useWriteOff } from "../hooks/use-write-off"
 import {
   inventoryErrorMessage,
   outcomeUnknown,
+  UNCERTAIN_WRITE_OFF,
   unitConflict,
 } from "../utils/describe-inventory-error"
 import { readUnitLabel } from "../utils/read-unit-label"
@@ -82,7 +83,10 @@ function BatchForm({
         tone: "success",
         title: `Baixa registrada: ${unitCount(result.units.length)}`,
       })
-      list.setCodes([])
+      // Only what the API wrote off leaves the list: a retry after a lost
+      // answer replays the first request, not labels read since.
+      const done = new Set(result.units.map((unit) => unit.code))
+      list.setCodes((codes) => codes.filter((code) => !done.has(code)))
     },
   })
   const conflict = unitConflict(writeOff.mutation.error)
@@ -129,7 +133,7 @@ function BatchForm({
           <ErrorAlert
             message={
               uncertain
-                ? "Não deu para confirmar se a baixa foi registrada. Toque em “Dar baixa” de novo: se ela já foi registrada, não se repete."
+                ? UNCERTAIN_WRITE_OFF
                 : conflict
                   ? `${inventoryErrorMessage(writeOff.mutation.error)} Tire-a da lista e tente de novo.`
                   : inventoryErrorMessage(writeOff.mutation.error)

@@ -314,12 +314,18 @@ describe("Dar baixa em várias", () => {
 
     await app.user.click(send)
     await screen.findByText(/Não deu para confirmar se a baixa foi registrada/)
-    await app.user.click(send)
-    expect(await findToast("Baixa registrada: 1 unidade")).toBeVisible()
-
+    // A label read after the lost answer isn't part of the replayed write-off.
     await app.user.click(screen.getByRole("button", { name: "Ler etiquetas" }))
     await typeInScanner(app.user, "Ler etiquetas", second)
     await app.user.keyboard("{Escape}")
+    await app.user.click(
+      await screen.findByRole("button", { name: "Dar baixa em 2 unidades" })
+    )
+    expect(await findToast("Baixa registrada: 1 unidade")).toBeVisible()
+    expect(session.inventory.unitCodes("Natal", "in_stock")).toContain(second)
+    expect(await screen.findByText(second)).toBeVisible()
+    expect(screen.queryByText(first)).toBeNull()
+
     await app.user.click(
       await screen.findByRole("button", { name: "Dar baixa em 1 unidade" })
     )

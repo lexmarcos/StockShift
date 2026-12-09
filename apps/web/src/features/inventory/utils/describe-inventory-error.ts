@@ -113,6 +113,10 @@ function invalidMessage(detail: string): string | null {
   return null
 }
 
+/** A write-off with no answer: it may have happened; the retry is safe. */
+export const UNCERTAIN_WRITE_OFF =
+  "Não deu para confirmar se a baixa foi registrada. Toque em “Dar baixa” de novo: se ela já foi registrada, não se repete."
+
 /**
  * Whether a failed write may still have been recorded: no answer, a server
  * error, or an answer we couldn't read. Then a retry must reuse the
