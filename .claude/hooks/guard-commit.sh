@@ -50,7 +50,7 @@ done
 
 # Config and rule files: any change. Existing test files: modify/delete/rename
 # only (adding a new test is always welcome).
-config_guards='^(\.claude/|apps/[^/]+/\.claude/|(.*/)?CLAUDE\.md$|apps/[^/]+/scripts/|apps/api/clippy\.toml$|apps/api/Cargo\.toml$|apps/web/lint/|apps/web/\.oxlintrc\.json$|apps/web/tsconfig[^/]*\.json$|apps/web/\.oxfmtrc\.json$|apps/web/build/|apps/web/vite\.config\.ts$|(.*/)?build\.rs$)'
+config_guards='^(scripts/|\.claude/|apps/[^/]+/\.claude/|(.*/)?CLAUDE\.md$|apps/[^/]+/scripts/|apps/api/clippy\.toml$|apps/api/Cargo\.toml$|apps/web/lint/|apps/web/\.oxlintrc\.json$|apps/web/tsconfig[^/]*\.json$|apps/web/\.oxfmtrc\.json$|apps/web/build/|apps/web/vite\.config\.ts$|(.*/)?build\.rs$)'
 test_guards='^apps/api/(crates|bin)/.*/tests/|^apps/web/.*(\.test\.(ts|tsx|js)$|/__tests__/)'
 touched_config="$(grep -E "$config_guards" <<<"$changed_paths")"
 existing="$(grep -Ev '^(\?\?|A.) ' <<<"$changes")"
