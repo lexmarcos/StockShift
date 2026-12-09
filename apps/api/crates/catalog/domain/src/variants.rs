@@ -96,10 +96,11 @@ pub fn check_new_variants(
     check_distinct_barcodes(barcodes)
 }
 
-/// A barcode identifies one variant, so one request can't list it twice.
+/// A barcode identifies one variant, so one request can't list it twice,
+/// in any spelling (compared as GTIN-14).
 pub fn check_distinct_barcodes(barcodes: &[&Gtin]) -> Result<(), CatalogRuleError> {
     let mut seen = BTreeSet::new();
-    match barcodes.iter().find(|code| !seen.insert(code.as_str())) {
+    match barcodes.iter().find(|code| !seen.insert(code.gtin14())) {
         Some(code) => Err(CatalogRuleError::InvalidBarcode {
             value: code.as_str().to_owned(),
             reason: "listed more than once in this request",
@@ -129,6 +130,13 @@ mod tests {
         let refs: Vec<Option<&VariantLabel>> = fifty.iter().map(Option::as_ref).collect();
         assert!(check_new_variants(refs.get(..50).unwrap(), &[]).is_ok());
         assert!(check_new_variants(&refs, &[]).is_err());
+    }
+
+    #[test]
+    fn two_spellings_of_one_barcode_are_one_barcode() {
+        let upc = Gtin::parse("036000291452").unwrap();
+        let ean = Gtin::parse("0036000291452").unwrap();
+        assert!(check_distinct_barcodes(&[&upc, &ean]).is_err());
     }
 
     #[test]

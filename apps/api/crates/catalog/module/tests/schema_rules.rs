@@ -188,6 +188,17 @@ async fn barcodes_are_valid_gtins_unique_per_company(pool: PgPool) {
         .await
         .unwrap();
     tx.commit().await.unwrap();
+    let other_spelling = sqlx::query(insert)
+        .bind("04006381333931")
+        .bind(other_variant)
+        .execute(&mut *as_app(&pool, &acme).await)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        code(&other_spelling),
+        UNIQUE_VIOLATION,
+        "same code as GTIN-14"
+    );
     for (bad, expected) in [
         ("4006381333932", CHECK_VIOLATION),
         ("4006381333931", UNIQUE_VIOLATION),

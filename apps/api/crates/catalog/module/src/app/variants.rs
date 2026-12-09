@@ -59,7 +59,7 @@ impl ValidVariant {
             sale_price_cents: self.sale_price_cents,
         };
         variants::insert(conn, tenant_id, (id, product_id), &fields).await?;
-        barcodes::replace(conn, tenant_id, id, &code_strs(&self.barcodes)).await?;
+        barcodes::replace(conn, tenant_id, id, &self.barcodes).await?;
         Ok(id)
     }
 }
@@ -72,10 +72,6 @@ fn parse_barcodes(raw: &[String]) -> Result<Vec<Gtin>, CatalogRuleError> {
         .collect::<Result<Vec<_>, _>>()?;
     check_distinct_barcodes(&codes.iter().collect::<Vec<_>>())?;
     Ok(codes)
-}
-
-fn code_strs(codes: &[Gtin]) -> Vec<&str> {
-    codes.iter().map(Gtin::as_str).collect()
 }
 
 /// Adds a variant to a product. Adding a second variant to a product whose
@@ -157,7 +153,7 @@ pub(crate) async fn update_variant(
     variants::update(tx.conn(), id, &patch.changes()).await?;
     if let Some(codes) = &patch.barcodes {
         let tenant_id = proof.context().tenant_id();
-        barcodes::replace(tx.conn(), tenant_id, id, &code_strs(codes)).await?;
+        barcodes::replace(tx.conn(), tenant_id, id, codes).await?;
     }
     let view = visible_variant(tx.conn(), id).await?;
     tx.commit().await?;

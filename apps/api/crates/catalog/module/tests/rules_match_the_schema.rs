@@ -104,9 +104,17 @@ async fn rust_and_sql_agree_on_every_barcode(pool: PgPool) {
             .unwrap();
         // The DB sees what Rust stores: the trimmed code. Untrimmed input
         // is Rust-only leniency, so compare on exact digit strings.
-        let rust = Gtin::parse(&raw).is_ok_and(|code| code.as_str() == raw);
-        valid += usize::from(rust);
-        assert_eq!(rust, db, "{raw:?}");
+        let parsed = Gtin::parse(&raw).ok().filter(|code| code.as_str() == raw);
+        valid += usize::from(parsed.is_some());
+        assert_eq!(parsed.is_some(), db, "{raw:?}");
+        if let Some(code) = parsed {
+            let (padded,): (String,) = sqlx::query_as("SELECT lpad($1, 14, '0')")
+                .bind(code.as_str())
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            assert_eq!(code.gtin14(), padded, "GTIN-14 key of {raw:?}");
+        }
     }
     assert!(
         valid > SAMPLES / 20,

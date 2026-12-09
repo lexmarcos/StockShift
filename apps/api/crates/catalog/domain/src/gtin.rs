@@ -37,8 +37,24 @@ impl Gtin {
         Ok(Self(code.to_owned()))
     }
 
+    /// The code as written (8, 12, 13 or 14 digits).
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    /// Identity of the code: left-padded with zeros to 14 digits, which
+    /// keeps the check digit valid. A UPC-A read as 12 digits and the same
+    /// code written as a 13-digit EAN are one barcode. Mirrored by the
+    /// generated column `variant_barcodes.gtin14` (migration 0011).
+    ///
+    /// ```
+    /// let upc = catalog_domain::Gtin::parse("036000291452").unwrap();
+    /// let ean = catalog_domain::Gtin::parse("0036000291452").unwrap();
+    /// assert_eq!(upc.gtin14(), ean.gtin14());
+    /// assert_eq!(upc.gtin14(), "00036000291452");
+    /// ```
+    pub fn gtin14(&self) -> String {
+        format!("{:0>14}", self.0)
     }
 }
 

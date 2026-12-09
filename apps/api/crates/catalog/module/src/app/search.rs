@@ -91,6 +91,9 @@ fn list_filter<'a>(
         after: query.cursor.as_deref().map(decode_cursor).transpose()?,
         // One extra row tells whether another page exists.
         limit: limit + 1,
+        barcode: search
+            .and_then(|s| Gtin::parse(s.as_str()).ok())
+            .map(|g| g.gtin14()),
     })
 }
 
@@ -116,7 +119,7 @@ pub(crate) async fn lookup_barcode(
 ) -> Catalog<BarcodeMatch> {
     let code = Gtin::parse(raw)?;
     let mut tx = TenantTx::begin(&deps.db, auth).await?;
-    let (variant_id, product_id) = barcodes::holder(tx.conn(), code.as_str())
+    let (variant_id, product_id) = barcodes::holder(tx.conn(), &code)
         .await?
         .ok_or_else(|| CatalogError::not_found("barcode", code.as_str()))?;
     let product = summary_of(&mut tx, product_id).await?;
@@ -135,6 +138,7 @@ async fn summary_of(tx: &mut TenantTx, id: Uuid) -> Catalog<ProductSummary> {
         only_id: Some(id),
         after: None,
         limit: 1,
+        barcode: None,
     };
     let rows = search::summaries(tx.conn(), &filter).await?;
     let found = rows.into_iter().next().map(|(_, summary)| summary);

@@ -7,7 +7,7 @@
 //!
 //! Search matches the product name and active variant labels case- and
 //! accent-insensitively (`strpos` on folded text: `%` and `_` in the input
-//! are plain characters), and barcodes exactly.
+//! are plain characters), and barcodes exactly, in any spelling (GTIN-14).
 
 use platform::db::DbError;
 use sqlx::PgConnection;
@@ -30,6 +30,8 @@ pub(crate) struct SummaryFilter<'a> {
     /// Keyset cursor: (name_key, id) of the previous page's last row.
     pub after: Option<(String, Uuid)>,
     pub limit: i64,
+    /// GTIN-14 form of the search text when it is a valid barcode.
+    pub barcode: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -80,7 +82,7 @@ WHERE ($1::boolean IS NULL OR p.archived = $1)
                   AND strpos(catalog_fold(sv.label), catalog_fold($5)) > 0)
        OR EXISTS (SELECT 1 FROM variant_barcodes sb
                   JOIN variants bv ON bv.tenant_id = sb.tenant_id AND bv.id = sb.variant_id
-                  WHERE bv.product_id = p.id AND sb.code = btrim($5)))
+                  WHERE bv.product_id = p.id AND sb.gtin14 = $10))
   AND ($6::uuid IS NULL OR p.id = $6)
   AND ($7::text IS NULL OR (p.name_key, p.id) > ($7, $8::uuid))
 ORDER BY p.name_key, p.id
@@ -102,6 +104,7 @@ pub(crate) async fn summaries(
         .bind(after_key)
         .bind(after_id)
         .bind(filter.limit)
+        .bind(&filter.barcode)
         .fetch_all(conn)
         .await?;
     rows.into_iter().map(summary_from_row).collect()
