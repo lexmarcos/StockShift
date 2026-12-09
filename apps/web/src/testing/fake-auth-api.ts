@@ -2,6 +2,7 @@ import { http, HttpResponse, type HttpHandler } from "msw"
 import { z } from "zod"
 
 import { apiUrl } from "@/testing/api-url"
+import { createHold, problem, type Hold } from "@/testing/fake-http"
 import type {
   ChangePasswordRequest,
   LoginRequest,
@@ -41,35 +42,6 @@ function policyViolation(password: string): string | null {
   return `password has ${count} characters, expected 10 to 128`
 }
 
-/** Pending request the test releases by hand, to observe loading states. */
-type Hold = { release: () => void; promise: Promise<void> }
-
-const notYetReleasable = () => {
-  throw new Error("FakeAuthApi hold released before its promise existed")
-}
-
-function createHold(): Hold {
-  let release: () => void = notYetReleasable
-  const promise = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  return { release, promise }
-}
-
-function problem(
-  status: number,
-  detail: string,
-  headers: Record<string, string> = {}
-) {
-  return HttpResponse.json(
-    { title: "Error", status, detail },
-    {
-      status,
-      headers: { "Content-Type": "application/problem+json", ...headers },
-    }
-  )
-}
-
 /**
  * In-memory stand-in for the API's /auth routes, behaving like the real one
  * (one session, 401 without it, 409 on a taken e-mail) unless a test scripts
@@ -102,6 +74,11 @@ export class FakeAuthApi {
     }
     this.accounts.set(input.email, { password: input.password, me })
     return this
+  }
+
+  /** Who the session belongs to, as `/auth/me` would answer; null = none. */
+  sessionUser(): MeResponse | null {
+    return this.session
   }
 
   loggedInAs(email: string): this {

@@ -29,3 +29,12 @@ export function useCoarsePointer(): boolean {
 export function useCompactViewport(): boolean {
   return useMediaQuery(COMPACT_VIEWPORT_QUERY)
 }
+
+/**
+ * True below `lg`: navigation is the bottom tab bar, not the sidebar.
+ *
+ * @example const tabBar = useTabBarViewport()
+ */
+export function useTabBarViewport(): boolean {
+  return useMediaQuery(TAB_BAR_VIEWPORT_QUERY)
+}

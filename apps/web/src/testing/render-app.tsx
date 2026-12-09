@@ -11,6 +11,7 @@ import {
 } from "@/hooks/use-device-traits"
 import { createQueryClient } from "@/lib/react-query"
 import { createToasts } from "@/lib/toasts"
+import type { FakeAccessApi } from "@/testing/fake-access-api"
 import { FakeAuthApi } from "@/testing/fake-auth-api"
 import { FakeMediaQueries } from "@/testing/fake-media-queries"
 import { testServer } from "@/testing/test-server"
@@ -29,17 +30,17 @@ export function installDevice(device: Device): FakeMediaQueries {
 
 /**
  * Renders the real app (routes, guards, providers) at `url` against a fake
- * API, on a fresh query client.
+ * API (`access` adds user and role management), on a fresh query client.
  *
  * @example const { user, router } = renderApp("/entrar", { api: new FakeAuthApi() })
  */
 export function renderApp(
   url: string,
-  options: { api?: FakeAuthApi; device?: Device } = {}
+  options: { api?: FakeAuthApi; access?: FakeAccessApi; device?: Device } = {}
 ) {
   const api = options.api ?? new FakeAuthApi()
-  installDevice(options.device ?? "phone")
-  testServer.use(...api.handlers())
+  const media = installDevice(options.device ?? "phone")
+  testServer.use(...api.handlers(), ...(options.access?.handlers() ?? []))
   const queryClient = createQueryClient({ queries: { retry: false } })
   const router = createMemoryRouter(routes, { initialEntries: [url] })
   const user = userEvent.setup()
@@ -48,5 +49,5 @@ export function renderApp(
       <RouterProvider router={router} />
     </AppProvider>
   )
-  return { api, router, user, queryClient }
+  return { api, router, user, queryClient, media }
 }

@@ -16,7 +16,8 @@ import { Button } from "@/components/ui/button"
 //   to the bottom of phone screens (thumb reach), clear of the notch;
 // - 16px title on phones, pt-BR labels, `ease-fluid`, no motion with
 //   prefers-reduced-motion;
-// - no module-level manager: the app creates one and passes it to `Toaster`.
+// - no module-level manager: the app creates one and passes it to `Toaster`;
+// - pressing the action ("Desfazer") also closes its toast.
 
 function ToastProvider({ ...props }: ToastPrimitive.Provider.Props) {
   return <ToastPrimitive.Provider {...props} />
@@ -164,7 +165,7 @@ function ToastIcon({ type }: { type: string | undefined }) {
 }
 
 function ToastList() {
-  const { toasts } = ToastPrimitive.useToastManager()
+  const { toasts, close } = ToastPrimitive.useToastManager()
 
   return toasts.map((toastItem) => (
     <Toast key={toastItem.id} toast={toastItem}>
@@ -174,7 +175,8 @@ function ToastList() {
           <ToastTitle />
           <ToastDescription />
         </div>
-        <ToastAction />
+        {/* Merged with the toast's own `actionProps.onClick` (both run). */}
+        <ToastAction onClick={() => close(toastItem.id)} />
         <ToastClose />
       </ToastContent>
     </Toast>

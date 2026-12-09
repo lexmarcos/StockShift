@@ -88,7 +88,7 @@ it("doesn't call a wrong password on login an ended session", async () => {
 })
 
 it("logs out quietly when the session had already ended", async () => {
-  const app = renderApp("/", {
+  const app = renderApp("/conta", {
     api: loggedIn().failWith("logout", { status: 401 }),
   })
 

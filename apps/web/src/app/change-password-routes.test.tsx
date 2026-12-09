@@ -110,8 +110,8 @@ it("never leaves the app after the change, whatever redirectTo says", async () =
 describe.each<Device>(["phone", "desktop"])(
   "voluntary password change on %s",
   (device) => {
-    it("goes from the home to the screen and back with a toast", async () => {
-      const app = renderApp("/", { api: apiWith(false), device })
+    it("goes from Conta to the screen and back with a toast", async () => {
+      const app = renderApp("/conta", { api: apiWith(false), device })
 
       await app.user.click(
         await screen.findByRole("link", { name: "Alterar senha" })
@@ -119,11 +119,16 @@ describe.each<Device>(["phone", "desktop"])(
       expect(
         await screen.findByRole("heading", { name: "Alterar senha" })
       ).toBeVisible()
+      // The voluntary change is a focused task: no tabs or sidebar around it.
+      expect(
+        screen.queryByRole("navigation", { name: "Seções" })
+      ).not.toBeInTheDocument()
       await fillAndSubmit(app)
 
       expect(
-        await screen.findByRole("heading", { name: "Acme Distribuidora" })
+        await screen.findByRole("heading", { name: "Conta" })
       ).toBeVisible()
+      expect(app.router.state.location.pathname).toBe("/conta")
       expect(await findToast("Senha alterada")).toBeVisible()
     })
 

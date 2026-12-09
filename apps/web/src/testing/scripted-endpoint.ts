@@ -2,7 +2,7 @@ import { http, HttpResponse, type HttpHandler } from "msw"
 
 import { apiUrl } from "@/testing/api-url"
 
-type Method = "get" | "post"
+type Method = "get" | "post" | "patch" | "delete"
 
 /**
  * One API endpoint that answers what the test scripts and records what it

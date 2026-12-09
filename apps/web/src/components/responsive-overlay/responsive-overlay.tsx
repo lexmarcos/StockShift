@@ -36,6 +36,18 @@ export type ResponsiveOverlayProps = {
    * modal (the only modal allowed there); desktops a regular dialog.
    */
   fullscreen?: boolean
+  /**
+   * Runs once the close animation ended and the content left the page: the
+   * moment to drop what the overlay showed (e.g. a temporary password).
+   */
+  onClosed?: () => void
+}
+
+function closedHandler(onClosed?: () => void) {
+  if (!onClosed) return undefined
+  return (open: boolean) => {
+    if (!open) onClosed()
+  }
 }
 
 /**
@@ -56,7 +68,12 @@ export function ResponsiveOverlay(props: ResponsiveOverlayProps) {
 
 function OverlayAsDrawer(props: ResponsiveOverlayProps) {
   return (
-    <Drawer open={props.open} onOpenChange={props.onOpenChange} showSwipeHandle>
+    <Drawer
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      onOpenChangeComplete={closedHandler(props.onClosed)}
+      showSwipeHandle
+    >
       <DrawerContent>
         <DrawerHeader className="flex-row items-start justify-between gap-2 group-data-[swipe-axis=y]/drawer-popup:text-left">
           <div className="flex min-w-0 flex-col gap-1">
@@ -91,7 +108,11 @@ const FULLSCREEN_LAYOUT =
 
 function OverlayAsDialog(props: ResponsiveOverlayProps) {
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+    <Dialog
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      onOpenChangeComplete={closedHandler(props.onClosed)}
+    >
       <DialogContent
         data-fullscreen={props.fullscreen ? "" : undefined}
         className={props.fullscreen ? FULLSCREEN_LAYOUT : undefined}

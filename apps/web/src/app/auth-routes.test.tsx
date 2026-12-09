@@ -119,9 +119,9 @@ describe("route guard", () => {
 })
 
 describe.each<Device>(["phone", "desktop"])("home on %s", (device) => {
-  it("shows the company and the user, and logs out back to login", async () => {
+  it("shows the company and the user", async () => {
     const api = apiWithAccount().loggedInAs(EMAIL)
-    const { router, user } = renderApp("/", { api, device })
+    renderApp("/", { api, device })
 
     expect(
       await screen.findByRole("heading", { name: "Acme Distribuidora" })
@@ -129,7 +129,14 @@ describe.each<Device>(["phone", "desktop"])("home on %s", (device) => {
     expect(
       screen.getByText("Você entrou como Ana Souza (ana@acme.com).")
     ).toBeVisible()
-    await user.click(screen.getByRole("button", { name: "Sair" }))
+  })
+
+  // Logout lives in "Conta" since the app shell exists.
+  it("logs out from Conta back to login", async () => {
+    const api = apiWithAccount().loggedInAs(EMAIL)
+    const { router, user } = renderApp("/conta", { api, device })
+
+    await user.click(await screen.findByRole("button", { name: "Sair" }))
 
     expect(await screen.findByRole("heading", { name: "Entrar" })).toBeVisible()
     expect(router.state.location.pathname).toBe("/entrar")
@@ -140,21 +147,21 @@ describe.each<Device>(["phone", "desktop"])("home on %s", (device) => {
 describe("logout failure", () => {
   it("stays on the page and says what happened", async () => {
     const api = apiWithAccount().loggedInAs(EMAIL).failWith("logout", "network")
-    const { user, router } = renderApp("/", { api })
+    const { user, router } = renderApp("/conta", { api })
 
     await user.click(await screen.findByRole("button", { name: "Sair" }))
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Sem conexão com o servidor."
     )
-    expect(router.state.location.pathname).toBe("/")
+    expect(router.state.location.pathname).toBe("/conta")
   })
 
   it("treats an already-ended session as logged out", async () => {
     const api = apiWithAccount()
       .loggedInAs(EMAIL)
       .failWith("logout", { status: 401 })
-    const { user } = renderApp("/", { api })
+    const { user } = renderApp("/conta", { api })
 
     await user.click(await screen.findByRole("button", { name: "Sair" }))
 

@@ -2,6 +2,7 @@ import type { ComponentType } from "react"
 import { Outlet, createBrowserRouter, type RouteObject } from "react-router"
 
 import { FullScreenLoading } from "@/components/feedback/full-screen-status"
+import { AppShell } from "@/components/layouts/app-shell"
 import { paths } from "@/config/paths"
 import { GuestRoute, ProtectedRoute } from "@/lib/auth"
 
@@ -31,6 +32,15 @@ function SignedIn() {
   )
 }
 
+/** Signed-in sections: tab bar / sidebar around the page. */
+function WithShell() {
+  return (
+    <AppShell>
+      <Outlet />
+    </AppShell>
+  )
+}
+
 /** Shared by the browser router and the tests' memory router. */
 export const routes: RouteObject[] = [
   {
@@ -55,9 +65,29 @@ export const routes: RouteObject[] = [
         Component: SignedIn,
         children: [
           {
-            path: paths.home.path,
-            lazy: () => lazyRoute(() => import("./routes/app/home")),
+            Component: WithShell,
+            children: [
+              {
+                path: paths.home.path,
+                lazy: () => lazyRoute(() => import("./routes/app/home")),
+              },
+              {
+                path: paths.account.root.path,
+                lazy: () => lazyRoute(() => import("./routes/account/account")),
+              },
+              {
+                path: paths.account.users.path,
+                lazy: () => lazyRoute(() => import("./routes/account/users")),
+              },
+              {
+                path: paths.account.roles.path,
+                lazy: () => lazyRoute(() => import("./routes/account/roles")),
+              },
+            ],
           },
+          // Outside the shell: the forced change must offer no way around
+          // it, and the voluntary one is the same focused task with
+          // "Cancelar" as its way out (CLAUDE.md "Navigation").
           {
             path: paths.account.password.path,
             lazy: () =>

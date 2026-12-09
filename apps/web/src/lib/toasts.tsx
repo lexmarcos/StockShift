@@ -7,13 +7,25 @@ import { createToastManager, type ToastManager } from "@/components/ui/toast"
 
 export type ToastTone = "success" | "info" | "warning" | "error"
 
-export type Notice = {
-  tone: ToastTone
+/** A button inside the toast, e.g. "Desfazer"; pressing it also closes the toast. */
+export type NoticeAction = { label: string; onAction: () => void }
+
+type NoticeBase = {
   /** One short pt-BR sentence: "Senha alterada". */
   title: string
   /** A notice with the same id replaces the one on screen instead of stacking. */
   id?: string
 }
+
+// Only quiet notices carry an action: Base UI keeps urgent (warning/error)
+// toasts out of the accessibility tree until focused, so a button there
+// would be unreachable for screen reader users.
+export type Notice =
+  | (NoticeBase & { tone: "success" | "info"; action?: NoticeAction })
+  | (NoticeBase & { tone: "warning" | "error" })
+
+// Long enough to find and press "Desfazer"; plain notices keep Base UI's 5 s.
+const ACTION_TIMEOUT_MS = 8000
 
 /** Something that can show a notice; the app's toast manager in production. */
 export type Notifier = Pick<ToastManager, "add">
@@ -25,13 +37,19 @@ const URGENT_TONES: ReadonlySet<ToastTone> = new Set(["warning", "error"])
  * Shows `notice` as a toast through `notifier`.
  *
  * @example showToast(toastManager, { tone: "success", title: "Senha alterada" })
+ * @example showToast(toastManager, { tone: "success", title: "Acesso desativado", action: { label: "Desfazer", onAction: undo } })
  */
 export function showToast(notifier: Notifier, notice: Notice): void {
+  const action = "action" in notice ? notice.action : undefined
   notifier.add({
     id: notice.id,
     type: notice.tone,
     title: notice.title,
     priority: URGENT_TONES.has(notice.tone) ? "high" : "low",
+    ...(action && {
+      timeout: ACTION_TIMEOUT_MS,
+      actionProps: { children: action.label, onClick: action.onAction },
+    }),
   })
 }
 

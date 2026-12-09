@@ -1,0 +1,16 @@
+// pt-BR names for the API's permission codes (`GET /permissions`). A code
+// added to the API before it gets a name here shows as the code itself:
+// visible and usable, never hidden.
+const PERMISSION_LABELS: Readonly<Record<string, string>> = {
+  "users.manage": "Gerenciar usuários",
+  "roles.manage": "Gerenciar papéis",
+}
+
+/**
+ * The pt-BR label of a permission code, or the code when it has none yet.
+ *
+ * @example permissionLabel("users.manage") // "Gerenciar usuários"
+ */
+export function permissionLabel(code: string): string {
+  return PERMISSION_LABELS[code] ?? code
+}

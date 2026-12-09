@@ -163,4 +163,18 @@ export const api = {
   ): Promise<void> => {
     await send("POST", path, body, options)
   },
+  /** For writes that answer with a body (`POST /users` → the created user). */
+  postFor: async <T>(
+    path: string,
+    body: unknown,
+    schema: z.ZodType<T>
+  ): Promise<T> => parseBody(path, await send("POST", path, body), schema),
+  patch: async <T>(
+    path: string,
+    body: unknown,
+    schema: z.ZodType<T>
+  ): Promise<T> => parseBody(path, await send("PATCH", path, body), schema),
+  delete: async (path: string): Promise<void> => {
+    await send("DELETE", path)
+  },
 }

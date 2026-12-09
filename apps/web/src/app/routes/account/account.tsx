@@ -1,0 +1,67 @@
+import {
+  SquareLock02Icon,
+  UserGroupIcon,
+  UserShield01Icon,
+} from "@hugeicons/core-free-icons"
+
+import { Page } from "@/components/layouts/page"
+import {
+  NavigationList,
+  type NavigationItem,
+} from "@/components/navigation-list/navigation-list"
+import { paths } from "@/config/paths"
+import { LogoutButton } from "@/features/auth/components/logout-button"
+import { useUser } from "@/lib/auth"
+import { hasPermission, PERMISSIONS } from "@/lib/authorization"
+import type { MeResponse } from "@/types/api"
+
+/** The administration pages this person may open (UX only: the API decides). */
+function adminItems(user: Pick<MeResponse, "permissions">) {
+  const items: NavigationItem[] = []
+  if (hasPermission(user, PERMISSIONS.usersManage)) {
+    items.push({
+      label: "Usuários",
+      description: "Quem entra na empresa e com quais papéis",
+      icon: UserGroupIcon,
+      to: paths.account.users.getHref(),
+    })
+  }
+  if (hasPermission(user, PERMISSIONS.rolesManage)) {
+    items.push({
+      label: "Papéis",
+      description: "O que cada papel permite fazer",
+      icon: UserShield01Icon,
+      to: paths.account.roles.getHref(),
+    })
+  }
+  return items
+}
+
+const SECURITY: readonly NavigationItem[] = [
+  {
+    label: "Alterar senha",
+    icon: SquareLock02Icon,
+    // Back here after the change or "Cancelar".
+    to: paths.account.password.getHref(paths.account.root.getHref()),
+  },
+]
+
+export default function AccountRoute() {
+  const user = useUser()
+  const admin = adminItems(user)
+  return (
+    <Page title="Conta">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-base">
+        <dt className="text-muted-foreground">Nome</dt>
+        <dd className="min-w-0 truncate">{user.display_name}</dd>
+        <dt className="text-muted-foreground">E-mail</dt>
+        <dd className="min-w-0 truncate">{user.email}</dd>
+        <dt className="text-muted-foreground">Empresa</dt>
+        <dd className="min-w-0 truncate">{user.company_name}</dd>
+      </dl>
+      {admin.length > 0 && <NavigationList label="Empresa" items={admin} />}
+      <NavigationList label="Segurança" items={SECURITY} />
+      <LogoutButton />
+    </Page>
+  )
+}

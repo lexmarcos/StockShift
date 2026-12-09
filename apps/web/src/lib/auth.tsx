@@ -5,7 +5,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query"
-import { useEffect, type ReactNode } from "react"
+import { createContext, useContext, useEffect, type ReactNode } from "react"
 import {
   Navigate,
   useLocation,
@@ -42,14 +42,14 @@ export function charCount(value: string): number {
   return Array.from(value).length
 }
 
-const emailSchema = z
+export const emailSchema = z
   .string()
   .trim()
   .min(1, { error: "Informe o e-mail.", abort: true })
   .max(MAX_EMAIL_CHARS, `Use até ${MAX_EMAIL_CHARS} caracteres.`)
   .regex(EMAIL_SHAPE, "E-mail inválido. Use o formato nome@empresa.com.br.")
 
-function nameSchema(blankMessage: string) {
+export function nameSchema(blankMessage: string) {
   return z
     .string()
     .trim()
@@ -135,19 +135,43 @@ export function useMe() {
   return useQuery(getMeQueryOptions())
 }
 
+// The user `ProtectedRoute` rendered with. Screens read it from here, never
+// from the query: when the session ends (global 401) the cache turns null at
+// once, but query observers hear of it a tick later, and a screen that
+// re-rendered in that gap for its own reason (state, viewport, a context)
+// used to read null and crash. The context only changes when `ProtectedRoute`
+// itself re-renders, and by then it renders the redirect instead of them.
+const CurrentUserContext = createContext<MeResponse | null>(null)
+
 /**
- * The logged-in user, for screens under `ProtectedRoute` (which only renders
- * once the user is known).
+ * Gives `user` to `useUser` below it. `ProtectedRoute` renders it; tests of a
+ * single component may too.
+ *
+ * @example <CurrentUserProvider user={me}><Screen /></CurrentUserProvider>
+ */
+export function CurrentUserProvider({
+  user,
+  children,
+}: {
+  user: MeResponse
+  children: ReactNode
+}) {
+  return <CurrentUserContext value={user}>{children}</CurrentUserContext>
+}
+
+/**
+ * The logged-in user, for screens under `ProtectedRoute`. Never null there,
+ * by construction: it comes from the guard, not from the session query.
  *
  * @example const { display_name } = useUser()
  */
 export function useUser(): MeResponse {
-  const { data } = useMe()
-  if (!data)
+  const user = useContext(CurrentUserContext)
+  if (user === null)
     throw new Error(
       "useUser needs a logged-in user: render it under <ProtectedRoute>"
     )
-  return data
+  return user
 }
 
 // --- login, signup, logout
@@ -329,8 +353,9 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
     )
   }
   const redirect = protectedRedirect(me.data, location)
-  if (redirect !== null) return <Navigate to={redirect} replace />
-  return children
+  if (redirect !== null || me.data === null)
+    return <Navigate to={redirect ?? paths.auth.login.getHref()} replace />
+  return <CurrentUserProvider user={me.data}>{children}</CurrentUserProvider>
 }
 
 /**
