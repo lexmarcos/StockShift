@@ -149,6 +149,10 @@ function catalogRoutes(): RouteObject[] {
 function inventoryRoutes(): RouteObject[] {
   return [
     {
+      path: paths.stock.home.path,
+      lazy: () => lazyRoute(() => import("./routes/inventory/stock-home")),
+    },
+    {
       path: paths.stock.newEntry.path,
       lazy: () => lazyRoute(() => import("./routes/inventory/new-entry")),
     },
@@ -159,6 +163,14 @@ function inventoryRoutes(): RouteObject[] {
     {
       path: paths.stock.unit.path,
       lazy: () => lazyRoute(() => import("./routes/inventory/unit")),
+    },
+    {
+      path: paths.stock.variant.path,
+      lazy: () => lazyRoute(() => import("./routes/inventory/variant-stock")),
+    },
+    {
+      path: paths.stock.writeOff.path,
+      lazy: () => lazyRoute(() => import("./routes/inventory/write-off")),
     },
   ]
 }

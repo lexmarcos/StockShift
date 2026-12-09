@@ -117,6 +117,9 @@ export async function preloadInventoryRoutes(): Promise<void> {
     import("@/app/routes/inventory/new-entry"),
     import("@/app/routes/inventory/entry"),
     import("@/app/routes/inventory/unit"),
+    import("@/app/routes/inventory/stock-home"),
+    import("@/app/routes/inventory/variant-stock"),
+    import("@/app/routes/inventory/write-off"),
     import("@/components/scanner/scanner-overlay"),
   ])
 }

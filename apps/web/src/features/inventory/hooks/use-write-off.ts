@@ -24,7 +24,13 @@ export function useWriteOff(options: { onDone: (result: WriteOff) => void }) {
   })
   const [tried, setTried] = useState(false)
   const create = useCreateWriteOff({
-    mutationConfig: { onSuccess: (result) => options.onDone(result) },
+    mutationConfig: {
+      // Recorded: the next write-off from this screen is a new request.
+      onSuccess: (result) => {
+        setKey(randomUuid())
+        options.onDone(result)
+      },
+    },
   })
   const problems = tried ? writeOffProblems(choice) : {}
   const confirm = (storeId: string, unitCodes: string[]) => {

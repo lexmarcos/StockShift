@@ -65,6 +65,12 @@ export class FakeInventoryApi {
     return this
   }
 
+  /** `GET /stock/overview` pages of `size` (30 by default), to reach "Carregar mais". */
+  withOverviewPageSize(size: number): this {
+    this.stock.pageSize = size
+    return this
+  }
+
   /** The user reaches every store (the company's owner). */
   withOwner(userId: string): this {
     this.store.owners.add(userId)
