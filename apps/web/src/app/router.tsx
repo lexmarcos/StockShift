@@ -93,11 +93,6 @@ export function createRoutes({
                   lazy: () =>
                     lazyRoute(() => import("./routes/account/scanner-test")),
                 },
-                {
-                  path: paths.account.labelsTest.path,
-                  lazy: () =>
-                    lazyRoute(() => import("./routes/account/labels-test")),
-                },
               ],
             },
             // Outside the shell: the forced change must offer no way around
@@ -176,6 +171,10 @@ function inventoryRoutes(): RouteObject[] {
     {
       path: paths.stock.writeOff.path,
       lazy: () => lazyRoute(() => import("./routes/inventory/write-off")),
+    },
+    {
+      path: paths.account.stores.path,
+      lazy: () => lazyRoute(() => import("./routes/account/stores")),
     },
   ]
 }

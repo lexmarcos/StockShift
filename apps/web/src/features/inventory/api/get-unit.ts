@@ -1,8 +1,8 @@
 import { queryOptions, useQuery } from "@tanstack/react-query"
 
 import { api } from "@/lib/api-client"
+import type { UnitDetail } from "@/types/api"
 
-import type { UnitDetail } from "../types"
 import { unitDetailSchema } from "./schemas"
 
 /** `GET /stock/units/{code}` (422 malformed, 404 unknown or in a store she can't reach). */

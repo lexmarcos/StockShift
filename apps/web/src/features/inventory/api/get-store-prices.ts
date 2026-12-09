@@ -2,8 +2,8 @@ import { queryOptions } from "@tanstack/react-query"
 import { z } from "zod"
 
 import { api } from "@/lib/api-client"
+import type { StorePrice } from "@/types/api"
 
-import type { StorePrice } from "../types"
 import { storePriceSchema } from "./schemas"
 
 /**

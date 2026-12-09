@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
-import type { VariantRef } from "../types"
+import type { VariantRef } from "@/types/api"
+
 import {
   addLotLine,
   addVariant,

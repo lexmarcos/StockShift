@@ -1,4 +1,4 @@
-import type { UnitStatus, WriteOffReason } from "../types"
+import type { UnitStatusView, WriteOffReason } from "@/types/api"
 
 export type WriteOffChoice = { reason: WriteOffReason | null; note: string }
 
@@ -15,7 +15,7 @@ export const WRITE_OFF_REASONS: ReadonlyArray<{
   { value: "other", label: "Outro" },
 ]
 
-const STATUS_WORDS: Record<UnitStatus, string> = {
+const STATUS_WORDS: Record<UnitStatusView, string> = {
   in_stock: "Em estoque",
   in_transit: "Em transferência",
   sold: "Vendida",
@@ -27,7 +27,7 @@ const STATUS_WORDS: Record<UnitStatus, string> = {
  *
  * @example unitStatusWords("written_off") // "Baixada"
  */
-export function unitStatusWords(status: UnitStatus): string {
+export function unitStatusWords(status: UnitStatusView): string {
   return STATUS_WORDS[status]
 }
 

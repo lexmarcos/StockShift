@@ -1,12 +1,13 @@
 import { HttpResponse, type HttpHandler } from "msw"
 import { z } from "zod"
 
-import type { Entry, EntryItem, Movement } from "@/features/inventory/types"
 import { problem } from "@/testing/fake-http"
 import {
   addDays,
+  expiryProblem,
   foldText,
   parseUnitCode,
+  textProblem,
   WRITE_OFF_REASONS,
 } from "@/testing/fake-inventory-rules"
 import type { InventoryStore, StoredUnit } from "@/testing/fake-inventory-store"
@@ -14,6 +15,7 @@ import type {
   InventoryCall,
   InventoryRoute,
 } from "@/testing/fake-inventory-types"
+import type { Entry, EntryItemView, Movement } from "@/types/api"
 
 // Entries, units, stock views and write-offs of FakeInventoryApi.
 
@@ -59,11 +61,14 @@ const writeOffBody = z.strictObject({
 
 const OVERVIEW_PAGE_SIZE = 30
 
+// Why a unit can't be written off (apps/api inventory domain status.rs).
 const STATUS_CONFLICT: Partial<Record<StoredUnit["status"], string>> = {
-  sold: "is already sold",
-  written_off: "is already written off",
-  in_transit: "is in transit",
+  sold: "already sold",
+  written_off: "already written off",
+  in_transit: "in transit between stores",
 }
+
+const STOCK_MANAGE_MISSING = "missing permission stock.manage"
 
 export class InventoryStockRoutes {
   /** Smaller pages make "Carregar mais" testable. */
@@ -115,47 +120,34 @@ export class InventoryStockRoutes {
 
   private createEntry(call: InventoryCall): Response {
     if (!call.me.permissions.includes("stock.manage"))
-      return problem(403, "missing permission: stock.manage")
+      return problem(403, STOCK_MANAGE_MISSING)
     const input = entryBody.parse(call.body)
-    const repeated = this.store.entryKeys.get(input.idempotency_key)
-    if (repeated) {
-      const entry = this.store.entries.find((e) => e.id === repeated)
-      return HttpResponse.json(entry, { status: 200 })
-    }
+    const invalid = entryProblem(input)
+    if (invalid) return problem(422, invalid)
     const store = this.store.stores.find((s) => s.id === input.store_id)
     if (!store || !this.store.canAccess(call.me.user_id, store.id))
       return problem(404, `store ${input.store_id} not found`)
-    if (store.archived) return problem(409, `store ${store.id} is archived`)
-    const invalid = this.entryProblem(input)
-    if (invalid) return invalid
+    const unknown = input.items.find((i) => !this.store.variant(i.variant_id))
+    if (unknown) return problem(404, `variant ${unknown.variant_id} not found`)
+    // A used key answers with its entry, whatever this body says.
+    const repeated = this.store.entryKeys.get(input.idempotency_key)
+    if (repeated) {
+      const entry = this.store.entries.find((e) => e.id === repeated)
+      if (entry && this.store.canAccess(call.me.user_id, entry.store.id))
+        return HttpResponse.json(entry, { status: 200 })
+      return problem(409, keyReused(input.idempotency_key))
+    }
+    if (store.archived)
+      return problem(
+        409,
+        `store ${store.id} is archived; unarchive it before adding stock`
+      )
     const entry = this.record(
       input,
       { id: call.me.user_id, display_name: call.me.display_name },
       `${call.today}T15:00:00Z`
     )
     return HttpResponse.json(entry, { status: 201 })
-  }
-
-  private entryProblem(input: z.infer<typeof entryBody>): Response | null {
-    const count = input.items.length
-    if (count < 1 || count > 100)
-      return problem(422, `items: expected 1 to 100 items, got ${count}`)
-    for (const item of input.items) {
-      if (
-        !Number.isInteger(item.quantity) ||
-        item.quantity < 1 ||
-        item.quantity > 500
-      )
-        return problem(422, `quantity must be 1 to 500, got ${item.quantity}`)
-      if (!Number.isInteger(item.unit_cost_cents) || item.unit_cost_cents < 0)
-        return problem(
-          422,
-          `unit_cost_cents must be >= 0, got ${item.unit_cost_cents}`
-        )
-      if (!this.store.variant(item.variant_id))
-        return problem(404, `variant ${item.variant_id} not found`)
-    }
-    return null
   }
 
   private record(
@@ -166,7 +158,7 @@ export class InventoryStockRoutes {
     const id = this.store.nextId("entry")
     const store = this.store.storeRef(input.store_id)
     if (!store) throw new Error(`no store ${input.store_id}`)
-    const items: EntryItem[] = input.items.map((item) => {
+    const items: EntryItemView[] = input.items.map((item) => {
       const lot = this.store.lotFor(
         item.variant_id,
         item.lot_code ?? null,
@@ -181,7 +173,8 @@ export class InventoryStockRoutes {
           from_store: null,
           to_store: store,
           reference: { kind: "entry", id },
-          note: null,
+          reason: null,
+          note: input.note?.trim() || null,
         }
         this.store.units.push({
           code,
@@ -202,7 +195,8 @@ export class InventoryStockRoutes {
         lot: this.store.lot(lot.id),
         quantity: item.quantity,
         unit_cost_cents: item.unit_cost_cents,
-        unit_codes: codes,
+        // The API lists an item's codes sorted.
+        unit_codes: codes.toSorted(),
       }
     })
     const entry: Entry = {
@@ -210,7 +204,7 @@ export class InventoryStockRoutes {
       store,
       created_at: at,
       created_by: by,
-      note: input.note ?? null,
+      note: input.note?.trim() || null,
       items,
     }
     this.store.entries.push(entry)
@@ -236,6 +230,8 @@ export class InventoryStockRoutes {
         store: e.store,
         created_at: e.created_at,
         created_by: e.created_by,
+        note: e.note ?? null,
+        item_count: e.items.length,
         unit_count: e.items.reduce((sum, item) => sum + item.quantity, 0),
       }))
     return HttpResponse.json({ items, next_cursor: null })
@@ -267,7 +263,11 @@ export class InventoryStockRoutes {
     if (!variant) return problem(404, `variant ${variantId} not found`)
     const stores = this.store
       .accessibleStores(call.me.user_id)
-      .filter((s) => !s.archived)
+      .filter(
+        (s) =>
+          !s.archived ||
+          this.inStock(s.id).some((u) => u.variantId === variantId)
+      )
       .map((store) => {
         const units = this.inStock(store.id).filter(
           (u) => u.variantId === variantId
@@ -279,10 +279,12 @@ export class InventoryStockRoutes {
             return {
               lot,
               in_stock: units.filter((u) => u.lotId === lotId).length,
-              expired: lot.expires_on !== null && lot.expires_on < call.today,
+              expired: lot.expires_on != null && lot.expires_on < call.today,
             }
           })
-          .toSorted((a, b) => byExpiry(a.lot.expires_on, b.lot.expires_on))
+          .toSorted((a, b) =>
+            byExpiry(a.lot.expires_on ?? null, b.lot.expires_on ?? null)
+          )
         return {
           store: { id: store.id, name: store.name },
           sale_price_cents: this.store.effectivePrice(store.id, variantId),
@@ -340,7 +342,7 @@ export class InventoryStockRoutes {
     const mine = units.filter((u) => u.variantId === variantId)
     const expiries = mine
       .map((u) => this.store.lot(u.lotId).expires_on)
-      .filter((d): d is string => d !== null)
+      .filter((d): d is string => d != null)
       .toSorted()
     const next = expiries[0] ?? null
     if (limit !== null && (next === null || next > limit)) return null
@@ -362,26 +364,16 @@ export class InventoryStockRoutes {
 
   private writeOff(call: InventoryCall): Response {
     if (!call.me.permissions.includes("stock.manage"))
-      return problem(403, "missing permission: stock.manage")
+      return problem(403, STOCK_MANAGE_MISSING)
     const input = writeOffBody.parse(call.body)
-    const repeated = this.store.writeOffKeys.get(input.idempotency_key)
-    if (repeated) return HttpResponse.json(repeated, { status: 200 })
+    const request = writeOffRequest(input)
+    if (typeof request === "string") return problem(422, request)
     if (!this.store.canAccess(call.me.user_id, input.store_id))
       return problem(404, `store ${input.store_id} not found`)
-    const invalid = writeOffProblem(input)
-    if (invalid) return invalid
-    const units: StoredUnit[] = []
-    for (const raw of input.unit_codes) {
-      const parsed = parseUnitCode(raw)
-      if (!parsed.ok) return problem(422, parsed.detail)
-      const unit = this.store.units.find((u) => u.code === parsed.code)
-      if (!unit) return problem(404, `unit ${parsed.code} not found`)
-      const status = STATUS_CONFLICT[unit.status]
-      if (status) return problem(409, `unit ${unit.code} ${status}`)
-      if (unit.storeId !== input.store_id)
-        return problem(409, `unit ${unit.code} is in another store`)
-      units.push(unit)
-    }
+    const repeated = this.store.writeOffKeys.get(input.idempotency_key)
+    if (repeated) return HttpResponse.json(repeated, { status: 200 })
+    const units = this.unitsToWriteOff(call, request.codes, input.store_id)
+    if (units instanceof Response) return units
     const id = this.store.nextId("write-off")
     const by = { id: call.me.user_id, display_name: call.me.display_name }
     for (const unit of units) {
@@ -393,31 +385,118 @@ export class InventoryStockRoutes {
         from_store: this.store.storeRef(unit.storeId),
         to_store: null,
         reference: { kind: "write_off", id },
-        note: input.note ?? null,
+        reason: request.reason,
+        note: request.note,
       })
     }
     const answer = {
       id,
-      reason: input.reason,
+      reason: request.reason,
       units: units.map((u) => ({ code: u.code })),
     }
     this.store.writeOffKeys.set(input.idempotency_key, answer)
     return HttpResponse.json(answer, { status: 201 })
   }
+
+  /** The units, or the API's 404 (first unknown code) / 409 (first by code). */
+  private unitsToWriteOff(
+    call: InventoryCall,
+    codes: string[],
+    storeId: string
+  ): StoredUnit[] | Response {
+    const units: StoredUnit[] = []
+    for (const code of codes) {
+      const unit = this.store.units.find((u) => u.code === code)
+      const visible =
+        unit?.storeId != null &&
+        this.store.canAccess(call.me.user_id, unit.storeId)
+      if (!unit || !visible) return problem(404, `unit ${code} not found`)
+      units.push(unit)
+    }
+    for (const unit of units.toSorted((a, b) => a.code.localeCompare(b.code))) {
+      const why =
+        STATUS_CONFLICT[unit.status] ??
+        (unit.storeId === storeId ? null : "in another store")
+      if (why)
+        return problem(409, `unit ${unit.code} can't be written off: ${why}`)
+    }
+    return units
+  }
 }
 
-function writeOffProblem(input: z.infer<typeof writeOffBody>): Response | null {
+type WriteOffRequest = {
+  codes: string[]
+  reason: (typeof WRITE_OFF_REASONS)[number]
+  note: string | null
+}
+
+/** The API's `parse_write_off`, in its order; the 422 detail otherwise. */
+function writeOffRequest(
+  input: z.infer<typeof writeOffBody>
+): WriteOffRequest | string {
   const count = input.unit_codes.length
   if (count < 1 || count > 200)
-    return problem(422, `unit_codes: expected 1 to 200 codes, got ${count}`)
-  if (!(WRITE_OFF_REASONS as readonly string[]).includes(input.reason))
-    return problem(
-      422,
-      `reason "${input.reason}" is not one of ${WRITE_OFF_REASONS.join(", ")}`
-    )
-  if (input.reason === "other" && !input.note?.trim())
-    return problem(422, "a note is required when the reason is other")
-  return null
+    return `unit_codes must have between 1 and 200 codes, got ${count}`
+  const codes: string[] = []
+  for (const raw of input.unit_codes) {
+    const parsed = parseUnitCode(raw)
+    if (!parsed.ok) return parsed.detail
+    if (codes.includes(parsed.code))
+      return `unit code ${parsed.code} is listed more than once`
+    codes.push(parsed.code)
+  }
+  const reason = WRITE_OFF_REASONS.find((r) => r === input.reason)
+  if (!reason)
+    return `reason ${JSON.stringify(input.reason)} is unknown, expected damaged, expired, gift, own_use, lost or other`
+  const note = noteOf(input.note)
+  if (typeof note === "object" && note !== null) return note.problem
+  if (reason === "other" && note === null)
+    return 'reason "other" needs a note saying what happened'
+  return { codes, reason, note }
+}
+
+/** A document note: blank = none, at most 500 characters. */
+function noteOf(
+  raw: string | null | undefined
+): string | null | { problem: string } {
+  if (raw == null || raw.trim() === "") return null
+  const invalid = textProblem("note", raw, 500)
+  return invalid ? { problem: invalid } : raw.trim()
+}
+
+/** The API's `parse_entry_items` + note; the 422 detail, or null. */
+function entryProblem(input: z.infer<typeof entryBody>): string | null {
+  const count = input.items.length
+  if (count < 1 || count > 100)
+    return `items must have between 1 and 100 entries, got ${count}`
+  for (const [index, item] of input.items.entries()) {
+    const invalid = itemProblem(item)
+    if (invalid) return `items[${index}]: ${invalid}`
+  }
+  const note = noteOf(input.note)
+  return typeof note === "object" && note !== null ? note.problem : null
+}
+
+function itemProblem(
+  item: z.infer<typeof entryBody>["items"][number]
+): string | null {
+  if (
+    !Number.isInteger(item.quantity) ||
+    item.quantity < 1 ||
+    item.quantity > 500
+  )
+    return `quantity must be between 1 and 500, got ${item.quantity}`
+  if (item.unit_cost_cents < 0)
+    return `unit_cost_cents must be >= 0, got ${item.unit_cost_cents}`
+  if (item.lot_code != null && item.lot_code.trim() !== "") {
+    const invalid = textProblem("lot_code", item.lot_code, 60)
+    if (invalid) return invalid
+  }
+  return item.expires_on == null ? null : expiryProblem(item.expires_on)
+}
+
+function keyReused(key: string): string {
+  return `idempotency key ${key} was already used by another request`
 }
 
 /** Expiry ascending, no expiry last. */
@@ -429,8 +508,8 @@ function byExpiry(a: string | null, b: string | null): number {
 }
 
 function rowText(variant: {
-  label: string | null
-  product: { name: string; brand: { name: string } | null }
+  label?: string | null
+  product: { name: string; brand?: { name: string } | null }
 }): string {
   return [variant.product.name, variant.label, variant.product.brand?.name]
     .filter(Boolean)

@@ -6,7 +6,7 @@ import { apiUrl } from "@/testing/api-url"
 import type { FakeAuthApi } from "@/testing/fake-auth-api"
 import type { FakeCatalogApi } from "@/testing/fake-catalog-api"
 import { createHold, problem, type Hold } from "@/testing/fake-http"
-import { foldText, storeNameProblem } from "@/testing/fake-inventory-rules"
+import { textProblem } from "@/testing/fake-inventory-rules"
 import {
   InventoryStockRoutes,
   type StockFixture,
@@ -209,6 +209,8 @@ export class FakeInventoryApi {
   }
 
   // --- stores
+  // The API checks the permission first (an extractor), then the input,
+  // then whether the caller sees the store (404 for one she can't access).
 
   private listStores({ me }: InventoryCall): Response {
     const stores = this.store.accessibleStores(me.user_id)
@@ -218,18 +220,18 @@ export class FakeInventoryApi {
   private nameTaken(name: string, exceptId?: string): boolean {
     return this.store.stores.some(
       (s) =>
-        s.id !== exceptId && foldText(s.name.trim()) === foldText(name.trim())
+        s.id !== exceptId &&
+        s.name.trim().toLowerCase() === name.trim().toLowerCase()
     )
   }
 
   private createStore({ body, me }: InventoryCall): Response {
-    if (!me.permissions.includes("stores.manage"))
-      return problem(403, "missing permission: stores.manage")
+    const denied = missing(me, "stores.manage")
+    if (denied) return denied
     const { name } = nameBody.parse(body)
-    const invalid = storeNameProblem(name)
+    const invalid = textProblem("name", name, 60)
     if (invalid) return problem(422, invalid)
-    if (this.nameTaken(name))
-      return problem(409, "a store with this name already exists")
+    if (this.nameTaken(name)) return problem(409, NAME_TAKEN)
     const store = {
       id: this.store.nextId("store"),
       name: name.trim(),
@@ -240,94 +242,107 @@ export class FakeInventoryApi {
     return HttpResponse.json(this.store.storeView(store), { status: 201 })
   }
 
-  /** The store, or the 404/403 the API answers (404 first: no peeking). */
-  private managedStore(call: InventoryCall) {
+  /** The store the caller sees, or the API's 404. */
+  private visibleStore(call: InventoryCall) {
     const id = call.params.id ?? ""
     const store = this.store.stores.find((s) => s.id === id)
     if (!store || !this.store.canAccess(call.me.user_id, id))
       return problem(404, `store ${id} not found`)
-    if (!call.me.permissions.includes("stores.manage"))
-      return problem(403, "missing permission: stores.manage")
     return store
   }
 
   private renameStore(call: InventoryCall): Response {
-    const store = this.managedStore(call)
-    if (store instanceof Response) return store
+    const denied = missing(call.me, "stores.manage")
+    if (denied) return denied
     const { name } = nameBody.parse(call.body)
-    const invalid = storeNameProblem(name)
+    const invalid = textProblem("name", name, 60)
     if (invalid) return problem(422, invalid)
-    if (this.nameTaken(name, store.id))
-      return problem(409, "a store with this name already exists")
+    const store = this.visibleStore(call)
+    if (store instanceof Response) return store
+    if (this.nameTaken(name, store.id)) return problem(409, NAME_TAKEN)
     store.name = name.trim()
     return HttpResponse.json(this.store.storeView(store))
   }
 
   private setArchived(call: InventoryCall, archived: boolean): Response {
-    const store = this.managedStore(call)
+    const denied = missing(call.me, "stores.manage")
+    if (denied) return denied
+    const store = this.visibleStore(call)
     if (store instanceof Response) return store
-    const inStock = this.store.storeView(store).unit_count
-    if (archived && inStock > 0)
+    if (archived && !store.archived && this.store.storeView(store).unit_count)
       return problem(
         409,
-        `store ${store.id} still has ${inStock} units in stock`
+        `store ${store.name} still has units in stock; write them off or move them first`
       )
     store.archived = archived
     return HttpResponse.json(this.store.storeView(store))
   }
 
+  /** Members, by name; owners reach every store and are never listed. */
+  private memberList(storeId: string) {
+    const store = this.store.stores.find((s) => s.id === storeId)
+    const ids = [...(store?.members ?? [])].filter(
+      (id) => !this.store.owners.has(id)
+    )
+    return ids
+      .map((id) => this.store.person(id, { id, name: id }))
+      .toSorted(
+        (a, b) =>
+          a.display_name
+            .toLowerCase()
+            .localeCompare(b.display_name.toLowerCase()) ||
+          a.email.localeCompare(b.email)
+      )
+  }
+
   private members(call: InventoryCall): Response {
-    const store = this.managedStore(call)
+    const denied = missingBoth(call.me)
+    if (denied) return denied
+    const store = this.visibleStore(call)
     if (store instanceof Response) return store
-    const people = [...store.members].map((id) =>
-      this.store.person(id, { id, name: id })
-    )
-    return HttpResponse.json(
-      people.toSorted((a, b) => a.display_name.localeCompare(b.display_name))
-    )
+    return HttpResponse.json(this.memberList(store.id))
   }
 
   private setMembers(call: InventoryCall): Response {
-    const store = this.managedStore(call)
-    if (store instanceof Response) return store
+    const denied = missing(call.me, "stores.manage")
+    if (denied) return denied
     const { user_ids } = membersBody.parse(call.body)
+    const store = this.visibleStore(call)
+    if (store instanceof Response) return store
     const unknown = user_ids.find((id) => !this.store.people.has(id))
-    if (unknown) return problem(422, `user ${unknown} not found`)
+    if (unknown) return problem(404, `user ${unknown} not found`)
     store.members = new Set(user_ids)
-    return HttpResponse.json(this.store.storeView(store))
+    return HttpResponse.json(this.memberList(store.id))
   }
 
   private userStores({ me, params }: InventoryCall): Response {
-    const allowed = ["users.manage", "stores.manage"].some((code) =>
-      me.permissions.includes(code)
-    )
-    if (!allowed)
-      return problem(403, "missing permission: users.manage or stores.manage")
+    const denied = missingBoth(me)
+    if (denied) return denied
     const userId = params.id ?? ""
+    if (!this.store.people.has(userId) && !this.store.owners.has(userId))
+      return problem(404, `user ${userId} not found`)
+    const callerSees = new Set(
+      this.store.accessibleStores(me.user_id).map((s) => s.id)
+    )
     return HttpResponse.json(
       this.store
         .accessibleStores(userId)
+        .filter((store) => callerSees.has(store.id))
         .map((store) => this.store.storeView(store))
     )
   }
 
   // --- store prices
 
-  private readableStore(call: InventoryCall) {
-    const id = call.params.id ?? ""
-    const store = this.store.stores.find((s) => s.id === id)
-    if (!store || !this.store.canAccess(call.me.user_id, id))
-      return problem(404, `store ${id} not found`)
-    return store
-  }
-
   private prices(call: InventoryCall): Response {
-    const store = this.readableStore(call)
+    const ids = parseVariantIds(call.query.get("variant_ids") ?? "")
+    if (typeof ids === "string") return problem(422, ids)
+    const store = this.visibleStore(call)
     if (store instanceof Response) return store
-    const ids = (call.query.get("variant_ids") ?? "").split(",").filter(Boolean)
-    const known = ids.filter((id) => this.store.variant(id) !== null)
+    const unknown = ids.find((id) => this.store.variant(id) === null)
+    if (unknown) return problem(404, `variant ${unknown} not found`)
     return HttpResponse.json(
-      known.map((id) => ({
+      ids.map((id) => ({
         variant_id: id,
         sale_price_cents: this.store.effectivePrice(store.id, id),
         overridden: this.store.prices.has(`${store.id}:${id}`),
@@ -335,22 +350,27 @@ export class FakeInventoryApi {
     )
   }
 
-  private setPrice(call: InventoryCall): Response {
-    const store = this.managedStore(call)
+  private priceTarget(call: InventoryCall) {
+    const store = this.visibleStore(call)
     if (store instanceof Response) return store
     const variantId = call.params.variantId ?? ""
     if (!this.store.variant(variantId))
       return problem(404, `variant ${variantId} not found`)
+    return { store, variantId }
+  }
+
+  private setPrice(call: InventoryCall): Response {
+    const denied = missing(call.me, "stores.manage")
+    if (denied) return denied
     const { sale_price_cents } = priceBody.parse(call.body)
-    if (
-      !Number.isInteger(sale_price_cents) ||
-      sale_price_cents < 0 ||
-      sale_price_cents > 99_999_999
-    )
+    if (sale_price_cents < 0)
       return problem(
         422,
-        `sale_price_cents must be 0 to 99999999, got ${sale_price_cents}`
+        `sale_price_cents: money must be >= 0 cents, got ${sale_price_cents}`
       )
+    const target = this.priceTarget(call)
+    if (target instanceof Response) return target
+    const { store, variantId } = target
     this.store.prices.set(`${store.id}:${variantId}`, sale_price_cents)
     this.store.priceHistory.push({
       storeId: store.id,
@@ -365,11 +385,46 @@ export class FakeInventoryApi {
   }
 
   private clearPrice(call: InventoryCall): Response {
-    const store = this.managedStore(call)
-    if (store instanceof Response) return store
-    const variantId = call.params.variantId ?? ""
+    const denied = missing(call.me, "stores.manage")
+    if (denied) return denied
+    const target = this.priceTarget(call)
+    if (target instanceof Response) return target
+    const { store, variantId } = target
     this.store.prices.delete(`${store.id}:${variantId}`)
     this.store.priceHistory.push({ storeId: store.id, variantId, cents: null })
     return new HttpResponse(null, { status: 204 })
   }
+}
+
+const NAME_TAKEN = "a store with this name already exists (names ignore case)"
+
+function missing(me: InventoryCall["me"], code: string): Response | null {
+  return me.permissions.includes(code)
+    ? null
+    : problem(403, `missing permission ${code}`)
+}
+
+/** Members are read with `stores.manage` or `users.manage`. */
+function missingBoth(me: InventoryCall["me"]): Response | null {
+  const allowed = ["stores.manage", "users.manage"].some((code) =>
+    me.permissions.includes(code)
+  )
+  return allowed
+    ? null
+    : problem(403, "missing permission: needs stores.manage or users.manage")
+}
+
+/**
+ * The API's `parse_variant_ids`: comma-separated UUIDs, at most 200; the
+ * 422 detail otherwise. The fake's own ids aren't UUIDs, so any id the
+ * fake knows counts too.
+ */
+function parseVariantIds(raw: string): string[] | string {
+  const parts = raw.split(",").map((part) => part.trim())
+  const bad = parts.find((part) => part === "" || /[\s,]/.test(part))
+  if (bad !== undefined || parts.length === 0)
+    return `variant_ids: ${JSON.stringify(bad ?? raw)} is not a UUID; expected comma-separated UUIDs`
+  if (parts.length > 200)
+    return `variant_ids: at most 200 ids, got ${parts.length}`
+  return parts
 }

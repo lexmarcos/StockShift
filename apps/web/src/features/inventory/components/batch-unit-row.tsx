@@ -5,9 +5,9 @@ import { useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError } from "@/lib/api-client"
+import type { UnitDetail } from "@/types/api"
 
 import { useUnit } from "../api/get-unit"
-import type { UnitDetail } from "../types"
 import {
   unitConflictWords,
   type UnitConflictReason,
@@ -40,7 +40,7 @@ export function unitBlock(
 export function BatchUnitRow(props: {
   code: string
   storeId: string
-  /** The API's 409 for this code, when the last try named it. */
+  /** Why the API refused this code (409 or 404), when the last try named it. */
   conflict: UnitConflictReason | null
   onBlock: (code: string, blocked: boolean) => void
   onRemove: () => void
@@ -48,12 +48,8 @@ export function BatchUnitRow(props: {
   const unit = useUnit(props.code)
   const missing = unit.error instanceof ApiError && unit.error.status === 404
   const block = unit.data ? unitBlock(unit.data, props.storeId) : null
-  const reason = props.conflict ?? block
-  const problem = reason
-    ? unitConflictWords(reason)
-    : missing
-      ? "não encontrada"
-      : null
+  const reason = props.conflict ?? block ?? (missing ? "missing" : null)
+  const problem = reason ? unitConflictWords(reason) : null
   const { onBlock, code } = props
   useEffect(() => {
     onBlock(code, problem !== null)

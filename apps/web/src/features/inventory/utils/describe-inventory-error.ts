@@ -5,18 +5,23 @@ import {
 } from "@/lib/api-client"
 import { apiErrorMessage } from "@/lib/api-error-message"
 
-// pt-BR for the inventory API's failures. RECONCILE AT MERGE: the English
-// details matched here are the contract's words ("already sold", "in another
-// store", "already written off") in the shape `FakeInventoryApi` answers;
-// once the API exists, quote its real details in the tests and keep the
-// fragments in sync with its error module.
+// pt-BR for the inventory API's failures, picked by the English detail.
+// Keep the fragments in sync with apps/api: `crates/inventory/module/src/
+// app/error.rs` and `write_offs.rs`, `domain/src/status.rs` (why a unit
+// can't leave), `domain/src/lib.rs`, catalog `text.rs` (names and notes),
+// and the RAISEs of migration 0014. The tests quote those details.
 
-/** Why a unit can't leave in a write-off (contract: 409 naming the code and why). */
+/**
+ * Why a unit can't leave in a write-off: a 409 "unit X can't be written
+ * off: why", or a 404 "unit X not found" (unknown, or in a store she can't
+ * access: the API doesn't say which).
+ */
 export type UnitConflictReason =
   | "sold"
   | "other-store"
   | "written-off"
   | "in-transit"
+  | "missing"
 
 export type UnitConflict = { code: string; reason: UnitConflictReason }
 
@@ -32,22 +37,26 @@ const CONFLICT_WORDS: Record<UnitConflictReason, string> = {
   "other-store": "está em outra loja",
   "written-off": "já baixada",
   "in-transit": "em transferência",
+  missing: "não encontrada",
 }
 
 /**
- * The unit and the reason in a write-off's 409, or null when it's another
- * error.
+ * The unit and the reason a write-off refused it, or null when it's
+ * another error.
  *
- * @example unitConflict(new ApiError(409, "unit 7K3QX9A is already sold", null)) // { code: "7K3QX9A", reason: "sold" }
+ * @example unitConflict(new ApiError(409, "unit 7K3QX9M can't be written off: already sold", null)) // { code: "7K3QX9M", reason: "sold" }
  */
 export function unitConflict(error: unknown): UnitConflict | null {
-  if (!(error instanceof ApiError) || error.status !== 409) return null
-  const code = /\bunit ([2-9A-HJKMNP-Z]{7})\b/.exec(error.detail)?.[1]
+  if (!(error instanceof ApiError)) return null
+  const code = /^unit ([2-9A-HJKMNP-Z]{7})\b/.exec(error.detail)?.[1]
+  if (!code) return null
+  if (error.status === 404 && error.detail.endsWith(" not found"))
+    return { code, reason: "missing" }
+  if (error.status !== 409) return null
   const match = CONFLICT_FRAGMENTS.find(([fragment]) =>
-    error.detail.includes(fragment)
+    error.detail.includes(`can't be written off: ${fragment}`)
   )
-  if (!code || !match) return null
-  return { code, reason: match[1] }
+  return match ? { code, reason: match[1] } : null
 }
 
 /** "já vendida", "está em outra loja"… for a unit in a list. */
@@ -63,7 +72,7 @@ const NOT_FOUND =
  * whether the thing exists in a store she can't see (the API answers 404
  * for both on purpose).
  *
- * @example inventoryErrorMessage(new ApiError(404, "unit 7K3QX9A not found", null)) // "Não encontrado. …"
+ * @example inventoryErrorMessage(new ApiError(404, "store 0190… not found", null)) // "Não encontrado. …"
  */
 export function inventoryErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return apiErrorMessage(error)
@@ -73,17 +82,35 @@ export function inventoryErrorMessage(error: unknown): string {
   if (error.status === 404) return NOT_FOUND
   if (error.status === 403)
     return "Você não tem permissão para isso. Peça a quem administra a conta."
-  if (error.status === 422 && error.detail.includes("check character"))
-    return "Código de etiqueta inválido: algum caractere está errado. Confira e digite de novo."
-  if (error.status === 422 && error.detail.includes("note"))
-    return "Escreva o motivo da baixa em Observação."
-  if (error.status === 409 && error.detail.includes("units in stock"))
-    return "Esta loja ainda tem unidades em estoque. Dê baixa nelas antes de arquivar."
-  if (error.status === 409 && error.detail.includes("already exists"))
+  const known =
+    error.status === 409
+      ? conflictMessage(error.detail)
+      : error.status === 422
+        ? invalidMessage(error.detail)
+        : null
+  return known ?? apiErrorMessage(error)
+}
+
+function conflictMessage(detail: string): string | null {
+  if (detail.includes("still has units in stock"))
+    return "Esta loja ainda tem unidades em estoque. Só dá para arquivar uma loja vazia."
+  if (detail.startsWith("a store with this name already exists"))
     return "Já existe uma loja com esse nome."
-  if (error.status === 409 && error.detail.includes("archived"))
+  if (detail.includes("is archived; unarchive it"))
     return "Esta loja está arquivada. Reative-a para dar entrada ou baixa."
-  return apiErrorMessage(error)
+  return null
+}
+
+function invalidMessage(detail: string): string | null {
+  if (detail.includes("has a wrong check character"))
+    return "Código de etiqueta inválido: algum caractere está errado. Confira e digite de novo."
+  if (detail.startsWith('reason "other" needs a note'))
+    return "Escreva o que aconteceu em Observação."
+  if (detail.startsWith("note ") && detail.includes("longer than 500"))
+    return "A observação passa de 500 caracteres. Encurte o texto."
+  if (detail.startsWith("name ") && detail.includes("longer than 60"))
+    return "O nome passa de 60 caracteres. Encurte o nome."
+  return null
 }
 
 /**

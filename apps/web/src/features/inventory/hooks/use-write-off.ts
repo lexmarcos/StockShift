@@ -1,7 +1,8 @@
 import { useState } from "react"
 
+import type { WriteOff } from "@/types/api"
+
 import { useCreateWriteOff } from "../api/create-write-off"
-import type { WriteOff } from "../types"
 import { outcomeUnknown } from "../utils/describe-inventory-error"
 import { randomUuid } from "../utils/random-uuid"
 import {

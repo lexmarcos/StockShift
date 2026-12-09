@@ -2,11 +2,11 @@ import { z } from "zod"
 
 import type {
   Entry,
-  EntryItem,
+  EntryItemView,
   Lot,
   Movement,
-  PersonRef,
-  StockOverviewPage,
+  UserRef,
+  OverviewPage,
   Store,
   StoreMember,
   StorePrice,
@@ -15,12 +15,13 @@ import type {
   VariantRef,
   VariantStock,
   WriteOff,
-} from "../types"
+  WriteOffReason,
+} from "@/types/api"
 
-// Response schemas for the inventory API, typed against `../types.ts`
-// (RECONCILE AT MERGE: those become aliases of the generated DTOs, so a
-// field the API spells differently fails `tsc -b` here). Nullable fields are
-// required, as in the catalog: the API always sends them.
+// Response schemas for the inventory API, typed against the generated DTOs
+// (`types/api.ts`), so a field the API spells differently fails `tsc -b`
+// here. Nullable fields are required, as in the catalog: the API always
+// sends them (`Option` without `skip_serializing_if`).
 
 export const storeRefSchema: z.ZodType<StoreRef> = z.object({
   id: z.string(),
@@ -56,6 +57,15 @@ export const variantRefSchema: z.ZodType<VariantRef> = z.object({
   }),
 })
 
+const writeOffReasonSchema: z.ZodType<WriteOffReason> = z.enum([
+  "damaged",
+  "expired",
+  "gift",
+  "own_use",
+  "lost",
+  "other",
+])
+
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 
 export const lotSchema: z.ZodType<Lot> = z.object({
@@ -64,12 +74,12 @@ export const lotSchema: z.ZodType<Lot> = z.object({
   expires_on: isoDate.nullable(),
 })
 
-const personSchema: z.ZodType<PersonRef> = z.object({
+const personSchema: z.ZodType<UserRef> = z.object({
   id: z.string(),
   display_name: z.string(),
 })
 
-const entryItemSchema: z.ZodType<EntryItem> = z.object({
+const entryItemSchema: z.ZodType<EntryItemView> = z.object({
   variant: variantRefSchema,
   lot: lotSchema,
   quantity: z.number().int(),
@@ -93,13 +103,20 @@ const movementSchema: z.ZodType<Movement> = z.object({
     "transferred_out",
     "transferred_in",
     "sold",
+    "returned",
     "count_adjusted",
   ]),
   at: z.string(),
   by: personSchema,
   from_store: storeRefSchema.nullable(),
   to_store: storeRefSchema.nullable(),
-  reference: z.object({ kind: z.string(), id: z.string() }).nullable(),
+  reference: z
+    .object({
+      kind: z.enum(["entry", "write_off", "transfer", "sale", "count"]),
+      id: z.string(),
+    })
+    .nullable(),
+  reason: writeOffReasonSchema.nullable(),
   note: z.string().nullable(),
 })
 
@@ -135,7 +152,7 @@ export const variantStockSchema: z.ZodType<VariantStock> = z.object({
   ),
 })
 
-export const stockOverviewPageSchema: z.ZodType<StockOverviewPage> = z.object({
+export const stockOverviewPageSchema: z.ZodType<OverviewPage> = z.object({
   items: z.array(
     z.object({
       variant: variantRefSchema,
@@ -151,6 +168,6 @@ export const stockOverviewPageSchema: z.ZodType<StockOverviewPage> = z.object({
 
 export const writeOffSchema: z.ZodType<WriteOff> = z.object({
   id: z.string(),
-  reason: z.enum(["damaged", "expired", "gift", "own_use", "lost", "other"]),
+  reason: writeOffReasonSchema,
   units: z.array(z.object({ code: z.string() })),
 })

@@ -1,7 +1,8 @@
 import { z } from "zod"
 
+import type { VariantRef } from "@/types/api"
+
 import { variantRefSchema } from "../api/schemas"
-import type { VariantRef } from "../types"
 import { randomUuid } from "./random-uuid"
 import {
   readSaved,

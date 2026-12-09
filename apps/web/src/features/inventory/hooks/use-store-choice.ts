@@ -1,6 +1,7 @@
 import { useState } from "react"
 
-import type { Store } from "../types"
+import type { Store } from "@/types/api"
+
 import { deviceStorage, type KeyValueStorage } from "../utils/saved-json"
 import {
   readStoreChoice,

@@ -2,8 +2,8 @@ import { useId } from "react"
 
 import { ResponsiveSelect } from "@/components/responsive-select/responsive-select"
 import { Label } from "@/components/ui/label"
+import type { Store } from "@/types/api"
 
-import type { Store } from "../types"
 import { ALL_STORES, offersAllStores } from "../utils/store-choice"
 
 type StorePickerProps = {

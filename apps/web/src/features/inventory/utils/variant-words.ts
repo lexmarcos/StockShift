@@ -1,4 +1,4 @@
-import type { VariantRef } from "../types"
+import type { VariantRef } from "@/types/api"
 
 /**
  * How a variant is named on inventory screens: the product, then its

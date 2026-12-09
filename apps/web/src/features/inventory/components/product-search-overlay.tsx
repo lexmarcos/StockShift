@@ -12,9 +12,9 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group"
+import type { VariantRef } from "@/types/api"
 
 import type { CatalogLookup, ProductChoice } from "../catalog-lookup"
-import type { VariantRef } from "../types"
 
 const SEARCH_PAUSE_MS = 300
 

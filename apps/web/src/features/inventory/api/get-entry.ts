@@ -1,8 +1,8 @@
 import { queryOptions, useQuery } from "@tanstack/react-query"
 
 import { api } from "@/lib/api-client"
+import type { Entry } from "@/types/api"
 
-import type { Entry } from "../types"
 import { entrySchema } from "./schemas"
 
 /** `GET /stock/entries/{id}`: what came in, with each unit's code (for labels). */

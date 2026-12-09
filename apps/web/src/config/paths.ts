@@ -123,12 +123,5 @@ export const paths = {
       path: "/conta/leitor",
       getHref: (): string => "/conta/leitor",
     },
-    // Temporary: prints a test sheet of labels with made-up codes, to check
-    // printing and reading before the inventory screens print real ones.
-    // Remove with `app/routes/account/labels-test.tsx`.
-    labelsTest: {
-      path: "/conta/etiquetas",
-      getHref: (): string => "/conta/etiquetas",
-    },
   },
 } as const

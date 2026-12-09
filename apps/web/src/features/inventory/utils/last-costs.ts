@@ -1,8 +1,8 @@
 import { z } from "zod"
 
+import type { Entry } from "@/types/api"
 import { formatAmount } from "@/utils/money"
 
-import type { Entry } from "../types"
 import { readSaved, writeSaved, type KeyValueStorage } from "./saved-json"
 
 // The last unit cost typed for each variant on this device, to prefill the

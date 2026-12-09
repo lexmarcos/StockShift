@@ -306,7 +306,7 @@ describe("Dar baixa em várias", () => {
     const [code = ""] = session.inventory.unitCodes("Natal")
     session.inventory.failWith("writeOff", {
       status: 409,
-      detail: `unit ${code} is already sold`,
+      detail: `unit ${code} can't be written off: already sold`,
     })
     const app = openInventory("/estoque/baixa", "phone", session)
     await app.user.selectOptions(

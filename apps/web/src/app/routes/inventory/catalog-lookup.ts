@@ -3,7 +3,7 @@ import { findBarcode } from "@/features/catalog/api/find-barcode"
 import { getProduct } from "@/features/catalog/api/get-product"
 import { getProducts } from "@/features/catalog/api/get-products"
 import type { CatalogLookup } from "@/features/inventory/catalog-lookup"
-import type { VariantRef } from "@/features/inventory/types"
+import type { VariantRef } from "@/types/api"
 import type { NamedRef, Variant } from "@/types/api"
 
 // Composition (CLAUDE.md "Import rules"): the inventory screens ask the

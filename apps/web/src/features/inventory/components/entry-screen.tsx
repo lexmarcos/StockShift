@@ -8,12 +8,12 @@ import { Button } from "@/components/ui/button"
 import { paths } from "@/config/paths"
 import { useOverlayTask } from "@/hooks/use-overlay-task"
 import { useUser } from "@/lib/auth"
+import type { Store, VariantRef } from "@/types/api"
 
 import { activeStores, useStores } from "../api/get-stores"
 import type { CatalogLookup } from "../catalog-lookup"
 import { useEntryDraft } from "../hooks/use-entry-draft"
 import { useSubmitEntry } from "../hooks/use-submit-entry"
-import type { Store, VariantRef } from "../types"
 import {
   addVariant,
   draftUnitCount,

@@ -2,9 +2,9 @@ import { useEffect, useRef } from "react"
 
 import { BarcodeScanner } from "@/components/scanner/barcode-scanner"
 import type { ScanFormat } from "@/lib/barcode-decoder"
+import type { VariantRef } from "@/types/api"
 
 import type { CatalogLookup } from "../catalog-lookup"
-import type { VariantRef } from "../types"
 
 /** Manufacturer barcodes only: QR codes are our own labels, not products. */
 export const PRODUCT_BARCODE_FORMATS: readonly ScanFormat[] = [

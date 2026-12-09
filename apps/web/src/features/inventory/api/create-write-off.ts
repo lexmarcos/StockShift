@@ -1,6 +1,6 @@
 import { api } from "@/lib/api-client"
+import type { CreateWriteOffRequest, WriteOff } from "@/types/api"
 
-import type { NewWriteOffRequest, WriteOff } from "../types"
 import { writeOffSchema } from "./schemas"
 import {
   useInventoryMutation,
@@ -11,7 +11,9 @@ import {
  * `POST /stock/write-offs`: every unit must be in stock in that store, or
  * 409 names the first one that isn't and why.
  */
-export function createWriteOff(request: NewWriteOffRequest): Promise<WriteOff> {
+export function createWriteOff(
+  request: CreateWriteOffRequest
+): Promise<WriteOff> {
   return api.postFor("/stock/write-offs", request, writeOffSchema)
 }
 
@@ -19,7 +21,7 @@ export function createWriteOff(request: NewWriteOffRequest): Promise<WriteOff> {
 export function useCreateWriteOff({
   mutationConfig,
 }: {
-  mutationConfig?: InventoryMutationConfig<WriteOff, NewWriteOffRequest>
+  mutationConfig?: InventoryMutationConfig<WriteOff, CreateWriteOffRequest>
 } = {}) {
   return useInventoryMutation(createWriteOff, mutationConfig)
 }

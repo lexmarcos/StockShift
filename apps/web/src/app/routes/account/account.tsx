@@ -1,7 +1,7 @@
 import {
   BarcodeScanIcon,
-  PrinterIcon,
   SquareLock02Icon,
+  Store01Icon,
   UserGroupIcon,
   UserShield01Icon,
 } from "@hugeicons/core-free-icons"
@@ -28,6 +28,14 @@ function adminItems(user: Pick<MeResponse, "permissions">) {
       to: paths.account.users.getHref(),
     })
   }
+  if (hasPermission(user, PERMISSIONS.storesManage)) {
+    items.push({
+      label: "Lojas",
+      description: "Onde há estoque, quem trabalha em cada uma",
+      icon: Store01Icon,
+      to: paths.account.stores.getHref(),
+    })
+  }
   if (hasPermission(user, PERMISSIONS.rolesManage)) {
     items.push({
       label: "Papéis",
@@ -39,20 +47,14 @@ function adminItems(user: Pick<MeResponse, "permissions">) {
   return items
 }
 
-// Temporary, until real screens scan and print (see paths.account.scannerTest
-// and paths.account.labelsTest).
+// Temporary: a raw scanner to check printed labels and barcodes on a phone
+// (see paths.account.scannerTest).
 const TOOLS: readonly NavigationItem[] = [
   {
     label: "Testar leitor",
     description: "Ler códigos de barras e etiquetas com a câmera",
     icon: BarcodeScanIcon,
     to: paths.account.scannerTest.getHref(),
-  },
-  {
-    label: "Testar etiquetas",
-    description: "Imprimir uma folha de etiquetas de teste",
-    icon: PrinterIcon,
-    to: paths.account.labelsTest.getHref(),
   },
 ]
 

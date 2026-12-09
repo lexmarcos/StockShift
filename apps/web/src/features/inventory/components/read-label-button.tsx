@@ -12,7 +12,7 @@ import type { ScanFormat, ScanResult } from "@/lib/barcode-decoder"
 import { useShowToast } from "@/lib/toasts"
 
 import type { CatalogLookup } from "../catalog-lookup"
-import { readUnitLabel } from "../utils/unit-code"
+import { readUnitLabel } from "../utils/read-unit-label"
 
 /** Our labels and the manufacturer's barcodes. */
 const ANY_CODE: readonly ScanFormat[] = ["qr_code", "ean_13", "ean_8", "upc_a"]

@@ -1,6 +1,6 @@
 import { api } from "@/lib/api-client"
+import type { Entry, CreateEntryRequest } from "@/types/api"
 
-import type { Entry, NewEntryRequest } from "../types"
 import { entrySchema } from "./schemas"
 import {
   useInventoryMutation,
@@ -12,7 +12,7 @@ import {
  * entry already recorded, so a retry after a lost answer never duplicates
  * units.
  */
-export function createEntry(request: NewEntryRequest): Promise<Entry> {
+export function createEntry(request: CreateEntryRequest): Promise<Entry> {
   return api.postFor("/stock/entries", request, entrySchema)
 }
 
@@ -20,7 +20,7 @@ export function createEntry(request: NewEntryRequest): Promise<Entry> {
 export function useCreateEntry({
   mutationConfig,
 }: {
-  mutationConfig?: InventoryMutationConfig<Entry, NewEntryRequest>
+  mutationConfig?: InventoryMutationConfig<Entry, CreateEntryRequest>
 } = {}) {
   return useInventoryMutation(createEntry, mutationConfig)
 }

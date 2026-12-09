@@ -1,3 +1,6 @@
+import type { FakeCatalogApi } from "@/testing/fake-catalog-api"
+import { fakeUnitCode, foldText } from "@/testing/fake-inventory-rules"
+import { seededRandom } from "@/testing/seeded-random"
 import type {
   Entry,
   Lot,
@@ -5,12 +8,9 @@ import type {
   Store,
   StoreRef,
   UnitDetail,
-  UnitStatus,
+  UnitStatusView,
   VariantRef,
-} from "@/features/inventory/types"
-import type { FakeCatalogApi } from "@/testing/fake-catalog-api"
-import { fakeUnitCode, foldText } from "@/testing/fake-inventory-rules"
-import { seededRandom } from "@/testing/seeded-random"
+} from "@/types/api"
 import type { NamedRef } from "@/types/api"
 
 // The in-memory state behind FakeInventoryApi and the views the API builds
@@ -29,7 +29,7 @@ export type StoredUnit = {
   variantId: string
   lotId: string
   storeId: string | null
-  status: UnitStatus
+  status: UnitStatusView
   costCents: number
   receivedAt: string
   history: Movement[]
@@ -172,7 +172,7 @@ export class InventoryStore {
       cost_cents: unit.costCents,
       variant: variant.ref,
       lot,
-      expired: lot.expires_on !== null && lot.expires_on < today,
+      expired: lot.expires_on != null && lot.expires_on < today,
       sale_price_cents: unit.storeId
         ? this.effectivePrice(unit.storeId, unit.variantId)
         : variant.defaultPriceCents,

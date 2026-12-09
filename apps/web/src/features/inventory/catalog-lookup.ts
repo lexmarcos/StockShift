@@ -1,4 +1,4 @@
-import type { VariantRef } from "./types"
+import type { VariantRef } from "@/types/api"
 
 /** A product in the entry's search results. */
 export type ProductChoice = {

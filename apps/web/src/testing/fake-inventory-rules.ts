@@ -1,24 +1,36 @@
-// The inventory contract's rules as FakeInventoryApi applies them, written
-// apart from the app's code (like the catalog fake's GTIN check), so a bug
-// in `features/inventory/utils/unit-code.ts` can't hide behind the same bug
-// here. RECONCILE AT MERGE with apps/api's inventory domain: the check
-// character's weights (assumed 1..6) and the English details below.
+// The inventory API's input rules as FakeInventoryApi applies them, with
+// its exact English details and check order (apps/api/crates/inventory/
+// domain: code.rs, documents.rs, lib.rs; catalog text.rs for names and
+// notes). Written apart from the app's code, like the catalog fake's GTIN
+// check, so a bug in `components/labels/unit-code.ts` can't hide behind
+// the same bug here.
 
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+const QR_PREFIX = "SS1:"
+/** The API quotes at most this many characters of what was sent. */
+const QUOTED_CHARS = 20
 
-/** Contract: "mod-31 weighted sum"; the n-th character (from 1) weighs n here. */
-function checkCharacter(six: string): string {
+/** Σ i · index(cᵢ), i from 1. A valid code's sum is a multiple of 31. */
+function weightedSum(characters: string): number {
   let sum = 0
-  for (let index = 0; index < 6; index += 1) {
-    sum += (index + 1) * ALPHABET.indexOf(six.charAt(index))
+  for (let index = 0; index < characters.length; index += 1)
+    sum += (index + 1) * ALPHABET.indexOf(characters.charAt(index))
+  return sum
+}
+
+/** The 7th character that makes the sum a multiple of 31 (by trying them all). */
+function checkCharacter(six: string): string {
+  const base = weightedSum(six)
+  for (const candidate of ALPHABET) {
+    if ((base + 7 * ALPHABET.indexOf(candidate)) % 31 === 0) return candidate
   }
-  return ALPHABET.charAt(sum % 31)
+  throw new Error(`no check character for ${JSON.stringify(six)}`)
 }
 
 /**
  * A unit code with a valid check character from six random alphabet picks.
  *
- * @example fakeUnitCode(seededRandom(1)) // "7K3QX9…"
+ * @example fakeUnitCode(seededRandom(1)) // e.g. "7K3QX9M"
  */
 export function fakeUnitCode(random: () => number): string {
   let six = ""
@@ -27,36 +39,58 @@ export function fakeUnitCode(random: () => number): string {
   return six + checkCharacter(six)
 }
 
-/** `fakeUnitCode` with the check character replaced by a wrong one. */
+/** `code` with its check character replaced by a wrong one. */
 export function withWrongCheck(code: string): string {
   const right = code.charAt(6)
   const wrong = ALPHABET.charAt((ALPHABET.indexOf(right) + 1) % 31)
   return code.slice(0, 6) + wrong
 }
 
+function quoted(raw: string): string {
+  return JSON.stringify(Array.from(raw).slice(0, QUOTED_CHARS).join(""))
+}
+
 /**
- * The API's reading of `GET /stock/units/{code}`: `SS1:` optional, then 7
- * alphabet characters whose last one checks the rest; otherwise 422.
+ * The API's `UnitCode::parse`: trimmed, any case, `SS1:` optional, then 7
+ * alphabet characters whose weighted sum is a multiple of 31; else 422.
  */
 export function parseUnitCode(
   raw: string
 ): { ok: true; code: string } | { ok: false; detail: string } {
-  const code = raw.startsWith("SS1:") ? raw.slice(4) : raw
+  const upper = raw.trim().toUpperCase()
+  const code = upper.startsWith(QR_PREFIX)
+    ? upper.slice(QR_PREFIX.length)
+    : upper
   if (!/^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}$/.test(code))
-    return { ok: false, detail: `unit code "${raw}" is malformed` }
-  if (checkCharacter(code.slice(0, 6)) !== code.charAt(6))
     return {
       ok: false,
-      detail: `unit code "${raw}" has a wrong check character`,
+      detail: `unit code ${quoted(raw)} is malformed: expected 7 characters from ${ALPHABET}, optionally prefixed by ${QR_PREFIX}`,
+    }
+  if (weightedSum(code) % 31 !== 0)
+    return {
+      ok: false,
+      detail: `unit code ${quoted(raw)} has a wrong check character: a character was mistyped or swapped`,
     }
   return { ok: true, code }
 }
 
-/** Store names: trimmed, 1..60 characters (like catalog names). */
-export function storeNameProblem(name: string): string | null {
-  const count = Array.from(name.trim()).length
-  if (count === 0) return "name must not be empty"
-  if (count > 60) return `name has ${count} characters, expected 1 to 60`
+/**
+ * Catalog `FreeText`/`CatalogName` rules: trimmed, not blank, at most
+ * `max` characters. Null when fine.
+ *
+ * @example textProblem("name", " ", 60) // 'name " " is invalid: must not be blank'
+ */
+export function textProblem(
+  field: string,
+  raw: string,
+  max: 60 | 500
+): string | null {
+  const value = raw.trim()
+  const invalid = (reason: string) =>
+    `${field} ${JSON.stringify(raw)} is invalid: ${reason}`
+  if (value === "") return invalid("must not be blank")
+  if (Array.from(value).length > max)
+    return invalid(`longer than ${max} characters`)
   return null
 }
 
@@ -68,6 +102,20 @@ export const WRITE_OFF_REASONS = [
   "lost",
   "other",
 ] as const
+
+/** The API's `parse_expiry`: a real date, 2000-01-01..2199-12-31. */
+export function expiryProblem(raw: string): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw)
+  const date = match ? new Date(`${raw}T00:00:00Z`) : null
+  const real =
+    date !== null &&
+    !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === raw &&
+    raw >= "2000-01-01" &&
+    raw <= "2199-12-31"
+  if (real) return null
+  return `expires_on ${JSON.stringify(raw)} is not a date in YYYY-MM-DD form between 2000-01-01 and 2199-12-31`
+}
 
 /** Accent- and case-insensitive text for search, like the catalog's `catalog_fold`. */
 export function foldText(text: string): string {

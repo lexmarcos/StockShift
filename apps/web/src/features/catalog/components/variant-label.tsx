@@ -12,6 +12,8 @@ type VariantLabelProps = {
   pending?: boolean
   /** History, archive… */
   actions?: ReactNode
+  /** Below the barcodes, on the same label: the price in each store. */
+  footer?: ReactNode
 }
 
 /** "250 g" (no decimals: grams are whole). */
@@ -32,6 +34,7 @@ export function VariantLabel({
   title,
   pending,
   actions,
+  footer,
 }: VariantLabelProps) {
   const weight = weightText(variant.weight_grams ?? null)
   return (
@@ -82,6 +85,7 @@ export function VariantLabel({
       ) : (
         <p className="text-sm text-muted-foreground">Sem código de barras</p>
       )}
+      {footer}
     </article>
   )
 }

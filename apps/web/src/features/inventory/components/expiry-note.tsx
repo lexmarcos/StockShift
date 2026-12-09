@@ -17,7 +17,7 @@ export function ExpiryNote({
   today,
   className,
 }: {
-  expiresOn: string | null
+  expiresOn: string | null | undefined
   today: string
   className?: string
 }) {

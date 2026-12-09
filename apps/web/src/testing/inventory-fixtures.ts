@@ -120,6 +120,7 @@ export async function preloadInventoryRoutes(): Promise<void> {
     import("@/app/routes/inventory/stock-home"),
     import("@/app/routes/inventory/variant-stock"),
     import("@/app/routes/inventory/write-off"),
+    import("@/app/routes/account/stores"),
     import("@/components/scanner/scanner-overlay"),
   ])
 }

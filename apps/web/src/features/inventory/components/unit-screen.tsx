@@ -9,13 +9,13 @@ import { paths } from "@/config/paths"
 import { useOverlayTask } from "@/hooks/use-overlay-task"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
+import type { Movement, UnitDetail } from "@/types/api"
 import { formatBrl } from "@/utils/money"
 
 import { useUnit } from "../api/get-unit"
-import type { Movement, UnitDetail } from "../types"
 import { formatMoment } from "../utils/dates"
 import { companyToday, expiryText, formatDay } from "../utils/expiry"
-import { readUnitLabel } from "../utils/unit-code"
+import { readUnitLabel } from "../utils/read-unit-label"
 import { variantTitle } from "../utils/variant-words"
 import { unitStatusWords } from "../utils/write-off-reasons"
 import { QueryPage } from "./query-page"
@@ -71,6 +71,7 @@ function UnitLabel({ unit, today }: { unit: UnitDetail; today: string }) {
 const MOVEMENT_WORDS: Record<Movement["kind"], string> = {
   received: "Entrada",
   written_off: "Baixa",
+  returned: "Devolução",
   transferred_out: "Saiu em transferência",
   transferred_in: "Chegou por transferência",
   sold: "Venda",

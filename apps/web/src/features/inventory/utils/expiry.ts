@@ -62,10 +62,10 @@ export type ExpiryState =
  * @example classifyExpiry("2026-12-08", "2026-12-09") // { kind: "expired" }
  */
 export function classifyExpiry(
-  expiresOn: string | null,
+  expiresOn: string | null | undefined,
   today: string
 ): ExpiryState {
-  if (expiresOn === null) return { kind: "none" }
+  if (expiresOn == null) return { kind: "none" }
   const days = daysBetween(today, expiresOn)
   if (days < 0) return { kind: "expired" }
   if (days <= EXPIRING_SOON_DAYS) return { kind: "soon", days }
@@ -92,11 +92,11 @@ export function formatDay(iso: string): string {
  * @example expiryText("2026-12-21", "2026-12-09") // "Vence em 12 dias"
  */
 export function expiryText(
-  expiresOn: string | null,
+  expiresOn: string | null | undefined,
   today: string
 ): string | null {
   const state = classifyExpiry(expiresOn, today)
-  if (state.kind === "none" || expiresOn === null) return null
+  if (state.kind === "none" || expiresOn == null) return null
   if (state.kind === "expired") return `Vencido em ${formatDay(expiresOn)}`
   if (state.kind === "later") return `Vence em ${formatDay(expiresOn)}`
   if (state.days === 0) return "Vence hoje"

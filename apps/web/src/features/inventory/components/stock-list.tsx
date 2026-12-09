@@ -4,16 +4,16 @@ import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { paths } from "@/config/paths"
+import type { OverviewItem, Store } from "@/types/api"
 
 import { useStockOverview, type StockFilters } from "../api/get-stock-overview"
-import type { StockOverviewItem, Store } from "../types"
 import { inventoryErrorMessage } from "../utils/describe-inventory-error"
 import { companyToday } from "../utils/expiry"
 import { variantTitle } from "../utils/variant-words"
 import { ExpiryNote } from "./expiry-note"
 
 /** "Natal 8 · Janduís 4", in the stores' order. */
-function perStore(item: StockOverviewItem, stores: readonly Store[]): string {
+function perStore(item: OverviewItem, stores: readonly Store[]): string {
   return stores
     .map((store) => {
       const count = item.stores.find((s) => s.store_id === store.id)?.in_stock
@@ -24,7 +24,7 @@ function perStore(item: StockOverviewItem, stores: readonly Store[]): string {
 }
 
 function StockRow(props: {
-  item: StockOverviewItem
+  item: OverviewItem
   stores: readonly Store[]
   showStores: boolean
   today: string

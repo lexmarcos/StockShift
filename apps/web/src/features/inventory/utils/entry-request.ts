@@ -1,6 +1,6 @@
+import type { CreateEntryRequest } from "@/types/api"
 import { parseBrlToCents, type MoneyParse } from "@/utils/money"
 
-import type { NewEntryRequest } from "../types"
 import {
   MAX_ITEM_QUANTITY,
   type DraftItem,
@@ -64,7 +64,7 @@ export function draftIsReady(draft: EntryDraft): boolean {
  *
  * @example entryRequest(draft) // { store_id, idempotency_key: draft.idempotencyKey, items: [...] }
  */
-export function entryRequest(draft: EntryDraft): NewEntryRequest {
+export function entryRequest(draft: EntryDraft): CreateEntryRequest {
   if (draft.storeId === null)
     throw new Error("entryRequest needs a store; check draftIsReady first")
   return {

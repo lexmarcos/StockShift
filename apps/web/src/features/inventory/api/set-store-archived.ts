@@ -1,6 +1,6 @@
 import { api } from "@/lib/api-client"
+import type { Store } from "@/types/api"
 
-import type { Store } from "../types"
 import { storeSchema } from "./schemas"
 import {
   useInventoryMutation,

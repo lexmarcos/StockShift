@@ -1,8 +1,8 @@
 import { queryOptions, useQuery } from "@tanstack/react-query"
 
 import { api } from "@/lib/api-client"
+import type { VariantStock } from "@/types/api"
 
-import type { VariantStock } from "../types"
 import { variantStockSchema } from "./schemas"
 
 /** `GET /stock/variants/{id}`: price, stock and lots in each store she can reach. */

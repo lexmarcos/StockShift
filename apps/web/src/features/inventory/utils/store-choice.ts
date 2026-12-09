@@ -1,6 +1,7 @@
 import { z } from "zod"
 
-import type { Store } from "../types"
+import type { Store } from "@/types/api"
+
 import { readSaved, writeSaved, type KeyValueStorage } from "./saved-json"
 
 /** The picker's "Todas as lojas". */

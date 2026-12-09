@@ -11,17 +11,17 @@ import { Button } from "@/components/ui/button"
 import { paths } from "@/config/paths"
 import { useUser } from "@/lib/auth"
 import { useShowToast } from "@/lib/toasts"
+import type { Store } from "@/types/api"
 
 import { activeStores, useStores } from "../api/get-stores"
 import { useStoreChoice } from "../hooks/use-store-choice"
 import { useWriteOff } from "../hooks/use-write-off"
-import type { Store } from "../types"
 import {
   inventoryErrorMessage,
   unitConflict,
 } from "../utils/describe-inventory-error"
+import { readUnitLabel } from "../utils/read-unit-label"
 import { ALL_STORES } from "../utils/store-choice"
-import { readUnitLabel } from "../utils/unit-code"
 import { unitCount } from "../utils/variant-words"
 import { BatchUnitRow } from "./batch-unit-row"
 import { NoStores } from "./no-stores"

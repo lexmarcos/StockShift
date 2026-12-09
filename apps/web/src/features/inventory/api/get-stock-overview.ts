@@ -1,8 +1,8 @@
 import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query"
 
 import { api } from "@/lib/api-client"
+import type { OverviewPage } from "@/types/api"
 
-import type { StockOverviewPage } from "../types"
 import { stockOverviewPageSchema } from "./schemas"
 
 export type StockFilters = {
@@ -36,7 +36,7 @@ export function stockOverviewQuery(
 export function getStockOverview(
   filters: StockFilters,
   cursor: string | null
-): Promise<StockOverviewPage> {
+): Promise<OverviewPage> {
   const query = stockOverviewQuery(filters, cursor)
   return api.get(
     query ? `/stock/overview?${query}` : "/stock/overview",
@@ -49,7 +49,7 @@ export function getStockOverviewQueryOptions(filters: StockFilters) {
     queryKey: ["stock", "overview", filters],
     queryFn: ({ pageParam }) => getStockOverview(filters, pageParam),
     initialPageParam: null as string | null,
-    getNextPageParam: (last: StockOverviewPage) => last.next_cursor,
+    getNextPageParam: (last: OverviewPage) => last.next_cursor,
   })
 }
 

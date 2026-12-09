@@ -15,9 +15,12 @@ import {
   STORE,
   typeInScanner,
 } from "@/testing/inventory-fixtures"
+import { preloadLabelChunks } from "@/testing/preload-label-chunks"
 import type { Device } from "@/testing/render-app"
 
-beforeAll(preloadInventoryRoutes)
+beforeAll(async () => {
+  await Promise.all([preloadInventoryRoutes(), preloadLabelChunks()])
+})
 
 const SCANNER = "Escanear produtos"
 
@@ -73,8 +76,20 @@ describe("Dar entrada", () => {
     )
 
     expect(await findToast("Entrada registrada: 3 unidades")).toBeVisible()
+    const labels = await screen.findByRole("list", {
+      name: "Etiquetas de Kaiak · 25 ml",
+    })
+    expect(within(labels).getAllByRole("link")).toHaveLength(2)
+    await app.user.click(
+      await screen.findByRole("button", { name: "Imprimir etiquetas" })
+    )
+    const printing = await screen.findByRole("dialog", {
+      name: "Imprimir etiquetas",
+    })
     expect(
-      await screen.findByRole("button", { name: "Imprimir etiquetas (3)" })
+      await within(printing).findByRole("img", {
+        name: /3 etiquetas em 1 folha/,
+      })
     ).toBeVisible()
     const [request] = app.session.inventory.requestsTo("createEntry")
     expect(request?.body).toMatchObject({
@@ -96,10 +111,6 @@ describe("Dar entrada", () => {
       ],
     })
     expect(app.session.inventory.unitCodes("Natal")).toHaveLength(3)
-    const labels = screen.getByRole("list", {
-      name: "Etiquetas de Kaiak · 25 ml",
-    })
-    expect(within(labels).getAllByRole("link")).toHaveLength(2)
     expect(localStorage.getItem(entryDraftKey(ANA_ID))).not.toContain(
       "v-kaiak-25"
     )
@@ -344,7 +355,7 @@ describe("Dar entrada: retries never duplicate the entry", () => {
     await app.user.click(screen.getByRole("button", { name: "Tentar de novo" }))
 
     expect(
-      await screen.findByRole("button", { name: "Imprimir etiquetas (4)" })
+      await screen.findByRole("button", { name: "Imprimir etiquetas" })
     ).toBeVisible()
     const keys = sentKeys(app.session.inventory, "createEntry")
     expect(keys).toHaveLength(2)
@@ -371,7 +382,7 @@ describe("Dar entrada: retries never duplicate the entry", () => {
       await screen.findByRole("button", { name: "Tentar de novo" })
     )
 
-    await screen.findByRole("button", { name: "Imprimir etiquetas (4)" })
+    await screen.findByRole("button", { name: "Imprimir etiquetas" })
     expect(sentKeys(app.session.inventory, "createEntry").at(-1)).toBe(sentKey)
   })
 
@@ -379,7 +390,7 @@ describe("Dar entrada: retries never duplicate the entry", () => {
     const app = await readyEntry("phone")
     app.session.inventory.failWith("createEntry", {
       status: 409,
-      detail: `store ${STORE.natal} is archived`,
+      detail: `store ${STORE.natal} is archived; unarchive it before adding stock`,
     })
 
     await app.user.click(
@@ -397,7 +408,7 @@ describe("Dar entrada: retries never duplicate the entry", () => {
       await screen.findByRole("button", { name: "Registrar entrada" })
     )
 
-    await screen.findByRole("button", { name: "Imprimir etiquetas (4)" })
+    await screen.findByRole("button", { name: "Imprimir etiquetas" })
     const [first, second] = sentKeys(app.session.inventory, "createEntry")
     expect(second).not.toBe(first)
   })

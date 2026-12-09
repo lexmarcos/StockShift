@@ -1,25 +1,22 @@
-import type { ReactNode } from "react"
 import { Link } from "react-router"
 
+import { PrintLabels } from "@/components/labels/print-labels"
 import { Page } from "@/components/layouts/page"
 import { paths } from "@/config/paths"
+import type { Entry, EntryItemView } from "@/types/api"
 import { formatBrl } from "@/utils/money"
 
 import { useEntry } from "../api/get-entry"
-import type { Entry, EntryItem } from "../types"
 import { formatMoment } from "../utils/dates"
 import { draftUnitCount } from "../utils/entry-draft"
 import { companyToday, expiryText } from "../utils/expiry"
-import { entryLabels, type LabelItem } from "../utils/labels"
+import { entryLabels, labelsFileName } from "../utils/labels"
 import { unitCount, variantTitle } from "../utils/variant-words"
 import { QueryPage } from "./query-page"
 
 const BACK = { to: paths.stock.home.getHref(), label: "Estoque" }
 
-/** What prints the labels; `app/routes` plugs it in (the LABELS SLOT). */
-export type RenderPrintLabels = (labels: LabelItem[]) => ReactNode
-
-function ItemRow({ item, today }: { item: EntryItem; today: string }) {
+function ItemRow({ item, today }: { item: EntryItemView; today: string }) {
   const lot = [
     item.lot.code && `Lote ${item.lot.code}`,
     expiryText(item.lot.expires_on, today),
@@ -61,18 +58,19 @@ function ItemRow({ item, today }: { item: EntryItem; today: string }) {
   )
 }
 
-function EntryContent(props: {
-  entry: Entry
-  renderPrintLabels: RenderPrintLabels
-}) {
-  const { entry } = props
+function EntryContent({ entry }: { entry: Entry }) {
   const today = companyToday()
   return (
     <Page
       title="Entrada"
       description={`${entry.store.name} · ${unitCount(draftUnitCount(entry))}`}
       back={BACK}
-      primaryAction={props.renderPrintLabels(entryLabels(entry))}
+      primaryAction={
+        <PrintLabels
+          labels={entryLabels(entry)}
+          fileName={labelsFileName(entry)}
+        />
+      }
     >
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-base">
         <dt className="text-muted-foreground">Loja</dt>
@@ -112,20 +110,12 @@ function EntryContent(props: {
  * "Imprimir etiquetas" (right after recording, and any time later to
  * reprint).
  *
- * @example <EntryDetailScreen entryId={id} renderPrintLabels={(labels) => <PrintLabels labels={labels} />} />
+ * @example <EntryDetailScreen entryId={id} />
  */
-export function EntryDetailScreen(props: {
-  entryId: string
-  renderPrintLabels: RenderPrintLabels
-}) {
+export function EntryDetailScreen({ entryId }: { entryId: string }) {
   return (
-    <QueryPage query={useEntry(props.entryId)} title="Entrada" back={BACK}>
-      {(entry) => (
-        <EntryContent
-          entry={entry}
-          renderPrintLabels={props.renderPrintLabels}
-        />
-      )}
+    <QueryPage query={useEntry(entryId)} title="Entrada" back={BACK}>
+      {(entry) => <EntryContent entry={entry} />}
     </QueryPage>
   )
 }
