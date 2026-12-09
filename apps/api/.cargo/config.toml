@@ -1,6 +1,6 @@
-# At most 4 rustc/linker processes at once: the dev machine has 15 GB and
-# usually also runs Postgres, Vite and a browser. 10 parallel jobs while
-# linking the test binaries ran it out of memory (2026-12-09). The
-# CARGO_BUILD_JOBS environment variable still overrides this when needed.
+# At most 2 rustc/linker processes at once: the dev machine has 15 GB and
+# usually also runs Postgres, Vite, a browser and other agents. 10 parallel
+# jobs ran it out of memory on 2026-12-09, and 4 jobs plus a second agent
+# did again. CARGO_BUILD_JOBS still overrides this when needed.
 [build]
-jobs = 4
+jobs = 2

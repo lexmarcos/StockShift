@@ -8,6 +8,7 @@ pub(crate) mod categories;
 pub mod local_storage;
 pub(crate) mod photos;
 pub(crate) mod products;
+pub(crate) mod refs;
 pub(crate) mod search;
 pub(crate) mod tags;
 pub(crate) mod variants;

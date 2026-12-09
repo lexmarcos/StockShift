@@ -1,0 +1,47 @@
+//! Use cases. Writes take a permission proof (`stores.manage` or
+//! `stock.manage`); reads take the caller's `AuthContext`. Store scope is
+//! never checked here: the database's store policy (migration 0013) limits
+//! every statement to the caller's stores, and Rust only turns "not
+//! visible" into a 404.
+
+pub(crate) mod cursor;
+pub(crate) mod entries;
+pub(crate) mod error;
+pub(crate) mod prices;
+pub(crate) mod refs;
+pub(crate) mod stock;
+pub(crate) mod stores;
+pub(crate) mod units;
+pub(crate) mod views;
+pub(crate) mod write_offs;
+
+use std::fmt;
+use std::sync::Arc;
+
+use kernel::Clock;
+use platform::auth::AuthContext;
+use platform::db::{Database, TenantTx};
+
+use crate::codes::UnitCodeSource;
+use error::Inventory;
+
+/// What the inventory use cases need. Built once in the server's `AppState`.
+#[derive(Clone)]
+pub struct InventoryDeps {
+    pub db: Database,
+    /// "Today" for expiry (America/Fortaleza): its instant goes to the
+    /// database as a parameter, so tests pin it with a `FixedClock`.
+    pub clock: Arc<dyn Clock>,
+    pub codes: Arc<dyn UnitCodeSource>,
+}
+
+impl fmt::Debug for InventoryDeps {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("InventoryDeps").finish_non_exhaustive()
+    }
+}
+
+/// A transaction acting as `auth` (RLS: their company, their stores).
+async fn begin(deps: &InventoryDeps, auth: &AuthContext) -> Inventory<TenantTx> {
+    Ok(TenantTx::begin(&deps.db, auth).await?)
+}

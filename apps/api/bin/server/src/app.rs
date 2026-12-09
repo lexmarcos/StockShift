@@ -5,6 +5,7 @@ use axum::http::Request;
 use axum::{Router, middleware};
 use catalog::{CatalogDeps, PhotoStorage};
 use identity::IdentityDeps;
+use inventory::{InventoryDeps, OsUnitCodes};
 use kernel::SystemClock;
 use platform::auth::cookie::SessionCookie;
 use platform::auth::password::PasswordHasher;
@@ -26,6 +27,8 @@ pub struct AppState {
     pub db: Database,
     pub identity: IdentityDeps,
     pub catalog: CatalogDeps,
+    /// Public fields: tests swap the clock (expiry) or the code source.
+    pub inventory: InventoryDeps,
     pub http: HttpSecurity,
 }
 
@@ -54,10 +57,16 @@ impl AppState {
             db: db.clone(),
             photos,
         };
+        let inventory = InventoryDeps {
+            db: db.clone(),
+            clock: Arc::new(SystemClock),
+            codes: Arc::new(OsUnitCodes),
+        };
         Self {
             db,
             identity,
             catalog,
+            inventory,
             http,
         }
     }
@@ -72,6 +81,12 @@ impl FromRef<AppState> for IdentityDeps {
 impl FromRef<AppState> for CatalogDeps {
     fn from_ref(state: &AppState) -> Self {
         state.catalog.clone()
+    }
+}
+
+impl FromRef<AppState> for InventoryDeps {
+    fn from_ref(state: &AppState) -> Self {
+        state.inventory.clone()
     }
 }
 
@@ -114,6 +129,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(health::ready))
         .merge(identity::http::router())
         .merge(catalog::http::router())
+        .merge(inventory::http::router())
 }
 
 pub fn router(state: AppState) -> Router {

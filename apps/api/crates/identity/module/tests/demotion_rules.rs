@@ -122,6 +122,12 @@ async fn remove_permission(
         "roles.manage" => {
             "DELETE FROM role_permissions WHERE role_id = $1 AND permission = 'roles.manage'"
         }
+        "stock.manage" => {
+            "DELETE FROM role_permissions WHERE role_id = $1 AND permission = 'stock.manage'"
+        }
+        "stores.manage" => {
+            "DELETE FROM role_permissions WHERE role_id = $1 AND permission = 'stores.manage'"
+        }
         "users.manage" => {
             "DELETE FROM role_permissions WHERE role_id = $1 AND permission = 'users.manage'"
         }

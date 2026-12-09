@@ -1,0 +1,234 @@
+//! `/stock/*`: entries, unit lookup, write-offs and stock views. Writes
+//! need `stock.manage`; reads a session. Everything is limited to the
+//! caller's stores by the database.
+
+use axum::extract::State;
+use axum::http::StatusCode;
+use inventory_domain::RawEntryItem;
+use platform::auth::AuthContext;
+use platform::http::{AppError, Json, Path, ProblemDetails, Query};
+use serde::Deserialize;
+use utoipa::{IntoParams, ToSchema};
+use uuid::Uuid;
+
+use crate::app::entries::{NewEntry, Outcome, StockProof};
+use crate::app::stock::OverviewQuery;
+use crate::app::views::{
+    Entry, EntryPage, OverviewPage, UnitDetail, VariantStock, WriteOff, WriteOffReason,
+};
+use crate::app::write_offs::NewWriteOff;
+use crate::app::{InventoryDeps, entries, stock, units, write_offs};
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct EntryItemRequest {
+    pub variant_id: Uuid,
+    /// Manufacturer lot code, if the product has one.
+    pub lot_code: Option<String>,
+    #[schema(value_type = Option<String>, format = Date, example = "2027-03-31")]
+    pub expires_on: Option<String>,
+    /// 1..500 units of this line, each gets its own code.
+    pub quantity: i64,
+    /// What one unit cost (>= 0).
+    pub unit_cost_cents: i64,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CreateEntryRequest {
+    pub store_id: Uuid,
+    /// A fresh UUID per entry, reused on retries: the same key again
+    /// returns the entry it created (200), never a second one.
+    pub idempotency_key: Uuid,
+    pub note: Option<String>,
+    /// 1..100 lines.
+    pub items: Vec<EntryItemRequest>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct EntryListQuery {
+    /// Only this store's entries.
+    pub store_id: Option<Uuid>,
+    /// `next_cursor` from the previous page.
+    pub cursor: Option<String>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct OverviewQueryParams {
+    pub store_id: Option<Uuid>,
+    /// Product name, variant label or barcode.
+    pub search: Option<String>,
+    /// Only variants with units in stock expiring within N days (0..3650,
+    /// expired included), soonest first.
+    pub expiring_within_days: Option<i32>,
+    pub cursor: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CreateWriteOffRequest {
+    /// A fresh UUID per write-off, reused on retries.
+    pub idempotency_key: Uuid,
+    pub store_id: Uuid,
+    /// 1..200 codes, bare or `SS1:`-prefixed.
+    pub unit_codes: Vec<String>,
+    #[schema(value_type = WriteOffReason)]
+    pub reason: String,
+    /// Required when the reason is `other`.
+    pub note: Option<String>,
+}
+
+fn outcome_status<T>(outcome: Outcome<T>) -> (StatusCode, Json<T>) {
+    match outcome {
+        Outcome::Created(value) => (StatusCode::CREATED, Json(value)),
+        Outcome::Replayed(value) => (StatusCode::OK, Json(value)),
+    }
+}
+
+/// Receives an order into a store: one unit, with its own code, per item.
+#[utoipa::path(post, path = "/stock/entries", tag = "inventory", request_body = CreateEntryRequest,
+    responses(
+        (status = 201, body = Entry, description = "Created"),
+        (status = 200, body = Entry, description = "This idempotency key's entry, created before"),
+        (status = 401, body = ProblemDetails),
+        (status = 403, body = ProblemDetails, description = "Missing stock.manage"),
+        (status = 404, body = ProblemDetails, description = "Unknown store or variant"),
+        (status = 409, body = ProblemDetails, description = "Store archived, or the key belongs to an entry the caller can't see"),
+        (status = 422, body = ProblemDetails)))]
+pub async fn create_entry(
+    proof: StockProof,
+    State(deps): State<InventoryDeps>,
+    Json(body): Json<CreateEntryRequest>,
+) -> Result<(StatusCode, Json<Entry>), AppError> {
+    let items = body
+        .items
+        .iter()
+        .map(|item| RawEntryItem {
+            variant_id: item.variant_id,
+            lot_code: item.lot_code.as_deref(),
+            expires_on: item.expires_on.as_deref(),
+            quantity: item.quantity,
+            unit_cost_cents: item.unit_cost_cents,
+        })
+        .collect();
+    let input = NewEntry {
+        store_id: body.store_id,
+        idempotency_key: body.idempotency_key,
+        note: body.note.as_deref(),
+        items,
+    };
+    Ok(outcome_status(
+        entries::create_entry(&deps, &proof, input).await?,
+    ))
+}
+
+/// Entries in the caller's stores, newest first, 30 per page.
+#[utoipa::path(get, path = "/stock/entries", tag = "inventory", params(EntryListQuery),
+    responses(
+        (status = 200, body = EntryPage),
+        (status = 401, body = ProblemDetails),
+        (status = 404, body = ProblemDetails, description = "Unknown store"),
+        (status = 422, body = ProblemDetails)))]
+pub async fn list_entries(
+    auth: AuthContext,
+    State(deps): State<InventoryDeps>,
+    Query(query): Query<EntryListQuery>,
+) -> Result<Json<EntryPage>, AppError> {
+    let page = entries::list_entries(&deps, &auth, query.store_id, query.cursor.as_deref()).await?;
+    Ok(Json(page))
+}
+
+/// An entry with its unit codes (for reprinting labels).
+#[utoipa::path(get, path = "/stock/entries/{id}", tag = "inventory", params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, body = Entry),
+        (status = 401, body = ProblemDetails),
+        (status = 404, body = ProblemDetails)))]
+pub async fn show_entry(
+    auth: AuthContext,
+    State(deps): State<InventoryDeps>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Entry>, AppError> {
+    Ok(Json(entries::show_entry(&deps, &auth, id).await?))
+}
+
+/// A unit by its printed code, bare (`7K3QX9M`) or as scanned
+/// (`SS1:7K3QX9M`). Codes: 7 symbols of `23456789ABCDEFGHJKMNPQRSTUVWXYZ`,
+/// the last a check symbol (the weighted sum of all 7 symbol indexes,
+/// weights 1..7, is a multiple of 31).
+#[utoipa::path(get, path = "/stock/units/{code}", tag = "inventory",
+    params(("code" = String, Path, example = "SS1:7K3QX9M")),
+    responses(
+        (status = 200, body = UnitDetail),
+        (status = 401, body = ProblemDetails),
+        (status = 404, body = ProblemDetails, description = "Unknown code, or a unit in another store"),
+        (status = 422, body = ProblemDetails, description = "Malformed code or wrong check character")))]
+pub async fn lookup_unit(
+    auth: AuthContext,
+    State(deps): State<InventoryDeps>,
+    Path(code): Path<String>,
+) -> Result<Json<UnitDetail>, AppError> {
+    Ok(Json(units::lookup_unit(&deps, &auth, &code).await?))
+}
+
+/// Takes units out of stock (damaged, expired, gift, …).
+#[utoipa::path(post, path = "/stock/write-offs", tag = "inventory", request_body = CreateWriteOffRequest,
+    responses(
+        (status = 201, body = WriteOff, description = "Created"),
+        (status = 200, body = WriteOff, description = "This idempotency key's write-off, created before"),
+        (status = 401, body = ProblemDetails),
+        (status = 403, body = ProblemDetails, description = "Missing stock.manage"),
+        (status = 404, body = ProblemDetails, description = "Unknown store or unit code"),
+        (status = 409, body = ProblemDetails, description = "A unit isn't in stock in that store (names it and why)"),
+        (status = 422, body = ProblemDetails)))]
+pub async fn create_write_off(
+    proof: StockProof,
+    State(deps): State<InventoryDeps>,
+    Json(body): Json<CreateWriteOffRequest>,
+) -> Result<(StatusCode, Json<WriteOff>), AppError> {
+    let input = NewWriteOff {
+        store_id: body.store_id,
+        idempotency_key: body.idempotency_key,
+        unit_codes: body.unit_codes.iter().map(String::as_str).collect(),
+        reason: &body.reason,
+        note: body.note.as_deref(),
+    };
+    Ok(outcome_status(
+        write_offs::create_write_off(&deps, &proof, input).await?,
+    ))
+}
+
+/// One variant across the caller's stores: price, stock and lots per store.
+#[utoipa::path(get, path = "/stock/variants/{id}", tag = "inventory", params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, body = VariantStock),
+        (status = 401, body = ProblemDetails),
+        (status = 404, body = ProblemDetails)))]
+pub async fn variant_stock(
+    auth: AuthContext,
+    State(deps): State<InventoryDeps>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<VariantStock>, AppError> {
+    Ok(Json(stock::variant_stock(&deps, &auth, id).await?))
+}
+
+/// Variants in stock in the caller's stores (or `store_id`), by product
+/// name, or by expiry with `expiring_within_days`; 30 per page.
+#[utoipa::path(get, path = "/stock/overview", tag = "inventory", params(OverviewQueryParams),
+    responses(
+        (status = 200, body = OverviewPage),
+        (status = 401, body = ProblemDetails),
+        (status = 404, body = ProblemDetails, description = "Unknown store"),
+        (status = 422, body = ProblemDetails)))]
+pub async fn overview(
+    auth: AuthContext,
+    State(deps): State<InventoryDeps>,
+    Query(query): Query<OverviewQueryParams>,
+) -> Result<Json<OverviewPage>, AppError> {
+    let query = OverviewQuery {
+        store_id: query.store_id,
+        search: query.search.as_deref(),
+        expiring_within_days: query.expiring_within_days,
+        cursor: query.cursor.as_deref(),
+    };
+    Ok(Json(stock::overview(&deps, &auth, query).await?))
+}

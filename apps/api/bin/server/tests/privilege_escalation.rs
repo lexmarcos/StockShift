@@ -109,7 +109,12 @@ async fn a_manager_cannot_promote_anyone_or_themselves(pool: PgPool) {
     assert_eq!(selfish.status, StatusCode::CONFLICT, "{}", selfish.body);
     assert_eq!(
         me(&app, &acme.max).await.json()["permissions"],
-        json!(["catalog.manage", "users.manage"])
+        json!([
+            "catalog.manage",
+            "stock.manage",
+            "stores.manage",
+            "users.manage"
+        ])
     );
 }
 
@@ -158,7 +163,13 @@ async fn a_manager_cannot_touch_an_owner(pool: PgPool) {
     assert_eq!(ana.json()["display_name"], "Ana");
     assert_eq!(
         ana.json()["permissions"],
-        json!(["catalog.manage", "roles.manage", "users.manage"])
+        json!([
+            "catalog.manage",
+            "roles.manage",
+            "stock.manage",
+            "stores.manage",
+            "users.manage"
+        ])
     );
 }
 
@@ -257,7 +268,13 @@ async fn an_owner_can_make_and_unmake_owners(pool: PgPool) {
     let (bia_id, bia) = join(&app, &acme.ana, "bia@acme.test", &[&acme.owner_role]).await;
     assert_eq!(
         me(&app, &bia).await.json()["permissions"],
-        json!(["catalog.manage", "roles.manage", "users.manage"])
+        json!([
+            "catalog.manage",
+            "roles.manage",
+            "stock.manage",
+            "stores.manage",
+            "users.manage"
+        ])
     );
 
     let demoted = patch(
@@ -271,7 +288,12 @@ async fn an_owner_can_make_and_unmake_owners(pool: PgPool) {
     assert_eq!(demoted.status, StatusCode::OK, "{}", demoted.body);
     assert_eq!(
         me(&app, &bia).await.json()["permissions"],
-        json!(["catalog.manage", "users.manage"])
+        json!([
+            "catalog.manage",
+            "stock.manage",
+            "stores.manage",
+            "users.manage"
+        ])
     );
 }
 
@@ -281,7 +303,7 @@ async fn an_owner_can_make_and_unmake_owners(pool: PgPool) {
 async fn holding_the_whole_catalog_is_not_being_an_owner(pool: PgPool) {
     let app = support::app(pool);
     let acme = company(&app).await;
-    let body = json!({ "name": "Admin", "permissions": ["catalog.manage", "roles.manage", "users.manage"] });
+    let body = json!({ "name": "Admin", "permissions": ["catalog.manage", "roles.manage", "stock.manage", "stores.manage", "users.manage"] });
     let admin_role = call(&app, Method::POST, "/roles", &acme.ana, Some(body))
         .await
         .json();

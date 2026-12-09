@@ -156,3 +156,25 @@ async fn cross_origin_writes_are_rejected_by_the_server(pool: PgPool) {
 
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
+
+/// A query-string struct derived with `IntoParams` defaults to path
+/// parameters; without `#[into_params(parameter_in = Query)]` the contract
+/// tells the web app to put `cursor` in the path (found on /stock/overview).
+#[test]
+fn every_path_parameter_is_in_its_path() {
+    let spec: Value = serde_json::from_str(&openapi_json()).unwrap();
+    let paths = spec.get("paths").and_then(Value::as_object).unwrap();
+    for (path, item) in paths {
+        for (method, operation) in item.as_object().unwrap() {
+            let parameters = operation.get("parameters").and_then(Value::as_array);
+            for parameter in parameters.into_iter().flatten() {
+                let name = parameter.get("name").and_then(Value::as_str).unwrap();
+                let inside = parameter.get("in").and_then(Value::as_str) == Some("path");
+                assert!(
+                    !inside || path.contains(&format!("{{{name}}}")),
+                    "{method} {path}: `{name}` is declared a path parameter"
+                );
+            }
+        }
+    }
+}

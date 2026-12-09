@@ -1,0 +1,22 @@
+[package]
+name = "inventory-domain"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Pure rules: no sqlx, axum or tokio here (CLAUDE.md "Architecture").
+[dependencies]
+# Store names, lot codes and notes follow the catalog's text rules and its
+# SQL check (catalog_text_ok): one mirror, catalog_domain::FreeText.
+catalog-domain.workspace = true
+kernel.workspace = true
+thiserror.workspace = true
+time.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

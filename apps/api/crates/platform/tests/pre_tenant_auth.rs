@@ -202,7 +202,13 @@ async fn owner_holds_every_permission_in_the_catalog(pool: PgPool) {
 
     assert_eq!(
         permissions,
-        ["catalog.manage", "roles.manage", "users.manage"]
+        [
+            "catalog.manage",
+            "roles.manage",
+            "stock.manage",
+            "stores.manage",
+            "users.manage"
+        ]
     );
 }
 
@@ -215,8 +221,17 @@ async fn members_get_only_their_roles_permissions(pool: PgPool) {
     let manager = resolve(&pool, &token(2)).await.unwrap().2;
     let seller = resolve(&pool, &token(3)).await.unwrap().2;
 
-    // catalog.manage: default manager grant since migration 0009.
-    assert_eq!(manager, ["catalog.manage", "users.manage"]);
+    // catalog.manage: default manager grant since migration 0009;
+    // stock.manage and stores.manage since 0012.
+    assert_eq!(
+        manager,
+        [
+            "catalog.manage",
+            "stock.manage",
+            "stores.manage",
+            "users.manage"
+        ]
+    );
     assert!(
         seller.is_empty(),
         "seller has no permissions yet: {seller:?}"

@@ -31,7 +31,10 @@ const REACT_VENDOR_MODULES =
 const TAILSCALE_HOSTS = [".ts.net"]
 
 // Tests that run real WebAssembly (see the "wasm" test project below).
-const WASM_TESTS = ["src/lib/zxing-detector.repo.test.ts"]
+const WASM_TESTS = [
+  "src/lib/zxing-detector.repo.test.ts",
+  "src/components/labels/label-round-trip.repo.test.ts",
+]
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -51,9 +54,18 @@ export default defineConfig(({ mode }) => ({
     devWorkerReset(),
   ],
   resolve: {
-    alias: {
-      "@": resolve(import.meta.dirname, "./src"),
-    },
+    alias: [
+      { find: "@", replacement: resolve(import.meta.dirname, "./src") },
+      // jsPDF's optional HTML/SVG helpers, never used by the labels: a stub
+      // instead of three chunks the service worker would precache.
+      {
+        find: /^(html2canvas|dompurify|canvg)$/,
+        replacement: resolve(
+          import.meta.dirname,
+          "./src/lib/jspdf-unused-modules.ts"
+        ),
+      },
+    ],
   },
   build: {
     rolldownOptions: {
@@ -75,6 +87,11 @@ export default defineConfig(({ mode }) => ({
     setupFiles: ["./src/testing/setup-tests.ts"],
     // Room for several 5 s findBy waits (setup-tests.ts) on a loaded machine.
     testTimeout: 15_000,
+    // One jsdom worker per core (12 here) took ~4 GB; with Rust builds and
+    // other agents running, the 15 GB machine ran out of memory and the
+    // desktop session was killed (2026-12-09). Four workers keep the suite
+    // fast enough and the memory bounded.
+    maxWorkers: 4,
     projects: [
       {
         extends: true,
