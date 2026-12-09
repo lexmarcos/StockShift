@@ -1,4 +1,5 @@
 import {
+  BarcodeScanIcon,
   SquareLock02Icon,
   UserGroupIcon,
   UserShield01Icon,
@@ -37,6 +38,16 @@ function adminItems(user: Pick<MeResponse, "permissions">) {
   return items
 }
 
+// Temporary, until a real screen scans (see paths.account.scannerTest).
+const TOOLS: readonly NavigationItem[] = [
+  {
+    label: "Testar leitor",
+    description: "Ler códigos de barras e etiquetas com a câmera",
+    icon: BarcodeScanIcon,
+    to: paths.account.scannerTest.getHref(),
+  },
+]
+
 const SECURITY: readonly NavigationItem[] = [
   {
     label: "Alterar senha",
@@ -62,6 +73,7 @@ export default function AccountRoute() {
       {admin.length > 0 && (
         <NavigationList label="Administração" items={admin} />
       )}
+      <NavigationList label="Ferramentas" items={TOOLS} />
       <NavigationList label="Segurança" items={SECURITY} />
       <LogoutButton />
     </Page>

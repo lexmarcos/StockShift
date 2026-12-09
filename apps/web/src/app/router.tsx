@@ -86,6 +86,11 @@ export function createRoutes({
                   path: paths.account.roles.path,
                   lazy: () => lazyRoute(() => import("./routes/account/roles")),
                 },
+                {
+                  path: paths.account.scannerTest.path,
+                  lazy: () =>
+                    lazyRoute(() => import("./routes/account/scanner-test")),
+                },
               ],
             },
             // Outside the shell: the forced change must offer no way around

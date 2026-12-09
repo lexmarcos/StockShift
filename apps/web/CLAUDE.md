@@ -25,12 +25,12 @@ src/
       components/
       hooks/  stores/  types/  utils/   # only the ones the feature needs
   hooks/                 # shared hooks
-  lib/                   # preconfigured libs: api-client, react-query, auth, authorization, toasts
+  lib/                   # preconfigured libs: api-client, react-query, auth, authorization, toasts, service-worker, barcode-decoder
   stores/                # global zustand stores
   testing/               # MSW server, FakeAuthApi, renderApp, fakes
   types/                 # openapi.ts (generated) + api.ts (named DTO aliases)
-  utils/                 # shared pure functions
-build/                   # Vite build guards (login bundle budget), tested by vitest
+  utils/                 # shared pure functions (gtin.ts: GTIN check digits)
+build/                   # Vite build guards (login bundle budget) and the service worker policy (pwa.ts), tested by vitest
 ```
 
 ### Import rules
@@ -89,7 +89,7 @@ build/                   # Vite build guards (login bundle budget), tested by vi
 - `lib/authorization.tsx`: `PERMISSIONS` (codes the web checks), `hasPermission(user, code)` and `<RequirePermission permission>` (a page someone without the permission reaches shows "Você não tem acesso a esta página" with a way back to Conta). Client checks are UX only — the Rust API enforces. A list answering 403 (permission removed mid-session) reloads `/auth/me` and shows the same message (`features/access/components/list-states.tsx`).
 - Error boundaries at three levels: app (root route `ErrorBoundary` = `app/route-error.tsx`, plus `HydrateFallback` while the first chunk loads), route (`ErrorBoundary` export), and section (wrap independent widgets so one failure doesn't break the page).
 - `config/env.ts` validates `VITE_APP_*` variables with zod and fails fast listing the bad keys.
-- **Toasts**: Base UI toast via shadcn `ui/toast.tsx` (local fixes: anchored at the top so it never covers bottom-pinned actions, 16px on phones, pt-BR labels, `ease-fluid`, reduced motion). The app creates one manager (`createToasts()` in `lib/toasts.tsx`) and passes it to `AppProvider`; screens call `useShowToast()({ tone, title })`, code outside React `showToast(notifier, notice)`. Warning/error tones are announced urgently. Tests find toasts with `findToast` / `queryToasts` (`testing/find-toast.ts`).
+- **Toasts**: Base UI toast via shadcn `ui/toast.tsx` (local fixes: anchored at the top so it never covers bottom-pinned actions, 16px on phones, pt-BR labels, `ease-fluid`, reduced motion). The app creates one manager (`createToasts()` in `lib/toasts.tsx`) and passes it to `AppProvider`; screens call `useShowToast()({ tone, title })`, code outside React `showToast(notifier, notice)`. Warning/error tones are announced urgently. An action toast stays 8 s, or until answered with `action.persistent` ("Atualizar"). Tests find toasts with `findToast` / `queryToasts` (`testing/find-toast.ts`).
 - Links that look like buttons are real links: `<Link className={buttonVariants(...)}>`. `Button render={<Link />}` makes Base UI announce them as `role="button"`.
 
 ## shadcn/ui Components
@@ -143,9 +143,42 @@ Project setup (`components.json`): style `base-luma`, base **Base UI** (custom t
 - `bun run check` = `typecheck` (`tsc -b`, TypeScript 7) + `lint` (oxlint `--type-aware --deny-warnings`) + `format:check` + `test` + `build`.
 - `scripts/check.sh` runs it from any shell. The Claude Code hook `.claude/hooks/guard-commit.sh` runs it before every `git commit` Claude makes with changes under `apps/web` and blocks the commit on failure. Commits typed by hand bypass the hook — run `scripts/check.sh` yourself.
 - Commits that change `lint/`, `.oxlintrc.json`, `tsconfig*.json`, `.oxfmtrc.json`, `scripts/`, the `scripts` block of `package.json`, or modify/delete an existing test are reported: the hook passes the list to Claude, which names each file and the reason in its summary to the user.
-- **Bundle budget** (`build/login-bundle-budget.ts`, a Vite plugin, so `bun run build` and therefore `check` enforce it): the initial JS of `/entrar` and of `/criar-conta` — entry chunk + route chunk + their static imports — must stay under `LOGIN_INITIAL_JS_BUDGET_GZIP` (205 kB gzip each; 196.5 kB at introduction) and contain no `SHELL_ONLY_MODULES` (`components/layouts/*`, `ui/sidebar`, `ui/tooltip`). The build prints both sizes. Raise the budget only for something the login really needs, and say so in the commit. `vite.config.ts` puts react, react-dom, scheduler and react-router in a `react-vendor` chunk that survives app deploys in the browser cache; don't widen it to all of `node_modules` (signed-in-only libraries would join the login's JS).
+- **Bundle budget** (`build/login-bundle-budget.ts`, a Vite plugin, so `bun run build` and therefore `check` enforce it): the initial JS of `/entrar` and of `/criar-conta` — entry chunk + route chunk + their static imports — must stay under `LOGIN_INITIAL_JS_BUDGET_GZIP` (205 kB gzip each; 196.5 kB at introduction) and contain no `SHELL_ONLY_MODULES` (`components/layouts/*`, `ui/sidebar`, `ui/tooltip`) nor `SCANNER_ONLY_MODULES` (`components/scanner/*`, `lib/barcode-decoder`, `lib/zxing-detector`, `barcode-detector`, `zxing-wasm`). The build prints both sizes. Raise the budget only for something the login really needs, and say so in the commit. `vite.config.ts` puts react, react-dom, scheduler and react-router in a `react-vendor` chunk that survives app deploys in the browser cache; don't widen it to all of `node_modules` (signed-in-only libraries would join the login's JS).
 - Typecheck must be `tsc -b`: the root `tsconfig.json` has `"files": []`, so `tsc --noEmit` checks nothing and passes on type errors.
 - Linter is oxlint, not ESLint: typescript-eslint doesn't support TS 7. Type-aware rules come from `oxlint-tsgolint` (built on typescript-go).
+
+## PWA
+
+The app installs on phones ("Adicionar à tela de início" / "Instalar app").
+
+- **Manifest**: static `public/manifest.webmanifest` (pt-BR, `standalone`, `start_url`/`scope` `/`, colors = light `--background`), icons in `public/icons/` (192/512 plain and maskable, 180 px opaque `apple-touch-icon`), iOS and `theme-color` (light/dark) tags in `index.html`. `src/pwa-manifest.repo.test.ts` checks fields, icon sizes and colors against `index.css`. Icons are drawn from the logo mark by `scripts/generate-pwa-icons.py` (Pillow); rerun it after changing the mark or `--primary`.
+- **Service worker**: vite-plugin-pwa (Workbox `generateSW`), policy in `build/pwa.ts`, built only by `vite build` and registered only in production builds (`app/index.tsx`, after `load`, from its own chunk): dev and tests have none. It **precaches** the built shell (`js, css, html, svg, png, webmanifest, woff2`), serves the precached `index.html` for navigations (offline too), and caches the decoder's `.wasm` at runtime after first use (CacheFirst). It **never answers or caches `/api`** (authenticated, per-user data): navigations under the API prefix are on `navigateFallbackDenylist`, and no runtime route matches it. `build/pwa.test.ts` runs Workbox's own route matching against API URLs; never add a runtime route for `/api`.
+- **Updates** (`lib/service-worker.ts`): a new version installs in the background and waits (`skipWaiting: false`). The app shows a persistent toast "Nova versão disponível" with "Atualizar"; only that button activates it and reloads (`controllerchange`). Never reload on your own: the user may be mid-form. The app checks for a new version whenever it comes back to the screen.
+- **Offline**: the shell opens from the precache; the session check is paused by TanStack while offline, so the guards show `FullScreenOffline` ("Sem internet…") and continue when the connection returns. Lie-fi ends in the usual "Sem conexão com o servidor" error.
+- Production hosting (not in this repo yet) must serve `sw.js` and `index.html` with `Cache-Control: no-cache`, hashed `/assets/*` as immutable, `Permissions-Policy` allowing `camera=(self)`, and a CSP (if any) with `'wasm-unsafe-eval'` for the decoder.
+
+## Camera scanner
+
+`<BarcodeScanner open onClose onDetected={({ format, value }) => …} formats={["qr_code", "ean_13", "ean_8", "upc_a"]} />` from `components/scanner/barcode-scanner.tsx` (lazy: its code loads the first time it opens; the build fails if it reaches `/entrar`).
+
+- `ResponsiveOverlay fullscreen` (full screen on phones, dialog on desktop), X to close; footer "Digitar código" (manual entry, always available) and "Lanterna" when the camera has a torch (Android Chrome; iPhone browsers don't expose it).
+- Rear camera (`facingMode: environment`, 720p), ~5 frames/s, one decode at a time. `onDetected` fires once per code in view (a code counts again after 2 s out of view); vibration on Android, viewfinder flash + "Lido: …" (`aria-live`) everywhere. The caller decides whether to close.
+- Every track is stopped on close, unmount, page hidden and when switching to manual entry; a camera granted after close is stopped on arrival.
+- States (pt-BR, with the way out): permission denied (how to allow it on iPhone/Android, "Tentar de novo"), no camera, camera busy/stopped, insecure page (camera needs HTTPS), decoding unsupported.
+- Decoding (`lib/barcode-decoder.ts`, the project's interface): native `BarcodeDetector` when it reads all requested formats (Android Chrome); otherwise `barcode-detector`'s ponyfill on `zxing-wasm` (`lib/zxing-detector.ts`, dynamic import, `.wasm` self-hosted — never the jsDelivr default). Product barcodes are reported only with a valid GTIN check digit (`utils/gtin.ts`); a UPC-A read as EAN-13 with a leading 0 is reported as its 12-digit `upc_a`; `itf` only as GTIN-14.
+- Tests: `FakeCamera` / `FakeMediaStream(Track)` / `FakeBarcodeReader` (`testing/fake-camera.ts`); `lib/zxing-detector.repo.test.ts` decodes the PNG fixtures in `components/scanner/fixtures/` with the real wasm.
+- `/conta/leitor` ("Testar leitor", under Conta › Ferramentas) is a **temporary** page to try the scanner on a phone; delete it (route, path, Conta link) once a real screen scans.
+
+### HTTPS on a phone
+
+Browsers only give the camera to secure pages: `http://192.168.x.x:5173` gets "A câmera só funciona em conexão segura". With Tailscale on the computer and the phone:
+
+1. `bun run dev` (or `bun run build && bun run preview`).
+2. On the computer: `tailscale serve --bg 5173` (preview: `4173`). It prints `https://<machine>.<tailnet>.ts.net`, with a real certificate, reachable only from your tailnet.
+3. Add that origin to `apps/api/.env` `ALLOWED_ORIGINS` (`https://<machine>.<tailnet>.ts.net`) and restart the API, or logins fail the CSRF check.
+4. Open the URL on the phone (Tailscale app connected). `vite.config.ts` already allows `*.ts.net` hosts (`server.allowedHosts`, `preview.allowedHosts`). `tailscale serve reset` stops it.
+
+Without Tailscale: a local CA (`mkcert`) and `vite --https` work too, but the phone must trust the CA (installing a profile on iOS), which is more steps. Service workers also need HTTPS, so the install and offline flow are tested the same way (on a preview build).
 
 ## Logging
 
@@ -182,7 +215,7 @@ Rules:
 
 - **Sections are one config.** `config/navigation.ts` `NAV_SECTIONS`: `{ label (one pt-BR word), icon, path, permission? }`. The tab bar (`components/layouts/tab-bar.tsx`, below `lg`) and the sidebar (`app-sidebar.tsx`, from `lg`) both render `visibleSections(NAV_SECTIONS, user.permissions)`; a section is selected on its own path and the paths below it (`isInSection`). Today: "Início" and "Conta". Selected = `aria-current="page"` + pill behind the icon + heavier label.
 - **The shell loads after login.** `AppShell` (and everything only it uses: `ui/sidebar`, `ui/tooltip`, tab bar) is its own chunk, fetched by `app/lazy-shell.tsx` only once `ProtectedRoute` has a user — an anonymous visit to `/` goes to `/entrar` without it — or as soon as `GuestRoute` sees a user (just logged in), in parallel with the next page's chunk. Never import `components/layouts/*` from the router, providers, `lib/` or auth screens; the build fails if it reaches `/entrar` (see "Bundle budget"). Not `React.lazy`/`Suspense` on purpose: once a Suspense fallback shows, React may hold the content back up to 300ms (`FALLBACK_THROTTLE_MS`), even when the chunk comes from the browser cache. While loading: the guard's `FullScreenLoading` (no jump); a failed chunk (old tab after a deploy) throws to `RouteError` ("Recarregue a página"). `GuestRoute` keeps that spinner up while its redirect loads the next page. Tests: `renderApp` imports the shell up front (pass `loadShell` to hold or fail it, `app/app-shell-loading.test.tsx`).
-- `AppShell` is a layout route inside `ProtectedRoute` around `/`, `/conta`, `/conta/usuarios`, `/conta/papeis`. Outside it: `/entrar`, `/criar-conta` and `/conta/senha` (forced change: no way around it; voluntary change: the same focused task, with "Cancelar" back to `redirectTo`). The page keeps its place in the tree when the viewport crosses `lg`, so it keeps its state.
+- `AppShell` is a layout route inside `ProtectedRoute` around `/`, `/conta`, `/conta/usuarios`, `/conta/papeis`, `/conta/leitor`. Outside it: `/entrar`, `/criar-conta` and `/conta/senha` (forced change: no way around it; voluntary change: the same focused task, with "Cancelar" back to `redirectTo`). The page keeps its place in the tree when the viewport crosses `lg`, so it keeps its state.
 - `components/layouts/page.tsx` `Page`: `h1`, browser title, optional back link and `primaryAction` (sticky above the tab bar below `lg`, next to the title from `lg`). Pages render inside the shell's `<main>`; they don't render their own.
 - The shadcn `Sidebar` carries local fixes: no mobile Sheet mode (the tab bar covers phones), no `SidebarTrigger`, CSS variables without casts (`types/react-css-variables.d.ts`).
 - **Conta** (`/conta`): profile (name, e-mail, company), "Administração" with "Usuários" (`users.manage`) and "Papéis" (`roles.manage`), "Alterar senha" (`redirectTo=/conta`), "Sair".

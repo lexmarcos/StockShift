@@ -3,9 +3,11 @@ import { resolve } from "node:path"
 
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
-import { defineConfig, type ProxyOptions } from "vite"
+import { defineConfig, loadEnv, type ProxyOptions } from "vite"
+import { VitePWA } from "vite-plugin-pwa"
 
 import { loginBundleBudget } from "./build/login-bundle-budget.ts"
+import { DEFAULT_API_BASE, pwaOptions } from "./build/pwa.ts"
 
 // The web calls same-origin `/api/...`; the dev server forwards it to the
 // Rust API without the prefix. Same origin = no CORS and a first-party
@@ -23,9 +25,26 @@ const apiProxy: Record<string, ProxyOptions> = {
 const REACT_VENDOR_MODULES =
   /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/
 
+// Phone testing needs HTTPS for the camera: `tailscale serve` puts the dev
+// server behind https://<machine>.<tailnet>.ts.net (CLAUDE.md "HTTPS on a
+// phone"). Vite refuses unknown Host headers, so allow that domain only.
+const TAILSCALE_HOSTS = [".ts.net"]
+
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [react(), tailwindcss(), loginBundleBudget()],
+export default defineConfig(({ mode }) => ({
+  plugins: [
+    react(),
+    tailwindcss(),
+    loginBundleBudget(),
+    // Builds the service worker (production only; dev and tests have none).
+    VitePWA(
+      pwaOptions({
+        apiBase:
+          loadEnv(mode, import.meta.dirname, "VITE_APP_").VITE_APP_API_URL ??
+          DEFAULT_API_BASE,
+      })
+    ),
+  ],
   resolve: {
     alias: {
       "@": resolve(import.meta.dirname, "./src"),
@@ -44,8 +63,8 @@ export default defineConfig({
       },
     },
   },
-  server: { proxy: apiProxy },
-  preview: { proxy: apiProxy },
+  server: { proxy: apiProxy, allowedHosts: TAILSCALE_HOSTS },
+  preview: { proxy: apiProxy, allowedHosts: TAILSCALE_HOSTS },
   test: {
     environment: "jsdom",
     setupFiles: ["./src/testing/setup-tests.ts"],
@@ -55,4 +74,4 @@ export default defineConfig({
       "build/**/*.test.ts",
     ],
   },
-})
+}))
