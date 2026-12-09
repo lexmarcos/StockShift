@@ -34,13 +34,9 @@ export type StoredProduct = {
 
 export type StoredCategory = NamedRef & { parent_id: string | null }
 
-/** Case- and accent-insensitive key, as the API compares names. */
+/** Case-insensitive key, as the contract compares names. */
 export function nameKey(name: string): string {
-  return name
-    .trim()
-    .toLocaleLowerCase("pt-BR")
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
+  return name.trim().toLocaleLowerCase("pt-BR")
 }
 
 /** GS1 check: digits only, 8/12/13/14 long, valid check digit. */

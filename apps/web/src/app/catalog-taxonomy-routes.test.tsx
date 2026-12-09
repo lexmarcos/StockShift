@@ -1,16 +1,19 @@
 import { screen, waitFor, within } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it } from "vitest"
 
 import { actionNames, chooseAction } from "@/testing/access-fixtures"
 import {
   catalogSession,
   openCatalog,
+  preloadCatalogRoutes,
   rowNamed,
 } from "@/testing/catalog-fixtures"
 import { findToast } from "@/testing/find-toast"
 import type { Device } from "@/testing/render-app"
 
 const DEVICES: Device[] = ["phone", "desktop"]
+
+beforeAll(preloadCatalogRoutes)
 
 describe("brands", () => {
   it("offers the suggested brands when there are none, naming them", async () => {

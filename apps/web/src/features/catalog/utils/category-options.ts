@@ -1,0 +1,36 @@
+import type { SelectOption } from "@/components/responsive-select/responsive-select"
+
+import type { CategoryNode } from "../types"
+
+/** The separator between a category and its subcategory on screen. */
+export const CATEGORY_SEPARATOR = " › "
+
+/**
+ * The tree as one flat pick list, each subcategory right after its parent:
+ * "Perfumes", "Perfumes › Feminino", "Perfumes › Masculino", "Sabonetes".
+ *
+ * @example categoryOptions(tree)
+ */
+export function categoryOptions(tree: readonly CategoryNode[]): SelectOption[] {
+  return tree.flatMap((category) => [
+    { value: category.id, label: category.name },
+    ...category.children.map((child) => ({
+      value: child.id,
+      label: `${category.name}${CATEGORY_SEPARATOR}${child.name}`,
+    })),
+  ])
+}
+
+/**
+ * "Perfumes › Feminino" for a product's category (with its parent), or
+ * just "Sabonetes".
+ *
+ * @example categoryPath({ name: "Feminino", parent: { name: "Perfumes" } }) // "Perfumes › Feminino"
+ */
+export function categoryPath(category: {
+  name: string
+  parent?: { name: string } | null
+}): string {
+  if (!category.parent) return category.name
+  return `${category.parent.name}${CATEGORY_SEPARATOR}${category.name}`
+}
