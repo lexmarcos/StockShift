@@ -213,10 +213,10 @@ pub(crate) async fn login(
     let token = SessionToken::generate()?;
     if !deps
         .store
-        .open_session(record.user_id, &token.hash(), now)
+        .open_session(record.user_id, &record.password_hash, &token.hash(), now)
         .await?
     {
-        return fail().await; // disabled between the check and the insert
+        return fail().await; // disabled or reset between the check and the insert
     }
     deps.store
         .record_login_attempt(email.as_str(), input.ip, true)

@@ -110,22 +110,30 @@ impl AuthStore {
         .transpose()
     }
 
-    /// Opens a session for an active user. `Ok(false)` when the user is
-    /// missing or disabled (the function raises P0002), so a user disabled
-    /// between the password check and this call still can't get in.
+    /// Opens a session for an active user whose stored hash is still
+    /// `verified`, the one the password was checked against. `Ok(false)`
+    /// when the user is missing, disabled or got a new password meanwhile
+    /// (the function raises P0002), so a user disabled or reset between the
+    /// password check and this call still can't get in (migration 0007).
+    ///
+    /// ```ignore
+    /// let opened = store.open_session(record.user_id, &record.password_hash, &token.hash(), now).await?;
+    /// ```
     pub async fn open_session(
         &self,
         user_id: UserId,
+        verified: &PasswordHash,
         session: &TokenHash,
         now: OffsetDateTime,
     ) -> Result<bool, DbError> {
         let expires_at = session_expiry(now)?;
         let mut tx = self.begin().await?;
-        let result = sqlx::query("SELECT auth_create_session($1, $2, $3, $4)")
+        let result = sqlx::query("SELECT auth_create_session($1, $2, $3, $4, $5)")
             .bind(Uuid::now_v7())
             .bind(user_id.as_uuid())
             .bind(session.as_bytes().as_slice())
             .bind(expires_at)
+            .bind(verified.as_str())
             .execute(&mut *tx)
             .await;
         match result {

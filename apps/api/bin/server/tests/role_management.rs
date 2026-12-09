@@ -232,6 +232,39 @@ async fn the_owner_role_is_immutable_and_defaults_are_kept(pool: PgPool) {
     assert_eq!(roles.as_array().unwrap().len(), 4);
 }
 
+/// Any permissions edit of the owner role is the same 409, including sets
+/// that would change no row (it has none, so `[]` used to answer 200).
+#[sqlx::test(migrations = "../../migrations")]
+async fn every_owner_role_permissions_edit_is_the_same_409(pool: PgPool) {
+    let app = support::app(pool);
+    let ana = owner(&app).await;
+    let owner_role = system_role(&app, &ana, "owner").await;
+    let before = get(&app, "/roles", &ana).await.body;
+
+    let mut bodies = Vec::new();
+    for permissions in [
+        json!([]),
+        json!(["users.manage"]),
+        json!(["roles.manage", "users.manage"]),
+    ] {
+        let body = json!({ "permissions": permissions });
+        let reply = patch_role(&app, &ana, &owner_role, body.clone()).await;
+        assert_eq!(reply.status, StatusCode::CONFLICT, "{body}: {}", reply.body);
+        bodies.push(reply.body);
+    }
+    let renamed_too = json!({ "name": "Dono", "permissions": [] });
+    let renamed = patch_role(&app, &ana, &owner_role, renamed_too).await;
+    assert_eq!(renamed.status, StatusCode::CONFLICT, "{}", renamed.body);
+
+    bodies.dedup();
+    assert_eq!(bodies.len(), 1, "409 bodies differ: {bodies:?}");
+    assert!(
+        bodies[0].contains("its permissions can't be edited"),
+        "{bodies:?}"
+    );
+    assert_eq!(get(&app, "/roles", &ana).await.body, before);
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn only_unassigned_roles_can_be_deleted(pool: PgPool) {
     let app = support::app(pool);

@@ -152,8 +152,21 @@ echo "ok   disabled member's session answers 401"
 write 401 /auth/login "$MEMBER_JAR" "{\"email\":\"$MEMBER_EMAIL\",\"password\":\"$MEMBER_PASSWORD\"}"
 api POST 204 "/users/$MEMBER_ID/enable" "$SIGNUP_JAR" >/dev/null
 [[ "$(me_status "$MEMBER_JAR")" == 401 ]] || fail "enabling revived the old session"
+# Lock the member out (the disabled login above already counted once), then
+# a reset must let them in at once: guesses at a replaced password don't count.
+for attempt in $(seq 1 10); do
+  status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Origin: $ORIGIN" -H "X-Forwarded-For: $CLIENT_IP" \
+    -H 'Content-Type: application/json' -d "{\"email\":\"$MEMBER_EMAIL\",\"password\":\"wrong-$MEMBER_PASSWORD\"}" \
+    "$BASE_URL/auth/login")"
+  [[ "$status" == 429 ]] && break
+  [[ "$status" == 401 ]] || fail "wrong-password login $attempt returned $status, expected 401 or 429"
+done
+[[ "$status" == 429 ]] || fail "the member was never locked out"
+write 429 /auth/login "$MEMBER_JAR" "{\"email\":\"$MEMBER_EMAIL\",\"password\":\"$MEMBER_PASSWORD\"}"
+echo "ok   member locked out, even for the right password"
 RESET_PASSWORD="$(api POST 200 "/users/$MEMBER_ID/password-reset" "$SIGNUP_JAR" | jq -r .temporary_password)"
 write 204 /auth/login "$MEMBER_JAR" "{\"email\":\"$MEMBER_EMAIL\",\"password\":\"$RESET_PASSWORD\"}"
+echo "ok   a reset lifted the lockout"
 RESET_TOKEN="$(awk '$6 == "stockshift_session" { print $7 }' "$MEMBER_JAR")"
 [[ "$(must_change "$MEMBER_JAR")" == true ]] || fail "a reset password did not require a change"
 echo "ok   reset issued a new temporary password"
@@ -163,6 +176,22 @@ status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evi
   -H 'Content-Type: application/json' -d '{}' "$BASE_URL/auth/login")"
 [[ "$status" == 403 ]] || fail "cross-origin POST /auth/login returned $status, expected 403"
 echo "ok   cross-origin write -> 403"
+
+OWNER_ROLE="$(api GET 200 /roles "$SIGNUP_JAR" | jq -r '.[] | select(.system_key == "owner") | .id')"
+api PATCH 409 "/roles/$OWNER_ROLE" "$SIGNUP_JAR" '{"permissions":[]}' | jq -e '.status == 409' >/dev/null \
+  || fail "emptying the owner role's permissions was not a problem+json 409"
+
+# An unusable X-Forwarded-For falls back to the peer and is logged, truncated.
+# Malformed email: answered 401 without recording an attempt for 127.0.0.1.
+BAD_FORWARDED="not-an-ip-$(printf 'x%.0s' $(seq 1 200))"
+status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Origin: $ORIGIN" -H "X-Forwarded-For: $BAD_FORWARDED" \
+  -H 'Content-Type: application/json' -d '{"email":"not-an-email","password":"x"}' "$BASE_URL/auth/login")"
+[[ "$status" == 401 ]] || fail "login with an invalid X-Forwarded-For returned $status, expected 401"
+jq -e 'select(.level == "WARN" and .fields.entry_len? == 210 and (.fields.entry | length) == 64
+  and .fields.peer == "127.0.0.1")' "$LOG_FILE" >/dev/null \
+  || fail "no truncated warning for the invalid X-Forwarded-For entry"
+grep -qF "$BAD_FORWARDED" "$LOG_FILE" && fail "the full X-Forwarded-For entry reached the log"
+echo "ok   invalid X-Forwarded-For -> peer fallback, warning with a truncated entry"
 
 # Signup limit: this run's signup already counts; invalid signups (422, no
 # hashing) count too, until the limit answers 429 with Retry-After.

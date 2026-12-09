@@ -27,6 +27,8 @@ sqlx.workspace = true
 tower = { workspace = true, features = ["util"] }
 # Paused clock for the pruning ticker test.
 tokio = { workspace = true, features = ["test-util"] }
+# Captures log output where a test asserts that a warning is emitted.
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

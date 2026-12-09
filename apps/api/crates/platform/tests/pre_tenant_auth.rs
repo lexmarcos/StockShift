@@ -273,16 +273,37 @@ async fn create_session_refuses_a_disabled_user(pool: PgPool) {
         .unwrap();
 
     let mut tx = as_app(&pool).await;
-    let opened = sqlx::query("SELECT auth_create_session($1, $2, $3, now() + interval '1 day')")
-        .bind(Uuid::now_v7())
-        .bind(company.owner_id)
-        .bind(token(9))
-        .execute(&mut *tx)
-        .await;
+    let opened =
+        sqlx::query("SELECT auth_create_session($1, $2, $3, now() + interval '1 day', $4)")
+            .bind(Uuid::now_v7())
+            .bind(company.owner_id)
+            .bind(token(9))
+            .bind(FAKE_HASH)
+            .execute(&mut *tx)
+            .await;
 
     assert_eq!(
         opened.err().as_ref().and_then(sql_state).as_deref(),
         Some("P0002")
+    );
+}
+
+/// 0007 changed the signature to take the verified hash; the old one must
+/// be gone, or the app could still open a session without that check.
+#[sqlx::test(migrations = "../../migrations")]
+async fn create_session_has_only_the_hash_checking_signature(pool: PgPool) {
+    let signatures: Vec<(String,)> = sqlx::query_as(
+        "SELECT pg_get_function_identity_arguments(oid) FROM pg_proc
+         WHERE proname = 'auth_create_session'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(signatures.len(), 1, "{signatures:?}");
+    assert!(
+        signatures[0].0.ends_with("p_verified_hash text"),
+        "{signatures:?}"
     );
 }
 

@@ -42,19 +42,46 @@ where
         let peer = peer.ip();
         let ip = match ClientIpSource::from_ref(state) {
             ClientIpSource::Peer => peer,
-            ClientIpSource::LastForwardedFor => last_forwarded_for(&parts.headers).unwrap_or(peer),
+            ClientIpSource::LastForwardedFor => forwarded_or_peer(&parts.headers, peer),
         };
         Ok(Self(ip))
     }
 }
 
-/// The rightmost entry across every `X-Forwarded-For` header.
-fn last_forwarded_for(headers: &HeaderMap) -> Option<IpAddr> {
-    headers
-        .get_all("x-forwarded-for")
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .flat_map(|value| value.split(','))
-        .next_back()
-        .and_then(|entry| entry.trim().parse().ok())
+/// Longest prefix of an invalid entry that reaches the log: the header is
+/// client-influenced and may be huge.
+const LOGGED_ENTRY_CHARS: usize = 64;
+
+/// The last `X-Forwarded-For` entry, or the peer when there is none or it
+/// isn't an IP. An invalid entry means the proxy in front isn't setting the
+/// header as we expect (or isn't there): warn, so it doesn't go unnoticed
+/// that every such client now shares the proxy's limit.
+fn forwarded_or_peer(headers: &HeaderMap, peer: IpAddr) -> IpAddr {
+    let Some(entry) = last_forwarded_for(headers) else {
+        return peer;
+    };
+    match entry.parse() {
+        Ok(ip) => ip,
+        Err(_) => {
+            let shown: String = entry.chars().take(LOGGED_ENTRY_CHARS).collect();
+            tracing::warn!(
+                entry = %shown,
+                entry_len = entry.len(),
+                %peer,
+                "invalid X-Forwarded-For entry; using the TCP peer as client IP"
+            );
+            peer
+        }
+    }
+}
+
+/// The rightmost entry, trimmed: the end of the last `X-Forwarded-For`
+/// header, where our proxy appends. Read lossily, so a header that isn't
+/// visible ASCII is an invalid entry rather than skipped (skipping would
+/// fall back to an earlier, client-written header).
+fn last_forwarded_for(headers: &HeaderMap) -> Option<String> {
+    let last = headers.get_all("x-forwarded-for").iter().next_back()?;
+    let text = String::from_utf8_lossy(last.as_bytes());
+    let entry = text.rsplit(',').next().unwrap_or_default();
+    Some(entry.trim().to_owned())
 }
