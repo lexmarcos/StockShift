@@ -13,7 +13,8 @@ type CopyState = "idle" | "copied" | "failed"
  * @example if (!(await copyText(password))) showManualHint()
  */
 export async function copyText(text: string): Promise<boolean> {
-  if (!("clipboard" in navigator)) return false
+  // A missing Clipboard API (plain HTTP) throws here too: lib.dom types it
+  // as always present, so the catch is the check.
   try {
     await navigator.clipboard.writeText(text)
     return true

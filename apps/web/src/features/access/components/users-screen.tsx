@@ -6,7 +6,6 @@ import {
   UserCheck01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { useState } from "react"
 
 import type { MenuAction } from "@/components/action-menu/action-menu"
 import { Page } from "@/components/layouts/page"
@@ -17,6 +16,7 @@ import type { RoleView, UserView } from "@/types/api"
 
 import { useRoles } from "../api/get-roles"
 import { useUsers } from "../api/get-users"
+import { useOverlayTask } from "../hooks/use-overlay-task"
 import { useToggleAccess } from "../hooks/use-toggle-access"
 import { ListFailure, ListSkeleton } from "./list-states"
 import {
@@ -70,18 +70,6 @@ export function userActions(
       onSelect: () => handlers.toggle(user),
     },
   ]
-}
-
-function useUserTask() {
-  const [task, setTask] = useState<UserTask | null>(null)
-  const [open, setOpen] = useState(false)
-  const start = (next: UserTask) => {
-    setTask(next)
-    setOpen(true)
-  }
-  // Unmounting the task drops whatever it held (a temporary password).
-  const overlay = { open, onOpenChange: setOpen, onClosed: () => setTask(null) }
-  return { task, start, overlay }
 }
 
 /**
@@ -143,7 +131,7 @@ function UsersList({
 export function UsersScreen() {
   const me = useUser()
   const roles = useRoles()
-  const { task, start, overlay } = useUserTask()
+  const { task, key, start, overlay } = useOverlayTask<UserTask>()
   const roleList: readonly RoleView[] = roles.data ?? []
   return (
     <Page
@@ -155,10 +143,11 @@ export function UsersScreen() {
     >
       <UsersList selfId={me.user_id} start={start} />
       {task?.kind === "create" && (
-        <CreateUserOverlay {...overlay} roles={roleList} />
+        <CreateUserOverlay key={key} {...overlay} roles={roleList} />
       )}
       {task?.kind === "edit" && (
         <EditUserOverlay
+          key={key}
           {...overlay}
           user={task.user}
           isSelf={task.user.id === me.user_id}
@@ -166,7 +155,7 @@ export function UsersScreen() {
         />
       )}
       {task?.kind === "reset" && (
-        <ResetPasswordOverlay {...overlay} user={task.user} />
+        <ResetPasswordOverlay key={key} {...overlay} user={task.user} />
       )}
     </Page>
   )

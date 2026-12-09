@@ -13,18 +13,16 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 
-const SIDEBAR_COOKIE_NAME = "sidebar_state"
-const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
 const SIDEBAR_WIDTH = "16rem"
 const SIDEBAR_WIDTH_ICON = "3rem"
-const SIDEBAR_KEYBOARD_SHORTCUT = "b"
 
 // Local fixes over the shadcn file (CLAUDE.md "shadcn/ui Components"):
 // - no mobile (Sheet) mode: below `lg` the app shows a bottom tab bar instead
 //   (CLAUDE.md "Navigation"), so the sidebar only ever renders on wide
 //   screens and `isMobile` is always false;
 // - CSS variables in `style` without casts (types/react-css-variables.d.ts);
-// - no `SidebarTrigger`: the app's sidebar doesn't collapse.
+// - no `SidebarTrigger`, Ctrl/Cmd+B shortcut or `sidebar_state` cookie: the
+//   app's sidebar doesn't collapse.
 
 type SidebarContextProps = {
   state: "expanded" | "collapsed"
@@ -75,9 +73,6 @@ function SidebarProvider({
       } else {
         _setOpen(openState)
       }
-
-      // This sets the cookie to keep the sidebar state.
-      document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`
     },
     [setOpenProp, open]
   )
@@ -88,22 +83,6 @@ function SidebarProvider({
       ? setOpenMobile((wasOpen) => !wasOpen)
       : setOpen((wasOpen) => !wasOpen)
   }, [isMobile, setOpen, setOpenMobile])
-
-  // Adds a keyboard shortcut to toggle the sidebar.
-  React.useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key === SIDEBAR_KEYBOARD_SHORTCUT &&
-        (event.metaKey || event.ctrlKey)
-      ) {
-        event.preventDefault()
-        toggleSidebar()
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown)
-    return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [toggleSidebar])
 
   // We add a state so that we can do data-state="expanded" or "collapsed".
   // This makes it easier to style the sidebar with Tailwind classes.

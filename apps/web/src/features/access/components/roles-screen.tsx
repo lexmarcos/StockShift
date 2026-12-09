@@ -4,7 +4,6 @@ import {
   PlusSignIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { useState } from "react"
 
 import type { MenuAction } from "@/components/action-menu/action-menu"
 import { Page } from "@/components/layouts/page"
@@ -13,6 +12,7 @@ import { paths } from "@/config/paths"
 import type { RoleView } from "@/types/api"
 
 import { useRoles } from "../api/get-roles"
+import { useOverlayTask } from "../hooks/use-overlay-task"
 import { isDefaultRole, isOwnerRole } from "../utils/role-kinds"
 import { ListFailure, ListSkeleton } from "./list-states"
 import { DeleteRoleOverlay, RoleFormOverlay } from "./role-overlays"
@@ -76,13 +76,7 @@ function RolesList({ start }: { start: (task: RoleTask) => void }) {
  * @example <RolesScreen />
  */
 export function RolesScreen() {
-  const [task, setTask] = useState<RoleTask | null>(null)
-  const [open, setOpen] = useState(false)
-  const start = (next: RoleTask) => {
-    setTask(next)
-    setOpen(true)
-  }
-  const overlay = { open, onOpenChange: setOpen, onClosed: () => setTask(null) }
+  const { task, key, start, overlay } = useOverlayTask<RoleTask>()
   return (
     <Page
       title="Papéis"
@@ -100,12 +94,12 @@ export function RolesScreen() {
       }
     >
       <RolesList start={start} />
-      {task?.kind === "create" && <RoleFormOverlay {...overlay} />}
+      {task?.kind === "create" && <RoleFormOverlay key={key} {...overlay} />}
       {task?.kind === "edit" && (
-        <RoleFormOverlay {...overlay} role={task.role} />
+        <RoleFormOverlay key={key} {...overlay} role={task.role} />
       )}
       {task?.kind === "delete" && (
-        <DeleteRoleOverlay {...overlay} role={task.role} />
+        <DeleteRoleOverlay key={key} {...overlay} role={task.role} />
       )}
     </Page>
   )
