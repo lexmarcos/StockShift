@@ -168,6 +168,16 @@ async fn a_store_creator_gets_access_and_owners_need_none(pool: PgPool) {
         );
         tx.commit().await.unwrap();
     }
+    // Creating is the one write outside the store scope; it stays inside
+    // the company, even for an owner (whom the creator trigger skips).
+    let other = company(&pool, "bia@other.test").await;
+    let mut tx = as_actor(&pool, &acme, acme.owner).await;
+    let foreign = format!(
+        "INSERT INTO stores (id, tenant_id, name) VALUES (uuidv7(), '{}', 'Foreign')",
+        other.tenant
+    );
+    let refused = run(&mut tx, &foreign).await.unwrap_err();
+    assert_eq!(code_of(&refused), PERMISSION_DENIED);
 }
 
 #[sqlx::test(migrations = "../../../migrations")]

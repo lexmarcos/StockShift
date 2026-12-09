@@ -44,6 +44,7 @@ pub struct CreateEntryRequest {
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct EntryListQuery {
     /// Only this store's entries.
     pub store_id: Option<Uuid>,
@@ -52,6 +53,7 @@ pub struct EntryListQuery {
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct OverviewQueryParams {
     pub store_id: Option<Uuid>,
     /// Product name, variant label or barcode.

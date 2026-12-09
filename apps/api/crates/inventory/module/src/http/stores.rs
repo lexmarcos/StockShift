@@ -31,6 +31,7 @@ pub struct StorePriceRequest {
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct PriceQuery {
     /// Comma-separated variant ids (1..200).
     pub variant_ids: String,

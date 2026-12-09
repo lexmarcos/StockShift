@@ -2419,27 +2419,21 @@
         "parameters": [
           {
             "name": "store_id",
-            "in": "path",
+            "in": "query",
             "description": "Only this store's entries.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ],
+              "type": "string",
               "format": "uuid"
             }
           },
           {
             "name": "cursor",
-            "in": "path",
+            "in": "query",
             "description": "`next_cursor` from the previous page.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -2630,50 +2624,38 @@
         "parameters": [
           {
             "name": "store_id",
-            "in": "path",
-            "required": true,
+            "in": "query",
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ],
+              "type": "string",
               "format": "uuid"
             }
           },
           {
             "name": "search",
-            "in": "path",
+            "in": "query",
             "description": "Product name, variant label or barcode.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "expiring_within_days",
-            "in": "path",
+            "in": "query",
             "description": "Only variants with units in stock expiring within N days (0..3650,\nexpired included), soonest first.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int32"
             }
           },
           {
             "name": "cursor",
-            "in": "path",
-            "required": true,
+            "in": "query",
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -3330,7 +3312,7 @@
           },
           {
             "name": "variant_ids",
-            "in": "path",
+            "in": "query",
             "description": "Comma-separated variant ids (1..200).",
             "required": true,
             "schema": {

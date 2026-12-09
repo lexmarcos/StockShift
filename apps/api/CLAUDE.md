@@ -155,7 +155,7 @@ Modules talk only through another crate's `lib.rs` — never through its tables 
 
 ### Contract with the web app
 
-utoipa generates `openapi.json`; the web app generates its TS types from it. A test fails if the committed `openapi.json` differs from the code. Register every route through `OpenApiRouter` in `bin/server/src/app.rs`, so no route exists outside the contract.
+utoipa generates `openapi.json`; the web app generates its TS types from it. A test fails if the committed `openapi.json` differs from the code. Register every route through `OpenApiRouter` in `bin/server/src/app.rs`, so no route exists outside the contract. Query-string structs need `#[into_params(parameter_in = Query)]` (the derive defaults to path parameters); `http_api.rs` fails on a path parameter missing from its path.
 
 ## Commands
 
