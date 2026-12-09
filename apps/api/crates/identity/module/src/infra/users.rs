@@ -150,15 +150,22 @@ pub(crate) async fn set_temporary_password(
     Ok(done.rows_affected() == 1)
 }
 
-/// Makes `role_ids` the user's exact role set. Adds before it removes, and
-/// touches only the difference, so every row the escalation triggers see is
-/// a real change.
+/// Makes `role_ids` the user's exact role set, touching only the difference,
+/// so every row the escalation triggers see is a real change. Removes before
+/// it adds: a removal is judged on what the target holds before the change
+/// (migration 0008), and a swap that added first would be judged on the
+/// raised set (a seller swapped to a manager's role would look like a peer).
 pub(crate) async fn replace_roles(
     conn: &mut PgConnection,
     tenant_id: TenantId,
     user_id: Uuid,
     role_ids: &[Uuid],
 ) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM user_roles WHERE user_id = $1 AND NOT (role_id = ANY($2))")
+        .bind(user_id)
+        .bind(role_ids)
+        .execute(&mut *conn)
+        .await?;
     sqlx::query(
         "INSERT INTO user_roles (tenant_id, user_id, role_id)
          SELECT $1, $2, wanted FROM unnest($3::uuid[]) AS wanted
@@ -167,12 +174,7 @@ pub(crate) async fn replace_roles(
     .bind(tenant_id.as_uuid())
     .bind(user_id)
     .bind(role_ids)
-    .execute(&mut *conn)
+    .execute(conn)
     .await?;
-    sqlx::query("DELETE FROM user_roles WHERE user_id = $1 AND NOT (role_id = ANY($2))")
-        .bind(user_id)
-        .bind(role_ids)
-        .execute(conn)
-        .await?;
     Ok(())
 }

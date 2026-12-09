@@ -28,7 +28,9 @@ fn subsets() -> Vec<Vec<&'static str>> {
 }
 
 /// Exhaustive over the catalog: an actor whose permissions are A can grant
-/// or revoke a role carrying R iff R ⊆ A.
+/// a role carrying R iff R ⊆ A. Revoking it also lowers the target, who
+/// holds exactly R here, so it needs R ⊊ A (migration 0008: a peer can't be
+/// stripped, then reset).
 #[sqlx::test(migrations = "../../../migrations")]
 async fn roles_are_granted_and_revoked_only_within_the_actors_permissions(pool: PgPool) {
     let acme = company(&pool, "ana@acme.test").await;
@@ -39,6 +41,8 @@ async fn roles_are_granted_and_revoked_only_within_the_actors_permissions(pool: 
             let target = member(&pool, &acme, &[]).await;
             let allowed = carried.iter().all(|code| held.contains(code));
             let expected = (!allowed).then_some("SSESC");
+            let strictly_less = allowed && carried.len() < held.len();
+            let expected_revoke = (!strictly_less).then_some("SSESC");
 
             let granted = assign(&pool, &acme, actor, target, role).await;
             assert_eq!(
@@ -51,7 +55,7 @@ async fn roles_are_granted_and_revoked_only_within_the_actors_permissions(pool: 
             let revoked = unassign(&pool, &acme, actor, target, role).await;
             assert_eq!(
                 revoked.as_deref(),
-                expected,
+                expected_revoke,
                 "revoke {carried:?} holding {held:?}"
             );
         }
