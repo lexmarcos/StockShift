@@ -212,6 +212,8 @@ describe("características", () => {
 
     await fill(app.user, await screen.findByLabelText("Nome"), "Kaiak")
     const input = screen.getByLabelText("Características (opcional)")
+    // The API's limit for tag names (MAX_NAME_CHARS).
+    expect(input).toHaveAttribute("maxlength", "60")
     await app.user.type(input, "Cítrico{Enter}")
     await app.user.click(
       await screen.findByRole("button", { name: "Amadeirado" })
@@ -310,6 +312,29 @@ describe("scanner in the barcode field", () => {
     )
     expect(screen.getByLabelText("Código")).toHaveValue(GTIN.kaiak)
     expect(app.catalog.requestsTo("createProduct")).toHaveLength(0)
+  })
+
+  it("reads product barcodes only, not QR labels", async () => {
+    const app = openCatalog("/produtos/novo", "phone", catalogSession())
+
+    await app.user.click(
+      await screen.findByRole("button", { name: "Escanear código de barras" })
+    )
+    const scanner = await screen.findByRole("dialog", {
+      name: "Ler código de barras",
+    })
+    await app.user.click(
+      within(scanner).getByRole("button", { name: "Digitar código" })
+    )
+    await app.user.type(within(scanner).getByLabelText("Código"), "LOTE-42")
+    await app.user.click(
+      within(scanner).getByRole("button", { name: "Usar código" })
+    )
+
+    expect(
+      await within(scanner).findByText("Este tipo de código não serve aqui.")
+    ).toBeVisible()
+    expect(screen.getAllByLabelText("Código")[0]).toHaveValue("")
   })
 
   it("fills the field of the variation whose button was pressed", async () => {

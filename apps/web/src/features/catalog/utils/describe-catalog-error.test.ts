@@ -171,7 +171,7 @@ describe("describeCatalogError", () => {
   it("reads the field from the start of the detail, not from what she typed", () => {
     const error = apiError(
       422,
-      'name "Kit label barcode price" is invalid: must be a single line without control characters'
+      'name "Kit label barcode weight_grams tags: verão" is invalid: must be a single line without control characters'
     )
     expect(describeCatalogError(error, "save-product")).toEqual({
       at: "field",
