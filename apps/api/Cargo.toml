@@ -6,6 +6,7 @@ members = [
   "crates/platform",
   "crates/identity/domain",
   "crates/identity/module",
+  "crates/catalog/domain",
 ]
 
 [workspace.package]
@@ -19,6 +20,8 @@ kernel = { path = "crates/kernel" }
 platform = { path = "crates/platform" }
 identity = { path = "crates/identity/module" }
 identity-domain = { path = "crates/identity/domain" }
+catalog = { path = "crates/catalog/module" }
+catalog-domain = { path = "crates/catalog/domain" }
 
 argon2 = "0.6.0"
 axum = "0.8.9"
