@@ -1,6 +1,6 @@
 import { Cancel01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import type { ReactNode } from "react"
+import type { ReactNode, RefObject } from "react"
 
 import { SAFE_AREA_BOTTOM } from "@/components/safe-area"
 import { Button } from "@/components/ui/button"
@@ -41,6 +41,11 @@ export type ResponsiveOverlayProps = {
    * moment to drop what the overlay showed (e.g. a temporary password).
    */
   onClosed?: () => void
+  /**
+   * What gets focus on open. Confirmations of irreversible actions point it
+   * at "Cancelar", so Enter never destroys by accident.
+   */
+  initialFocus?: RefObject<HTMLElement | null>
 }
 
 function closedHandler(onClosed?: () => void) {
@@ -74,7 +79,7 @@ function OverlayAsDrawer(props: ResponsiveOverlayProps) {
       onOpenChangeComplete={closedHandler(props.onClosed)}
       showSwipeHandle
     >
-      <DrawerContent>
+      <DrawerContent initialFocus={props.initialFocus}>
         <DrawerHeader className="flex-row items-start justify-between gap-2 group-data-[swipe-axis=y]/drawer-popup:text-left">
           <div className="flex min-w-0 flex-col gap-1">
             <DrawerTitle>{props.title}</DrawerTitle>
@@ -114,6 +119,7 @@ function OverlayAsDialog(props: ResponsiveOverlayProps) {
       onOpenChangeComplete={closedHandler(props.onClosed)}
     >
       <DialogContent
+        initialFocus={props.initialFocus}
         data-fullscreen={props.fullscreen ? "" : undefined}
         className={props.fullscreen ? FULLSCREEN_LAYOUT : undefined}
       >

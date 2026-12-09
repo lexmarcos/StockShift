@@ -1,4 +1,4 @@
-import { useId } from "react"
+import { useId, useRef } from "react"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
 import { ResponsiveOverlay } from "@/components/responsive-overlay/responsive-overlay"
@@ -85,6 +85,7 @@ export function DeleteRoleOverlay({
   ...overlay
 }: OverlayTaskProps & { role: RoleView }) {
   const notify = useShowToast()
+  const cancelRef = useRef<HTMLButtonElement>(null)
   const close = () => overlay.onOpenChange(false)
   const remove = useDeleteRole({
     mutationConfig: {
@@ -98,6 +99,7 @@ export function DeleteRoleOverlay({
   return (
     <ResponsiveOverlay
       {...overlay}
+      initialFocus={cancelRef}
       title={`Apagar o papel ${role.name}?`}
       description={
         inUse
@@ -115,7 +117,7 @@ export function DeleteRoleOverlay({
               onClick={() => remove.mutate(role.id)}
             />
           )}
-          <Button size="lg" variant="outline" onClick={close}>
+          <Button ref={cancelRef} size="lg" variant="outline" onClick={close}>
             {inUse ? "Fechar" : "Cancelar"}
           </Button>
         </>

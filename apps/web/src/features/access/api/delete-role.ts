@@ -26,5 +26,7 @@ export function useDeleteRole({
       await invalidateAccess(queryClient)
       mutationConfig?.onSuccess?.()
     },
+    // A 409 means the list's user count was stale: show the real one.
+    onError: () => invalidateAccess(queryClient),
   })
 }

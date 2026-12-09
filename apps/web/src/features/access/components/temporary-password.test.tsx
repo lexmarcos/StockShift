@@ -35,4 +35,10 @@ describe("TemporaryPassword", () => {
     )
     expect(screen.getByText("abcd-efgh")).toHaveClass("select-all")
   })
+
+  it("takes focus when it appears", () => {
+    render(<TemporaryPassword password="abcd-efgh" personName="Bia" />)
+
+    expect(screen.getByRole("button", { name: "Copiar senha" })).toHaveFocus()
+  })
 })

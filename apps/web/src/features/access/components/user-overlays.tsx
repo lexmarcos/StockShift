@@ -1,4 +1,4 @@
-import { useId, useState } from "react"
+import { useId, useRef, useState, type RefObject } from "react"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
 import { ResponsiveOverlay } from "@/components/responsive-overlay/responsive-overlay"
@@ -168,10 +168,12 @@ export function ResetPasswordOverlay({
         }),
     },
   })
+  const cancelRef = useRef<HTMLButtonElement>(null)
   const close = () => overlay.onOpenChange(false)
   return (
     <ResponsiveOverlay
       {...overlay}
+      initialFocus={cancelRef}
       title={
         revealed
           ? "Nova senha gerada"
@@ -187,6 +189,7 @@ export function ResetPasswordOverlay({
           <DoneButton onDone={close} />
         ) : (
           <ResetActions
+            cancelRef={cancelRef}
             pending={reset.isPending}
             onConfirm={() => reset.mutate(user.id)}
             onCancel={close}
@@ -203,6 +206,7 @@ export function ResetPasswordOverlay({
 }
 
 function ResetActions(props: {
+  cancelRef: RefObject<HTMLButtonElement | null>
   pending: boolean
   onConfirm: () => void
   onCancel: () => void
@@ -216,7 +220,12 @@ function ResetActions(props: {
         pendingLabel="Gerando senha"
         onClick={props.onConfirm}
       />
-      <Button size="lg" variant="outline" onClick={props.onCancel}>
+      <Button
+        ref={props.cancelRef}
+        size="lg"
+        variant="outline"
+        onClick={props.onCancel}
+      >
         Cancelar
       </Button>
     </>

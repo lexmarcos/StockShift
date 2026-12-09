@@ -59,7 +59,9 @@ export default function AccountRoute() {
         <dt className="text-muted-foreground">Empresa</dt>
         <dd className="min-w-0 truncate">{user.company_name}</dd>
       </dl>
-      {admin.length > 0 && <NavigationList label="Empresa" items={admin} />}
+      {admin.length > 0 && (
+        <NavigationList label="Administração" items={admin} />
+      )}
       <NavigationList label="Segurança" items={SECURITY} />
       <LogoutButton />
     </Page>

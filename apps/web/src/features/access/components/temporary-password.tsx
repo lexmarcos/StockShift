@@ -1,6 +1,6 @@
 import { Copy01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 
@@ -37,15 +37,24 @@ export function TemporaryPassword({
   personName: string
 }) {
   const [copy, setCopy] = useState<CopyState>("idle")
+  const copyRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => copyRef.current?.focus(), [])
   const onCopy = async () =>
     setCopy((await copyText(password)) ? "copied" : "failed")
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 pb-4">
       <p className="text-base">Senha temporária de {personName}</p>
       <p className="rounded-2xl border border-dashed px-4 py-5 text-center font-mono text-2xl tracking-wider break-all select-all">
         {password}
       </p>
-      <Button variant="outline" size="lg" onClick={() => void onCopy()}>
+      {/* The step replaces the form whose button had focus: move it here,
+          or it falls to the page and screen readers lose the overlay. */}
+      <Button
+        variant="outline"
+        size="lg"
+        ref={copyRef}
+        onClick={() => void onCopy()}
+      >
         <HugeiconsIcon
           icon={copy === "copied" ? Tick02Icon : Copy01Icon}
           data-icon="inline-start"

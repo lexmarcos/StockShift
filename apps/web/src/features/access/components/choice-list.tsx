@@ -51,7 +51,7 @@ export function ChoiceList(props: ChoiceListProps) {
               key={choice.value}
               orientation="horizontal"
               data-disabled={props.disabled}
-              className="min-h-11 py-1"
+              className="min-h-8 py-1 pointer-coarse:min-h-11"
             >
               <Checkbox
                 id={controlId}
