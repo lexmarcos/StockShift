@@ -79,10 +79,7 @@ export function ScannerOverlay(props: BarcodeScannerProps) {
         manual ? (
           <ManualFooter onCamera={() => setManual(false)} />
         ) : (
-          <CameraActions
-            torch={scanner.torch}
-            onManual={() => setManual(true)}
-          />
+          <CameraActions onManual={() => setManual(true)} />
         )
       }
     >
@@ -143,6 +140,9 @@ function CameraView({ scanner }: { scanner: Scanner }) {
         {scanner.status === "scanning" && (
           <Viewfinder read={scanner.justRead} />
         )}
+        {scanner.status === "scanning" && scanner.torch.available && (
+          <TorchToggle torch={scanner.torch} />
+        )}
       </div>
       {problem ? (
         <ScannerProblem problem={problem} onRetry={scanner.retry} />
@@ -160,31 +160,31 @@ function CameraView({ scanner }: { scanner: Scanner }) {
 
 type Torch = Scanner["torch"]
 
-function CameraActions({
-  torch,
-  onManual,
-}: {
-  torch: Torch
-  onManual: () => void
-}) {
+// The footer holds only "Digitar código", always in the same place. The
+// flashlight sits on the camera image (as in camera apps): in the footer it
+// appeared once the camera reported a torch, pushed "Digitar código" up, and
+// a thumb aiming at the old spot switched the light on instead.
+function CameraActions({ onManual }: { onManual: () => void }) {
   return (
-    <>
-      {torch.available && (
-        <Button
-          variant="outline"
-          size="lg"
-          aria-pressed={torch.on}
-          onClick={torch.toggle}
-        >
-          <HugeiconsIcon icon={FlashlightIcon} data-icon="inline-start" />
-          Lanterna
-        </Button>
-      )}
-      <Button variant="outline" size="lg" onClick={onManual}>
-        <HugeiconsIcon icon={KeyboardIcon} data-icon="inline-start" />
-        Digitar código
-      </Button>
-    </>
+    <Button variant="outline" size="lg" onClick={onManual}>
+      <HugeiconsIcon icon={KeyboardIcon} data-icon="inline-start" />
+      Digitar código
+    </Button>
+  )
+}
+
+function TorchToggle({ torch }: { torch: Torch }) {
+  return (
+    <Button
+      variant="secondary"
+      size="icon-lg"
+      aria-label="Lanterna"
+      aria-pressed={torch.on}
+      onClick={torch.toggle}
+      className="absolute top-3 right-3"
+    >
+      <HugeiconsIcon icon={FlashlightIcon} />
+    </Button>
   )
 }
 

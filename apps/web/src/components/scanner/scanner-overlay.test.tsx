@@ -293,6 +293,20 @@ describe("BarcodeScanner torch and layout", () => {
     expect(camera.latest?.track.appliedTorch).toEqual([true])
   })
 
+  it("keeps the footer to manual entry when a flashlight shows up", async () => {
+    const camera = fakeCamera((c) => c.grant({ torch: true }))
+    renderScanner({ camera })
+    const torch = await screen.findByRole("button", { name: "Lanterna" })
+    const footer = document.querySelector('[data-slot="dialog-footer"]')
+
+    // The light lives on the camera image; the footer never changes shape,
+    // so a thumb on "Digitar código" can't land on the light.
+    expect(footer).not.toContainElement(torch)
+    expect(
+      [...(footer?.querySelectorAll("button") ?? [])].map((b) => b.textContent)
+    ).toEqual(["Digitar código"])
+  })
+
   it("has no flashlight button when the camera has none", async () => {
     const camera = fakeCamera()
     renderScanner({ camera })
