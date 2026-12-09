@@ -1,7 +1,7 @@
 //! `/catalog/photos/*` and `/catalog/products/{id}/photos*`.
 
 use axum::extract::State;
-use axum::extract::multipart::{Field, Multipart, MultipartError, MultipartRejection};
+use axum::extract::multipart::{Multipart, MultipartError, MultipartRejection};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use catalog_domain::MAX_PHOTO_BYTES;
@@ -66,11 +66,13 @@ pub async fn upload_photo(
     Ok((StatusCode::CREATED, Json(photo)))
 }
 
-/// The `file` field's bytes, refusing more than 5 MiB without buffering more.
+/// The `file` field's bytes. The route's body limit bounds what can be
+/// buffered; the exact 5 MiB rule is the use case's.
 async fn read_file_field(multipart: &mut Multipart) -> Result<Vec<u8>, CatalogError> {
     while let Some(field) = multipart.next_field().await.map_err(upload_error)? {
         if field.name() == Some(FILE_FIELD) {
-            return read_limited(field).await;
+            let bytes = field.bytes().await.map_err(upload_error)?;
+            return Ok(bytes.to_vec());
         }
     }
     Err(CatalogError::Upload(format!(
@@ -78,25 +80,11 @@ async fn read_file_field(multipart: &mut Multipart) -> Result<Vec<u8>, CatalogEr
     )))
 }
 
-async fn read_limited(mut field: Field<'_>) -> Result<Vec<u8>, CatalogError> {
-    let mut bytes = Vec::new();
-    while let Some(chunk) = field.chunk().await.map_err(upload_error)? {
-        bytes.extend_from_slice(&chunk);
-        if bytes.len() > MAX_PHOTO_BYTES {
-            return Err(too_large());
-        }
-    }
-    Ok(bytes)
-}
-
-fn too_large() -> CatalogError {
-    CatalogError::FileTooLarge(format!("expected at most {MAX_PHOTO_BYTES} bytes (5 MB)"))
-}
-
 /// The route's body limit surfaces as a 413 multipart error.
 fn upload_error(error: MultipartError) -> CatalogError {
     if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
-        return too_large();
+        let limit = format!("expected at most {MAX_PHOTO_BYTES} bytes (5 MB)");
+        return CatalogError::FileTooLarge(limit);
     }
     CatalogError::Upload(format!("malformed multipart body: {}", error.body_text()))
 }
