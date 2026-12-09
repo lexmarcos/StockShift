@@ -6,6 +6,8 @@ members = [
   "crates/platform",
   "crates/identity/domain",
   "crates/identity/module",
+  "crates/catalog/domain",
+  "crates/catalog/module",
 ]
 
 [workspace.package]
@@ -19,6 +21,8 @@ kernel = { path = "crates/kernel" }
 platform = { path = "crates/platform" }
 identity = { path = "crates/identity/module" }
 identity-domain = { path = "crates/identity/domain" }
+catalog = { path = "crates/catalog/module" }
+catalog-domain = { path = "crates/catalog/domain" }
 
 argon2 = "0.6.0"
 axum = "0.8.9"
@@ -42,6 +46,13 @@ utoipa-axum = "0.3.0"
 uuid = { version = "1.29.3", features = ["v7", "serde"] }
 
 # argon2 unoptimized takes ~10x longer; dev servers and tests would crawl.
+# Line tables only: backtraces keep file:line, but linking each of the ~50
+# test binaries needs far less memory. With full debug info, parallel links
+# (~450 MB each) exhausted the 15 GB machine and systemd-oomd ended the
+# desktop session (2026-12-09).
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.dev.package.argon2]
 opt-level = 3
 

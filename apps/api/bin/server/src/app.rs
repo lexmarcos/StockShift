@@ -3,6 +3,7 @@ use std::sync::Arc;
 use axum::extract::FromRef;
 use axum::http::Request;
 use axum::{Router, middleware};
+use catalog::{CatalogDeps, PhotoStorage};
 use identity::IdentityDeps;
 use kernel::SystemClock;
 use platform::auth::cookie::SessionCookie;
@@ -24,6 +25,7 @@ use crate::health;
 pub struct AppState {
     pub db: Database,
     pub identity: IdentityDeps,
+    pub catalog: CatalogDeps,
     pub http: HttpSecurity,
 }
 
@@ -36,20 +38,40 @@ pub struct HttpSecurity {
 }
 
 impl AppState {
-    pub fn new(db: Database, hasher: PasswordHasher, http: HttpSecurity) -> Self {
+    pub fn new(
+        db: Database,
+        hasher: PasswordHasher,
+        http: HttpSecurity,
+        photos: Arc<dyn PhotoStorage>,
+    ) -> Self {
         let identity = IdentityDeps {
             store: AuthStore::new(db.clone()),
             hasher,
             db: db.clone(),
             clock: Arc::new(SystemClock),
         };
-        Self { db, identity, http }
+        let catalog = CatalogDeps {
+            db: db.clone(),
+            photos,
+        };
+        Self {
+            db,
+            identity,
+            catalog,
+            http,
+        }
     }
 }
 
 impl FromRef<AppState> for IdentityDeps {
     fn from_ref(state: &AppState) -> Self {
         state.identity.clone()
+    }
+}
+
+impl FromRef<AppState> for CatalogDeps {
+    fn from_ref(state: &AppState) -> Self {
+        state.catalog.clone()
     }
 }
 
@@ -91,6 +113,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(health::live))
         .routes(routes!(health::ready))
         .merge(identity::http::router())
+        .merge(catalog::http::router())
 }
 
 pub fn router(state: AppState) -> Router {

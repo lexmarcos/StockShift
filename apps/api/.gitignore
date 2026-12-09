@@ -1,2 +1,4 @@
 /target
 .env
+# Local photo storage (MEDIA_DIR default): user uploads, never committed.
+/var

@@ -16,7 +16,7 @@ mod support;
 use support::*;
 
 fn subsets() -> Vec<Vec<&'static str>> {
-    (0..4_usize)
+    (0..1_usize << CATALOG.len())
         .map(|mask| {
             CATALOG
                 .iter()
@@ -112,11 +112,21 @@ async fn remove_permission(
     role: Uuid,
     code: &'static str,
 ) -> Option<String> {
+    // One arm per catalog code: a catch-all arm deleted `users.manage` for
+    // any new code (catalog.manage in 0009), removed no row, and read as
+    // "allowed". An unknown code now fails the test instead.
     let sql = match code {
+        "catalog.manage" => {
+            "DELETE FROM role_permissions WHERE role_id = $1 AND permission = 'catalog.manage'"
+        }
         "roles.manage" => {
             "DELETE FROM role_permissions WHERE role_id = $1 AND permission = 'roles.manage'"
         }
-        _ => "DELETE FROM role_permissions WHERE role_id = $1 AND permission = 'users.manage'",
+        "users.manage" => {
+            "DELETE FROM role_permissions WHERE role_id = $1 AND permission = 'users.manage'"
+        }
+        // Never equals an expected outcome (None or "SSESC"): the assert fails and names it.
+        other => return Some(format!("remove_permission has no statement for {other:?}")),
     };
     run_as(pool, company, actor, sql, &[role]).await
 }

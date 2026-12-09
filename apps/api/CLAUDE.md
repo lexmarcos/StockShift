@@ -97,13 +97,25 @@ Modules talk only through another crate's `lib.rs` — never through its tables 
 
 ### Stock model
 
-- Stock is counted in whole units (`Quantity`, integer > 0). Net content per unit (perfume 50 ml, soap box 300 g) is a catalog attribute, never used in stock math. Each size is its own product/SKU.
+- Stock is counted in whole units (`Quantity`, integer > 0). Net content per unit (perfume 50 ml, soap box 300 g) is a catalog attribute, never used in stock math. Each size is its own catalog variant (the SKU stock is counted in).
 - All stock lives in a batch. Products without expiry use a batch with `expires_at = NULL`. Balance key: `(tenant_id, warehouse_id, batch_id)`.
 - Only `inventory` writes stock. Other modules call `inventory::apply_movement(&mut tx, …)` inside their own transaction, so a sale/transfer and its stock change commit atomically.
 - Ledger is append-only (`REVOKE UPDATE, DELETE` from the app role). Balances change in the same transaction with `CHECK (quantity >= 0)` — Postgres serializes concurrent decrements and rejects overselling.
 - Stock in transit is a ledger location, so `sum(ledger) == balance` always holds across transfers.
 - Outbound picks batches FEFO. Expired batches leave only through a write-off adjustment (rule in `inventory-domain`).
 - Every movement carries an idempotency key: `UNIQUE (tenant_id, idempotency_key)`.
+
+### Catalog (`crates/catalog`, migrations 0009–0011)
+
+- Brands, categories (2 levels), tags, products → variants (label, weight, sale price, barcodes), price history, photos. `catalog.manage` writes (owner implicitly; manager and stock_operator by default); any session reads. Lots, expiry, units, stock and cost price belong to inventory.
+- Rules live in the database, mapped to HTTP in `app/error.rs`, never re-checked in Rust before writing (`catalog-domain` gives field-level 422s on input; a test runs its values through the real CHECK functions):
+  - ≥ 1 active variant per product (`SSVAR` → 409) and, with 2+ active variants, a label on each (`SSLBL` → 422): deferred constraint triggers on `products`/`variants` with a per-product advisory lock + count, READ COMMITTED only (same shape as the owner rule; concurrency test-checked). Distinct active labels ignoring case: partial unique index (→ 409).
+  - Categories: depth via a composite FK on a generated `level` (a parent must be level 1, a category with children can't move under another). Names unique per company (siblings for categories), ignoring case, by unique indexes on `lower(name)`.
+  - Barcodes: GTIN-8/12/13/14 with check digit (`catalog_gtin_is_valid`, mirrors `Gtin`). Identity = GTIN-14 (left-padded with zeros: a 12-digit UPC-A and its 13-digit EAN spelling are one barcode): PK `(tenant_id, gtin14)` on a generated column (0011) mirroring `Gtin::gtin14`; lookups and search compare it; `code` keeps (and the API returns) the spelling saved. Writes use `ON CONFLICT DO NOTHING`, then look up the holder → 409 naming barcode and product.
+  - Price history: `AFTER INSERT OR UPDATE OF sale_price_cents` SECURITY DEFINER trigger records every price set or changed (create included, unchanged price skipped) with `changed_by = app.user_id` (unset → `SSPRC`). The app role only SELECTs the history; no DELETE on products/variants (archive instead); brands/categories/tags in use → `ON DELETE RESTRICT` → 409.
+  - Photos: `position` 0..7, unique per product (DEFERRABLE, so one UPDATE reorders) → at most 8; uploads lock the product row and take the lowest free slot.
+- Photo storage: port `catalog::PhotoStorage` (object-safe, boxed futures), adapter `LocalPhotoStorage` in `MEDIA_DIR` (default `var/media`, gitignored; `verify.sh` uses a temp dir). Keys are 32 random bytes in hex (CHECK `^[0-9a-f]{64}$`), never client input. Content type sniffed from magic bytes (JPEG/PNG/WebP), dimensions via `imagesize` (headers only), ≤ 5 MiB (route-only body limit 5 MiB + 64 KiB; over → 413). File first, then row; delete row, then file: a failure leaves at worst an orphan file (logged), never a row without its file. `GET /catalog/photos/{id}`: RLS → other company 404, `Cache-Control: private, max-age=86400`, `nosniff`. Tests use the named fake `MemoryPhotoStorage` (support/photos.rs) or the OS temp dir.
+- Listing: sorted by `name_key` (generated `catalog_fold(name)` = `lower(unaccent(…))`, IMMUTABLE wrapper), keyset cursor `(name_key, id)` (base64url JSON, stable under inserts). Search = folded name or active variant label (`strpos`, so `%`/`_` are literal) or exact barcode. Query strings go through `platform::http::Query` (problem+json 422).
 
 ### Domain types
 
@@ -119,7 +131,7 @@ Modules talk only through another crate's `lib.rs` — never through its tables 
   - `Authorized<AnyOf<require::A, require::B>>` — either permission (403 names both).
   - None of these = public. Warehouse-scoped permissions will carry the warehouse in the proof.
 - Public routes live in `PUBLIC_ROUTES` (`bin/server/src/app.rs`). A test sends an anonymous request to every other operation in `openapi.json` and requires 401; another fails on stale entries.
-- Adding a permission: a variant in `permission_catalog!` (`platform::auth::permission`) + an INSERT into `permissions` in a new migration. A test fails when they drift; unknown codes from the DB are dropped (denied), never a panic.
+- Adding a permission: a variant in `permission_catalog!` (`platform::auth::permission`) + an INSERT into `permissions` in a new migration. A test fails when they drift; unknown codes from the DB are dropped (denied), never a panic. Default grants to non-owner roles: backfill existing companies in the migration and add an `AFTER INSERT ON roles` trigger for new ones (pattern: 0009 `catalog_default_role_grants`) — never `CREATE OR REPLACE auth_signup`, which would silently drop another migration's defaults. Test the backfill with `#[sqlx::test(migrations = false)]` + `Migrator::run_to` (`catalog_permission.rs`).
 - CSRF: every write (non-GET/HEAD/OPTIONS) passes `reject_cross_origin_writes` — a foreign `Origin`, or `Sec-Fetch-Site: cross-site`, gets 403. Allowed origins come from `ALLOWED_ORIGINS`.
 - Session cookie `stockshift_session`: HttpOnly, SameSite=Lax, Path=/, Max-Age 30 days, Secure unless `COOKIE_SECURE=false` (local plain HTTP only; anything but `true`/`false` fails startup).
 - The auth extractor records `tenant_id` and `user_id` on the request span, so every log line of an authenticated request carries them. `verify.sh` checks it on a real `/auth/me` request.

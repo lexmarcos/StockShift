@@ -42,6 +42,11 @@ fn assert_status(reply: &Reply, expected: StatusCode, what: &str) {
     assert_eq!(reply.status, expected, "{what}: {}", reply.body);
 }
 
+/// The default manager role's permissions (catalog.manage joined in 0009).
+fn manager_permissions() -> Value {
+    json!(["catalog.manage", "users.manage"])
+}
+
 async fn permissions(app: &Router, cookie: &str) -> Value {
     let reply = me(app, cookie).await;
     assert_status(&reply, StatusCode::OK, "the target's session ended");
@@ -63,7 +68,7 @@ async fn a_manager_cannot_demote_a_peer_and_then_reset_them(pool: PgPool) {
     for role_ids in [json!([]), json!([seller])] {
         let demoted = patch(&app, &max, &path, json!({ "role_ids": role_ids })).await;
         assert_status(&demoted, StatusCode::FORBIDDEN, "demote a peer");
-        assert_eq!(permissions(&app, &mia).await, json!(["users.manage"]));
+        assert_eq!(permissions(&app, &mia).await, manager_permissions());
     }
     let roles = call(&app, Method::GET, &path, &ana, None).await.json();
     assert_eq!(roles["roles"].as_array().unwrap().len(), 1, "{roles}");
@@ -108,7 +113,10 @@ async fn users_strictly_below_are_still_demoted_promoted_and_reset(pool: PgPool)
     let ana = signup(&app, "ana@acme.test").await.session_cookie();
     let manager = system_role(&app, &ana, "manager").await;
     let seller = system_role(&app, &ana, "seller").await;
-    let admin = new_role(&app, &ana, "Admin", json!(["roles.manage", "users.manage"])).await;
+    // The whole catalog, so Admin stays strictly above the manager role
+    // (catalog.manage + users.manage since 0009) and may edit it.
+    let everything = json!(["catalog.manage", "roles.manage", "users.manage"]);
+    let admin = new_role(&app, &ana, "Admin", everything).await;
     let (_, max) = join(&app, &ana, "max@acme.test", &[&manager]).await;
     let (_, zed) = join(&app, &ana, "zed@acme.test", &[&admin]).await;
     let (sam_id, _) = join(&app, &ana, "sam@acme.test", &[&seller]).await;
@@ -121,15 +129,18 @@ async fn users_strictly_below_are_still_demoted_promoted_and_reset(pool: PgPool)
     let swap = json!({ "role_ids": [manager] });
     let promoted = patch(&app, &max, &format!("/users/{sue_id}"), swap).await;
     assert_status(&promoted, StatusCode::OK, "swap a seller to manager");
-    assert_eq!(permissions(&app, &sue).await, json!(["users.manage"]));
+    assert_eq!(permissions(&app, &sue).await, manager_permissions());
 
     let edited = patch(
         &app,
         &zed,
         &format!("/roles/{manager}"),
-        json!({ "permissions": ["roles.manage"] }),
+        json!({ "permissions": ["catalog.manage", "roles.manage"] }),
     )
     .await;
     assert_status(&edited, StatusCode::OK, "swap a lesser role's permission");
-    assert_eq!(permissions(&app, &sue).await, json!(["roles.manage"]));
+    assert_eq!(
+        permissions(&app, &sue).await,
+        json!(["catalog.manage", "roles.manage"])
+    );
 }

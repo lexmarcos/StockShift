@@ -15,7 +15,7 @@ use support::*;
 // --- no privilege escalation ----------------------------------------------
 
 fn subsets() -> Vec<Vec<&'static str>> {
-    (0..4_usize)
+    (0..1_usize << CATALOG.len())
         .map(|mask| {
             CATALOG
                 .iter()

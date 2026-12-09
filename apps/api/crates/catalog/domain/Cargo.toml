@@ -1,0 +1,21 @@
+[package]
+name = "catalog-domain"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Pure rules: no sqlx, axum or tokio here (CLAUDE.md "Architecture").
+[dependencies]
+kernel.workspace = true
+thiserror.workspace = true
+# Reads width/height from image headers only (no decoding, no dependencies).
+# Hand-parsing JPEG SOF markers and the three WebP chunk layouts is where
+# bugs hide; only the three accepted formats are compiled in.
+imagesize = { version = "0.15.0", default-features = false, features = ["jpeg", "png", "webp"] }
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

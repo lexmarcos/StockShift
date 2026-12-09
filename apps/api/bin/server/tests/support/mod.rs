@@ -3,8 +3,10 @@
 #![allow(dead_code, reason = "each test binary uses a different subset")]
 
 use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
 use std::time::Duration;
 
+use ::catalog::{LocalPhotoStorage, PhotoStorage};
 use axum::Router;
 use axum::extract::connect_info::MockConnectInfo;
 use platform::auth::cookie::SessionCookie;
@@ -15,8 +17,12 @@ use platform::http::AllowedOrigins;
 use sqlx::PgPool;
 use stockshift_server::app::{AppState, HttpSecurity, router};
 
+/// Catalog companies and products built through the API.
+pub mod catalog;
 /// HTTP helpers (requests, replies, signup/login/me) shared by the test binaries.
 pub mod client;
+/// Photo uploads and a named in-memory photo storage fake.
+pub mod photos;
 /// Multi-member companies built through the management API.
 pub mod team;
 
@@ -31,7 +37,20 @@ pub fn test_state(pool: PgPool, client_ip: ClientIpSource) -> AppState {
         allowed_origins: AllowedOrigins::new([WEB_ORIGIN.to_owned()]),
         client_ip,
     };
-    AppState::new(Database::from_pool(pool), hasher, http)
+    AppState::new(
+        Database::from_pool(pool),
+        hasher,
+        http,
+        test_photo_storage(),
+    )
+}
+
+/// Photo files go to the OS temp dir, never into the source tree. Keys are
+/// random, so every test can share it.
+pub fn test_photo_storage() -> Arc<dyn PhotoStorage> {
+    let dir = std::env::temp_dir().join("stockshift-test-media");
+    let storage = LocalPhotoStorage::open(dir).unwrap_or_else(|error| unreachable!("{error}"));
+    Arc::new(storage)
 }
 
 /// The full router, as if every request came from `peer`.

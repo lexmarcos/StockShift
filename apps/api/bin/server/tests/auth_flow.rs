@@ -38,7 +38,7 @@ async fn signup_creates_the_company_and_logs_the_owner_in(pool: PgPool) {
     assert_eq!(profile["company_name"], "Acme Perfumes");
     assert_eq!(
         profile["permissions"],
-        json!(["roles.manage", "users.manage"])
+        json!(["catalog.manage", "roles.manage", "users.manage"])
     );
     assert_eq!(profile["must_change_password"], false);
 }
@@ -342,7 +342,8 @@ async fn saturated_hashing_answers_503(pool: PgPool) {
     let no_slots =
         PasswordHasher::new(HashCost::FAST_FOR_TESTS, 0, Duration::from_millis(10)).unwrap();
     let base = support::test_state(pool.clone(), ClientIpSource::Peer);
-    let state = AppState::new(base.db.clone(), no_slots, base.http.clone());
+    let photos = base.catalog.photos.clone();
+    let state = AppState::new(base.db.clone(), no_slots, base.http.clone(), photos);
     let app = router(state).layer(MockConnectInfo(std::net::SocketAddr::from((
         support::CLIENT_IP,
         1,

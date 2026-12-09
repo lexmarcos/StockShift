@@ -1,0 +1,166 @@
+//! variants and their sale-price history (written by a trigger, migration 0010).
+
+use kernel::TenantId;
+use sqlx::PgConnection;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::app::error::Catalog;
+use crate::app::views::{PriceChangeView, UserRef, VariantView};
+
+/// Variant fields as stored (already validated).
+pub(crate) struct VariantFields<'a> {
+    pub label: Option<&'a str>,
+    pub weight_grams: Option<i32>,
+    pub sale_price_cents: i64,
+}
+
+pub(crate) async fn insert(
+    conn: &mut PgConnection,
+    tenant_id: TenantId,
+    (id, product_id): (Uuid, Uuid),
+    fields: &VariantFields<'_>,
+) -> Catalog<()> {
+    sqlx::query(
+        "INSERT INTO variants (id, tenant_id, product_id, label, weight_grams, sale_price_cents)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(id)
+    .bind(tenant_id.as_uuid())
+    .bind(product_id)
+    .bind(fields.label)
+    .bind(fields.weight_grams)
+    .bind(fields.sale_price_cents)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Changes to apply; `None` keeps the current value, `Some(None)` clears.
+pub(crate) struct VariantChanges<'a> {
+    pub label: Option<Option<&'a str>>,
+    pub weight_grams: Option<Option<i32>>,
+    pub sale_price_cents: Option<i64>,
+}
+
+pub(crate) async fn update(
+    conn: &mut PgConnection,
+    id: Uuid,
+    changes: &VariantChanges<'_>,
+) -> Catalog<()> {
+    sqlx::query(
+        "UPDATE variants SET
+           label = CASE WHEN $2 THEN $3 ELSE label END,
+           weight_grams = CASE WHEN $4 THEN $5 ELSE weight_grams END,
+           sale_price_cents = coalesce($6, sale_price_cents)
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(changes.label.is_some())
+    .bind(changes.label.flatten())
+    .bind(changes.weight_grams.is_some())
+    .bind(changes.weight_grams.flatten())
+    .bind(changes.sale_price_cents)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub(crate) async fn set_archived(conn: &mut PgConnection, id: Uuid, archived: bool) -> Catalog<()> {
+    sqlx::query("UPDATE variants SET archived = $2 WHERE id = $1")
+        .bind(id)
+        .bind(archived)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// The product a visible variant belongs to.
+pub(crate) async fn product_of(conn: &mut PgConnection, id: Uuid) -> Catalog<Option<Uuid>> {
+    let row: Option<(Uuid,)> = sqlx::query_as("SELECT product_id FROM variants WHERE id = $1")
+        .bind(id)
+        .fetch_optional(conn)
+        .await?;
+    Ok(row.map(|(product_id,)| product_id))
+}
+
+type VariantRow = (
+    Uuid,
+    Uuid,
+    Option<String>,
+    Option<i32>,
+    i64,
+    bool,
+    Vec<String>,
+);
+
+/// (product id, variant) for the given products, or for one variant
+/// (`only`); active first, then by label.
+async fn fetch(
+    conn: &mut PgConnection,
+    product_ids: &[Uuid],
+    only: Option<Uuid>,
+) -> Catalog<Vec<(Uuid, VariantView)>> {
+    let rows: Vec<VariantRow> = sqlx::query_as(
+        "SELECT v.id, v.product_id, v.label, v.weight_grams, v.sale_price_cents, v.archived,
+                coalesce(array_agg(b.code ORDER BY b.code) FILTER (WHERE b.code IS NOT NULL), '{}')
+         FROM variants v
+         LEFT JOIN variant_barcodes b ON b.tenant_id = v.tenant_id AND b.variant_id = v.id
+         WHERE v.product_id = ANY($1) OR v.id = $2
+         GROUP BY v.id
+         ORDER BY v.archived, lower(v.label) NULLS FIRST, v.label, v.id",
+    )
+    .bind(product_ids)
+    .bind(only)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(variant_from_row).collect())
+}
+
+fn variant_from_row(row: VariantRow) -> (Uuid, VariantView) {
+    let (id, product_id, label, weight_grams, sale_price_cents, archived, barcodes) = row;
+    let view = VariantView {
+        id,
+        label,
+        weight_grams,
+        sale_price_cents,
+        barcodes,
+        archived,
+    };
+    (product_id, view)
+}
+
+pub(crate) async fn for_products(
+    conn: &mut PgConnection,
+    product_ids: &[Uuid],
+) -> Catalog<Vec<(Uuid, VariantView)>> {
+    fetch(conn, product_ids, None).await
+}
+
+pub(crate) async fn find(
+    conn: &mut PgConnection,
+    id: Uuid,
+) -> Catalog<Option<(Uuid, VariantView)>> {
+    Ok(fetch(conn, &[], Some(id)).await?.into_iter().next())
+}
+
+/// Newest first.
+pub(crate) async fn prices(conn: &mut PgConnection, id: Uuid) -> Catalog<Vec<PriceChangeView>> {
+    let rows: Vec<(i64, OffsetDateTime, Uuid, String)> = sqlx::query_as(
+        "SELECT pc.sale_price_cents, pc.changed_at, u.id, u.display_name
+         FROM variant_price_changes pc
+         JOIN users u ON u.tenant_id = pc.tenant_id AND u.id = pc.changed_by
+         WHERE pc.variant_id = $1 ORDER BY pc.changed_at DESC, pc.id DESC",
+    )
+    .bind(id)
+    .fetch_all(conn)
+    .await?;
+    let changes = rows
+        .into_iter()
+        .map(|(cents, changed_at, id, display_name)| PriceChangeView {
+            sale_price_cents: cents,
+            changed_at,
+            changed_by: UserRef { id, display_name },
+        });
+    Ok(changes.collect())
+}

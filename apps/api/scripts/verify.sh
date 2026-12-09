@@ -6,11 +6,14 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 
 LOG_FILE="$(mktemp -t stockshift-verify.XXXXXX.log)"
+# Photos uploaded by this run go to a throwaway directory, not var/media.
+MEDIA_TMP="$(mktemp -d -t stockshift-verify-media.XXXXXX)"
 BASE_URL="http://${BIND_ADDR}"
 SERVER_PID=""
 
 stop_server() {
   [[ -n "$SERVER_PID" ]] && kill "$SERVER_PID" 2>/dev/null && wait "$SERVER_PID" 2>/dev/null || true
+  rm -rf "$MEDIA_TMP"
 }
 trap stop_server EXIT
 
@@ -33,7 +36,7 @@ cargo build -q -p stockshift-server
 # Signups are limited per client IP and every run comes from 127.0.0.1, so
 # repeated runs would hit the limit. Like a deployment behind our proxy, the
 # server trusts X-Forwarded-For here and each run sends its own client IP.
-TRUST_X_FORWARDED_FOR=true ./target/debug/stockshift-server serve >"$LOG_FILE" 2>&1 &
+TRUST_X_FORWARDED_FOR=true MEDIA_DIR="$MEDIA_TMP" ./target/debug/stockshift-server serve >"$LOG_FILE" 2>&1 &
 SERVER_PID=$!
 
 for _ in $(seq 1 50); do
@@ -194,6 +197,50 @@ api POST 403 "/users/$PEER_ID/password-reset" "$PEER_JAR" >/dev/null
   || fail "the refused demotion changed the peer's roles"
 echo "ok   a manager can neither demote nor reset a peer manager"
 rm -f "$PEER_JAR"
+
+# --- catalog: product with 2 variants + barcode, photo, barcode search, price history ---
+EAN="40063813$(printf '%04d' $((RUN_ID % 10000)))"  # 12 digits, check digit below
+EAN_SUM=0
+for i in $(seq 0 11); do
+  digit="${EAN:$i:1}"
+  (( i % 2 == 0 )) && EAN_SUM=$((EAN_SUM + digit)) || EAN_SUM=$((EAN_SUM + 3 * digit))
+done
+EAN="$EAN$(( (10 - EAN_SUM % 10) % 10 ))"
+PRODUCT="$(api POST 201 /catalog/products "$SIGNUP_JAR" "{\"name\":\"Kaiak Aventura\",\"tags\":[\"Amadeirado\"],
+  \"variants\":[{\"label\":\"100 ml\",\"sale_price_cents\":15990,\"barcodes\":[\"$EAN\"]},
+                {\"label\":\"50 ml\",\"sale_price_cents\":9990}]}")"
+PRODUCT_ID="$(jq -r .id <<<"$PRODUCT")"
+VARIANT_ID="$(jq -r '.variants[] | select(.label == "100 ml") | .id' <<<"$PRODUCT")"
+[[ "$(jq '.variants | length' <<<"$PRODUCT")" == 2 ]] || fail "product was not created with 2 variants"
+api POST 409 /catalog/products "$SIGNUP_JAR" \
+  "{\"name\":\"Outro\",\"variants\":[{\"sale_price_cents\":1,\"barcodes\":[\"$EAN\"]}]}" \
+  | jq -e --arg ean "$EAN" '.detail | contains($ean) and contains("Kaiak Aventura")' >/dev/null \
+  || fail "a duplicate barcode was not a 409 naming the barcode and the product"
+PHOTO_FILE="$MEDIA_TMP/upload.png"
+printf '\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x02\x00\x00\x00\x03\x08\x06\x00\x00\x00\x00\x00\x00\x00' >"$PHOTO_FILE"
+PHOTO="$(curl -s -w '\n%{http_code}' -X POST -b "$SIGNUP_JAR" -H "Origin: $ORIGIN" -H "X-Forwarded-For: $CLIENT_IP" \
+  -F "file=@$PHOTO_FILE;type=application/octet-stream" "$BASE_URL/catalog/products/$PRODUCT_ID/photos")"
+[[ "$(tail -n1 <<<"$PHOTO")" == 201 ]] || fail "photo upload returned $(tail -n1 <<<"$PHOTO"), expected 201"
+PHOTO_URL="$(head -n1 <<<"$PHOTO" | jq -r .url)"
+[[ "$(head -n1 <<<"$PHOTO" | jq -r '"\(.content_type) \(.width)x\(.height)"')" == "image/png 2x3" ]] \
+  || fail "the photo was not read as a 2x3 PNG"
+echo "ok   POST /catalog/products/{id}/photos -> 201 (image/png 2x3)"
+PHOTO_HEADERS="$(curl -s -D - -o "$MEDIA_TMP/served.png" -b "$SIGNUP_JAR" "$BASE_URL$PHOTO_URL" | tr -d '\r')"
+grep -q '^HTTP/1.1 200' <<<"$PHOTO_HEADERS" || fail "GET $PHOTO_URL did not answer 200"
+grep -qi '^content-type: image/png$' <<<"$PHOTO_HEADERS" || fail "photo served without Content-Type image/png"
+grep -qi '^cache-control: private, max-age=86400$' <<<"$PHOTO_HEADERS" || fail "photo served without the private cache header"
+cmp -s "$PHOTO_FILE" "$MEDIA_TMP/served.png" || fail "the served photo differs from the uploaded one"
+[[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL$PHOTO_URL")" == 401 ]] || fail "a photo was served without a session"
+echo "ok   GET $PHOTO_URL -> same bytes, image/png, private cache; 401 without a session"
+FOUND="$(api GET 200 "/catalog/products?search=$EAN" "$SIGNUP_JAR")"
+[[ "$(jq -r '.items[0].id' <<<"$FOUND")" == "$PRODUCT_ID" && "$(jq -r '.items[0].cover_photo.url' <<<"$FOUND")" == "$PHOTO_URL" ]] \
+  || fail "searching by barcode did not find the product with its cover photo"
+[[ "$(api GET 200 "/catalog/barcodes/$EAN" "$SIGNUP_JAR" | jq -r .variant.id)" == "$VARIANT_ID" ]] \
+  || fail "the barcode lookup did not return the 100 ml variant"
+api PATCH 200 "/catalog/variants/$VARIANT_ID" "$SIGNUP_JAR" '{"sale_price_cents":14990}' >/dev/null
+[[ "$(api GET 200 "/catalog/variants/$VARIANT_ID/prices" "$SIGNUP_JAR" | jq -c '[.[].sale_price_cents]')" == "[14990,15990]" ]] \
+  || fail "the price change is not in the history, newest first"
+echo "ok   barcode search, scanner lookup and price history"
 
 status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.test' \
   -H 'Content-Type: application/json' -d '{}' "$BASE_URL/auth/login")"
