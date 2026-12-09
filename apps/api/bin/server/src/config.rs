@@ -1,4 +1,8 @@
 use std::net::SocketAddr;
+use std::path::PathBuf;
+
+/// Where product photos go when `MEDIA_DIR` is unset (gitignored).
+pub const DEFAULT_MEDIA_DIR: &str = "var/media";
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
@@ -23,6 +27,8 @@ pub struct Config {
     pub allowed_origins: Vec<String>,
     /// `TRUST_X_FORWARDED_FOR=true` only behind our own reverse proxy.
     pub trust_x_forwarded_for: bool,
+    /// `MEDIA_DIR`: directory of the local photo storage.
+    pub media_dir: PathBuf,
 }
 
 impl Config {
@@ -37,6 +43,7 @@ impl Config {
                 std::env::var("TRUST_X_FORWARDED_FOR").ok(),
                 false,
             )?,
+            media_dir: parse_media_dir(std::env::var("MEDIA_DIR").ok()),
         })
     }
 }
@@ -74,6 +81,12 @@ fn parse_flag(
             expected: "true or false",
         }),
     }
+}
+
+/// Unset or blank = [`DEFAULT_MEDIA_DIR`].
+fn parse_media_dir(value: Option<String>) -> PathBuf {
+    let dir = value.filter(|dir| !dir.trim().is_empty());
+    PathBuf::from(dir.unwrap_or_else(|| DEFAULT_MEDIA_DIR.to_owned()))
 }
 
 fn parse_origins(value: String) -> Result<Vec<String>, ConfigError> {
@@ -121,6 +134,19 @@ mod tests {
         assert!(parse_origins("https://app.test/".into()).is_err());
         assert!(parse_origins("app.test".into()).is_err());
         assert!(parse_origins(String::new()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn media_dir_defaults_when_unset_or_blank() {
+        assert_eq!(parse_media_dir(None), PathBuf::from("var/media"));
+        assert_eq!(
+            parse_media_dir(Some(" ".into())),
+            PathBuf::from("var/media")
+        );
+        assert_eq!(
+            parse_media_dir(Some("/srv/media".into())),
+            PathBuf::from("/srv/media")
+        );
     }
 
     #[test]

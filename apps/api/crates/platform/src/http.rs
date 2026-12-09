@@ -34,6 +34,9 @@ pub enum AppError {
     ServiceUnavailable(&'static str),
     #[error("{0}")]
     UnsupportedMediaType(&'static str),
+    /// An upload over its route's size limit.
+    #[error("{0}")]
+    PayloadTooLarge(String),
     #[error("internal error: {0}")]
     Internal(String),
 }
@@ -59,6 +62,7 @@ impl AppError {
             Self::TooManyRequests { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::ServiceUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::UnsupportedMediaType(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Self::PayloadTooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -230,6 +234,34 @@ where
             .await
             .map(|axum::extract::Path(value)| Self(value))
             .map_err(|rejection| AppError::Validation(format!("path: {}", rejection.body_text())))
+    }
+}
+
+/// Query-string parameters. Use this, never `axum::extract::Query`: a bad
+/// value (`limit=abc`, a malformed id) becomes a 422 problem+json like
+/// every other error, instead of axum's plain-text 400.
+///
+/// ```ignore
+/// async fn list(auth: AuthContext, Query(filter): Query<ListFilter>) -> Result<Json<Page>, AppError>
+/// ```
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Query<T>(pub T);
+
+impl<T, S> axum::extract::FromRequestParts<S> for Query<T>
+where
+    T: serde::de::DeserializeOwned + Send,
+    S: Send + Sync,
+{
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        state: &S,
+    ) -> Result<Self, AppError> {
+        axum::extract::Query::<T>::from_request_parts(parts, state)
+            .await
+            .map(|axum::extract::Query(value)| Self(value))
+            .map_err(|rejection| AppError::Validation(format!("query: {}", rejection.body_text())))
     }
 }
 

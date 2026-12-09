@@ -80,25 +80,30 @@ impl PhotoFacts {
         let Some(format) = ImageFormat::sniff(bytes) else {
             return reject("expected a JPEG, PNG or WebP image".to_owned());
         };
-        let (Ok(size), Ok(probed)) = (imagesize::blob_size(bytes), imagesize::image_type(bytes))
-        else {
-            return reject(format!("unreadable {} header", format.content_type()));
-        };
-        if !format.matches(probed) {
-            return reject(format!("unreadable {} header", format.content_type()));
-        }
-        let (width, height) = (side(size.width), side(size.height));
-        match (width, height) {
-            (Some(width), Some(height)) => Ok(Self {
-                format,
-                width,
-                height,
-            }),
-            _ => reject(format!(
-                "image is {}x{} px, expected 1 to {MAX_PHOTO_SIDE} px per side",
-                size.width, size.height
-            )),
-        }
+        let (width, height) = dimensions(bytes, format)?;
+        Ok(Self {
+            format,
+            width,
+            height,
+        })
+    }
+}
+
+/// Width and height from the header, which must be the sniffed format's.
+fn dimensions(bytes: &[u8], format: ImageFormat) -> Result<(u32, u32), CatalogRuleError> {
+    let unreadable =
+        || CatalogRuleError::Photo(format!("unreadable {} header", format.content_type()));
+    let probed = imagesize::image_type(bytes).map_err(|_| unreadable())?;
+    let size = imagesize::blob_size(bytes).map_err(|_| unreadable())?;
+    if !format.matches(probed) {
+        return Err(unreadable());
+    }
+    match (side(size.width), side(size.height)) {
+        (Some(width), Some(height)) => Ok((width, height)),
+        _ => Err(CatalogRuleError::Photo(format!(
+            "image is {}x{} px, expected 1 to {MAX_PHOTO_SIDE} px per side",
+            size.width, size.height
+        ))),
     }
 }
 

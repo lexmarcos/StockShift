@@ -1,0 +1,36 @@
+[package]
+name = "catalog"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+catalog-domain.workspace = true
+kernel.workspace = true
+platform.workspace = true
+# multipart: photo uploads (POST /catalog/products/{id}/photos).
+axum = { workspace = true, features = ["multipart"] }
+base64.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+# rfc3339 timestamps in JSON (time::serde::rfc3339).
+time = { workspace = true, features = ["formatting", "parsing"] }
+# fs: the local photo storage adapter.
+tokio = { workspace = true, features = ["fs"] }
+tracing.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+platform = { path = "../../platform", features = ["test-support"] }
+proptest.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

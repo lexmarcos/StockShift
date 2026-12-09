@@ -119,7 +119,8 @@ async fn the_limit_is_checked_before_hashing(pool: PgPool) {
     let no_slots =
         PasswordHasher::new(HashCost::FAST_FOR_TESTS, 0, Duration::from_millis(10)).unwrap();
     let base = support::test_state(pool, ClientIpSource::Peer);
-    let state = AppState::new(base.db.clone(), no_slots, base.http.clone());
+    let photos = base.catalog.photos.clone();
+    let state = AppState::new(base.db.clone(), no_slots, base.http.clone(), photos);
     let peer = SocketAddr::from((support::CLIENT_IP, 1));
     let app = router(state).layer(MockConnectInfo(peer));
     for n in 0..MAX_SIGNUPS_PER_IP {

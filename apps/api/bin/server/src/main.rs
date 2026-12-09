@@ -6,6 +6,9 @@ use std::io::Write;
 use std::process::ExitCode;
 
 use std::net::SocketAddr;
+use std::sync::Arc;
+
+use catalog::LocalPhotoStorage;
 
 use platform::auth::cookie::SessionCookie;
 use platform::auth::password::{PasswordError, PasswordHasher};
@@ -28,6 +31,8 @@ enum StartupError {
     Password(#[from] PasswordError),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
+    #[error(transparent)]
+    PhotoStorage(#[from] catalog::StorageError),
     #[error("unknown command {0:?}, expected one of: serve, migrate, openapi")]
     UnknownCommand(String),
 }
@@ -62,7 +67,10 @@ async fn serve() -> Result<(), StartupError> {
     let db = Database::connect(&config.database_url).await?;
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
     tracing::info!(addr = %config.bind_addr, "listening");
-    let state = app::AppState::new(db, PasswordHasher::production()?, http_security(config));
+    let photos = Arc::new(LocalPhotoStorage::open(config.media_dir.clone())?);
+    tracing::info!(dir = %config.media_dir.display(), "photo storage ready");
+    let hasher = PasswordHasher::production()?;
+    let state = app::AppState::new(db, hasher, http_security(config), photos);
     let pruner = AttemptPruner::spawn(
         state.identity.clone(),
         workers::prune_ticker(workers::PRUNE_ATTEMPTS_EVERY),

@@ -342,7 +342,8 @@ async fn saturated_hashing_answers_503(pool: PgPool) {
     let no_slots =
         PasswordHasher::new(HashCost::FAST_FOR_TESTS, 0, Duration::from_millis(10)).unwrap();
     let base = support::test_state(pool.clone(), ClientIpSource::Peer);
-    let state = AppState::new(base.db.clone(), no_slots, base.http.clone());
+    let photos = base.catalog.photos.clone();
+    let state = AppState::new(base.db.clone(), no_slots, base.http.clone(), photos);
     let app = router(state).layer(MockConnectInfo(std::net::SocketAddr::from((
         support::CLIENT_IP,
         1,

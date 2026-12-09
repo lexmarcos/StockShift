@@ -33,15 +33,24 @@ fn clean(
     if value.chars().count() > max {
         return Err(invalid(too_long(max)));
     }
-    let allowed = |c: char| multiline && (c == '\n' || c == '\r' || c == '\t');
-    if value.chars().any(|c| c.is_control() && !allowed(c)) {
-        return Err(invalid(if multiline {
-            "must not contain control characters"
-        } else {
-            "must be a single line without control characters"
-        }));
+    if let Some(reason) = control_characters(value, multiline) {
+        return Err(invalid(reason));
     }
     Ok(value.to_owned())
+}
+
+/// Why `value` is refused for its control characters, if it is. Multiline
+/// text may hold line breaks and tabs.
+fn control_characters(value: &str, multiline: bool) -> Option<&'static str> {
+    let allowed = |c: char| multiline && (c == '\n' || c == '\r' || c == '\t');
+    if !value.chars().any(|c| c.is_control() && !allowed(c)) {
+        return None;
+    }
+    Some(if multiline {
+        "must not contain control characters"
+    } else {
+        "must be a single line without control characters"
+    })
 }
 
 fn too_long(max: usize) -> &'static str {
