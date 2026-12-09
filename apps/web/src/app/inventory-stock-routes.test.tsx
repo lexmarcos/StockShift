@@ -10,6 +10,7 @@ import {
   inventorySession,
   openInventory,
   preloadInventoryRoutes,
+  sentKeys,
   typeInScanner,
 } from "@/testing/inventory-fixtures"
 
@@ -141,6 +142,8 @@ describe("Estoque home", () => {
     expect(await screen.findByText("Janduís")).toBeVisible()
     await screen.findByRole("list", { name: "Estoque" })
     expect(screen.queryByRole("combobox", { name: "Loja" })).toBeNull()
+    // Her one store is the store shown, not "all": no per-store split.
+    expect(screen.queryByText("Janduís 1")).toBeNull()
     expect(within(row("Kaiak · 25 ml")).getByText("1 un.")).toBeVisible()
     expect(screen.queryByRole("link", { name: /Sabonete/ })).toBeNull()
     expect(screen.queryByRole("link", { name: "Dar entrada" })).toBeNull()
@@ -293,6 +296,43 @@ describe("Dar baixa em várias", () => {
       unit_codes: [first, second],
       reason: "expired",
     })
+  })
+
+  it("retries a lost answer with the same key, and the next write-off with a new one", async () => {
+    const session = stockedSession()
+    const [first = "", second = ""] = session.inventory.unitCodes("Natal")
+    session.inventory.failWith("writeOff", "lost-response")
+    const app = openInventory("/estoque/baixa", "desktop", session)
+    await pickOption(app.user, "desktop", "Loja de onde saem", "Natal")
+    await app.user.click(screen.getByRole("button", { name: "Ler etiquetas" }))
+    await typeInScanner(app.user, "Ler etiquetas", first)
+    await app.user.keyboard("{Escape}")
+    await pickOption(app.user, "desktop", "Motivo", "Perdido")
+    const send = await screen.findByRole("button", {
+      name: "Dar baixa em 1 unidade",
+    })
+
+    await app.user.click(send)
+    await screen.findByText(/Não deu para confirmar se a baixa foi registrada/)
+    await app.user.click(send)
+    expect(await findToast("Baixa registrada: 1 unidade")).toBeVisible()
+
+    await app.user.click(screen.getByRole("button", { name: "Ler etiquetas" }))
+    await typeInScanner(app.user, "Ler etiquetas", second)
+    await app.user.keyboard("{Escape}")
+    await app.user.click(
+      await screen.findByRole("button", { name: "Dar baixa em 1 unidade" })
+    )
+    await waitFor(() =>
+      expect(session.inventory.requestsTo("writeOff")).toHaveLength(3)
+    )
+    const [lost, retry, next] = sentKeys(session.inventory, "writeOff")
+    expect(retry).toBe(lost)
+    expect(next).not.toBe(lost)
+    expect(session.inventory.unitCodes("Natal", "written_off")).toEqual([
+      first,
+      second,
+    ])
   })
 
   it("marks a unit that can't leave and sends nothing until it's out (phone)", async () => {

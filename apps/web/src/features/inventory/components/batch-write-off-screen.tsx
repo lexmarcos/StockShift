@@ -18,6 +18,7 @@ import { useStoreChoice } from "../hooks/use-store-choice"
 import { useWriteOff } from "../hooks/use-write-off"
 import {
   inventoryErrorMessage,
+  outcomeUnknown,
   unitConflict,
 } from "../utils/describe-inventory-error"
 import { readUnitLabel } from "../utils/read-unit-label"
@@ -86,8 +87,13 @@ function BatchForm({
   })
   const conflict = unitConflict(writeOff.mutation.error)
   const blockedCount = list.codes.filter((c) => list.blocked.has(c)).length
+  // No answer: the units may already be out (and now show "já baixada").
+  // Sending again with the same key gets the write-off made, never a second.
+  const uncertain =
+    writeOff.mutation.isError && outcomeUnknown(writeOff.mutation.error)
   const confirm = () => {
-    if (storeId === null || list.codes.length === 0 || blockedCount > 0) return
+    if (storeId === null || list.codes.length === 0) return
+    if (blockedCount > 0 && !uncertain) return
     writeOff.confirm(storeId, list.codes)
   }
   return (
@@ -122,9 +128,11 @@ function BatchForm({
         {writeOff.mutation.isError && (
           <ErrorAlert
             message={
-              conflict
-                ? `${inventoryErrorMessage(writeOff.mutation.error)} Tire-a da lista e tente de novo.`
-                : inventoryErrorMessage(writeOff.mutation.error)
+              uncertain
+                ? "Não deu para confirmar se a baixa foi registrada. Toque em “Dar baixa” de novo: se ela já foi registrada, não se repete."
+                : conflict
+                  ? `${inventoryErrorMessage(writeOff.mutation.error)} Tire-a da lista e tente de novo.`
+                  : inventoryErrorMessage(writeOff.mutation.error)
             }
           />
         )}
