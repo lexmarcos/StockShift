@@ -1,7 +1,7 @@
 // Build guard: what a first visit to the login and signup screens downloads
 // (CLAUDE.md "Bundle budget"). Runs in `vite build`, so `bun run check` and
-// the commit hook fail when the signed-in shell or the camera scanner creeps
-// into that JS or it outgrows the budget.
+// the commit hook fail when the signed-in shell, the camera scanner or the
+// label generator creeps into that JS or it outgrows the budget.
 import { gzipSync } from "node:zlib"
 
 import type { Plugin } from "vite"
@@ -34,6 +34,22 @@ export const SCANNER_ONLY_MODULES: RegExp[] = [
   /\/node_modules\/zxing-wasm\//,
 ]
 
+/**
+ * Label sheet generator: the print overlay and the QR and PDF libraries,
+ * fetched the first time "Imprimir etiquetas" is pressed
+ * (`components/labels/print-labels.tsx` lazy-loads the rest).
+ */
+export const LABEL_ONLY_MODULES: RegExp[] = [
+  /\/src\/components\/labels\//,
+  /\/src\/lib\/qr-code\.ts$/,
+  /\/src\/lib\/label-pdf\.ts$/,
+  /\/src\/lib\/page-drawing\.ts$/,
+  /\/src\/lib\/standard-font-metrics\.ts$/,
+  /\/node_modules\/lean-qr\//,
+  /\/node_modules\/jspdf\//,
+  /\/node_modules\/fflate\//,
+]
+
 /** The parts of a Rolldown output chunk the guard reads. */
 export type BuiltChunk = {
   fileName: string
@@ -50,6 +66,7 @@ export type InitialJs = {
   gzipBytes: number
   shellModules: string[]
   scannerModules: string[]
+  labelModules: string[]
 }
 
 function normalize(path: string): string {
@@ -118,6 +135,7 @@ export function initialJsOf(
     gzipBytes: loaded.reduce((sum, c) => sum + gzipSync(c.code).length, 0),
     shellModules: loaded.flatMap((c) => modulesIn(c, SHELL_ONLY_MODULES)),
     scannerModules: loaded.flatMap((c) => modulesIn(c, SCANNER_ONLY_MODULES)),
+    labelModules: loaded.flatMap((c) => modulesIn(c, LABEL_ONLY_MODULES)),
   }
 }
 
@@ -152,6 +170,10 @@ export function budgetProblems(js: InitialJs, budgetGzip: number): string[] {
       (module) =>
         `${js.url} loads the camera scanner module ${module}: render the lazy BarcodeScanner (src/components/scanner/barcode-scanner.tsx) from a signed-in screen instead`
     ),
+    ...js.labelModules.map(
+      (module) =>
+        `${js.url} loads the label generator module ${module}: render the lazy PrintLabels (src/components/labels/print-labels.tsx) from a signed-in screen instead`
+    ),
   ]
   if (js.gzipBytes > budgetGzip) {
     problems.push(
@@ -167,7 +189,7 @@ function kB(bytes: number): string {
 
 /**
  * Vite plugin: measures each guest route after bundling, prints the size
- * and fails the build on a shell or scanner module or a blown budget.
+ * and fails the build on a shell, scanner or label module or a blown budget.
  *
  * @example plugins: [react(), loginBundleBudget()]
  */

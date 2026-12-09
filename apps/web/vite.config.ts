@@ -31,7 +31,10 @@ const REACT_VENDOR_MODULES =
 const TAILSCALE_HOSTS = [".ts.net"]
 
 // Tests that run real WebAssembly (see the "wasm" test project below).
-const WASM_TESTS = ["src/lib/zxing-detector.repo.test.ts"]
+const WASM_TESTS = [
+  "src/lib/zxing-detector.repo.test.ts",
+  "src/components/labels/label-round-trip.repo.test.ts",
+]
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -51,9 +54,18 @@ export default defineConfig(({ mode }) => ({
     devWorkerReset(),
   ],
   resolve: {
-    alias: {
-      "@": resolve(import.meta.dirname, "./src"),
-    },
+    alias: [
+      { find: "@", replacement: resolve(import.meta.dirname, "./src") },
+      // jsPDF's optional HTML/SVG helpers, never used by the labels: a stub
+      // instead of three chunks the service worker would precache.
+      {
+        find: /^(html2canvas|dompurify|canvg)$/,
+        replacement: resolve(
+          import.meta.dirname,
+          "./src/lib/jspdf-unused-modules.ts"
+        ),
+      },
+    ],
   },
   build: {
     rolldownOptions: {
