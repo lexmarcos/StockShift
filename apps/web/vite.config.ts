@@ -87,6 +87,11 @@ export default defineConfig(({ mode }) => ({
     setupFiles: ["./src/testing/setup-tests.ts"],
     // Room for several 5 s findBy waits (setup-tests.ts) on a loaded machine.
     testTimeout: 15_000,
+    // One jsdom worker per core (12 here) took ~4 GB; with Rust builds and
+    // other agents running, the 15 GB machine ran out of memory and the
+    // desktop session was killed (2026-12-09). Four workers keep the suite
+    // fast enough and the memory bounded.
+    maxWorkers: 4,
     projects: [
       {
         extends: true,
