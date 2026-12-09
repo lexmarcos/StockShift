@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeAll, beforeEach, describe, expect, it } from "vitest"
 
 import {
   LABEL_ENGINE,
@@ -16,6 +16,9 @@ import {
 } from "@/hooks/use-device-traits"
 import { FakeMediaQueries } from "@/testing/fake-media-queries"
 import { FakePdfDelivery } from "@/testing/fake-pdf-delivery"
+import { preloadLabelChunks } from "@/testing/preload-label-chunks"
+
+beforeAll(preloadLabelChunks)
 
 const LABELS: PrintableLabel[] = [
   {

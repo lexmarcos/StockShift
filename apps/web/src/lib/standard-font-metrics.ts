@@ -1,8 +1,10 @@
 // Advance widths of the PDF standard fonts the labels use, in 1/100 em,
 // for every character they can print (WinAnsi: ASCII, the 27 Windows-1252
 // extras and Latin-1). Same numbers jsPDF positions text with (checked by
-// standard-font-metrics.test.ts), so a line measured here fits the PDF,
-// and the preview can measure without loading jsPDF.
+// page-drawing.test.ts), and the preview measures without loading jsPDF.
+// jsPDF rounds the fonts' real widths to 0.01 em, so a printed line may run
+// up to 0.005 em per character past its measure (~0.3 mm on a long 6.5 pt
+// line): the labels' 1.5 mm margins absorb it.
 
 /** Characters the standard fonts can print, in table order. */
 export const WIN_ANSI_CHARACTERS: string = [

@@ -50,6 +50,7 @@
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6",
     "culori": "^4.0.2",
+    "fflate": "0.8.4",
     "jsdom": "^31.0.1",
     "msw": "^2.15.0",
     "oxfmt": "^0.81.0",

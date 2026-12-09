@@ -1,5 +1,6 @@
 import {
   MM_PER_PT,
+  textWidthMm,
   type DrawOp,
   type DrawnPage,
   type MmRect,
@@ -14,7 +15,6 @@ import { labelsPerPage, type LabelLayout } from "./label-layouts"
 
 const SVG_FONT: Record<PageFont, { family: string; weight: number }> = {
   code: { family: "'Courier New', Courier, monospace", weight: 700 },
-  // Arial has Helvetica's widths: lines fit as they will on paper.
   text: { family: "Helvetica, Arial, sans-serif", weight: 400 },
   "text-bold": { family: "Helvetica, Arial, sans-serif", weight: 700 },
 }
@@ -52,6 +52,9 @@ function PreviewOp({ op }: { op: DrawOp }) {
           fontFamily={font.family}
           fontWeight={font.weight}
           fontSize={round(op.sizePt * MM_PER_PT)}
+          // Phones may lack these fonts: stretch the fallback to the PDF's width.
+          textLength={round(textWidthMm(op.text, op.font, op.sizePt))}
+          lengthAdjust="spacingAndGlyphs"
           fill={INK}
         >
           {op.text}

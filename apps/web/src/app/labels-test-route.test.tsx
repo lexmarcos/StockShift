@@ -1,8 +1,11 @@
 import { screen, within } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it } from "vitest"
 
 import { FakeAuthApi } from "@/testing/fake-auth-api"
+import { preloadLabelChunks } from "@/testing/preload-label-chunks"
 import { renderApp } from "@/testing/render-app"
+
+beforeAll(preloadLabelChunks)
 
 const EMAIL = "ana@acme.com"
 

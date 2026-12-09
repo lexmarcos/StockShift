@@ -8,8 +8,10 @@ import {
   type LabelLayout,
   type LabelLayoutId,
 } from "./label-layouts"
+import { isExpiryDate } from "./label-text"
 import { rememberedLayoutId, rememberLayoutId } from "./layout-memory"
 import type { QrEncode, SheetRequest } from "./sheet-plan"
+import { isUnitCodeShape } from "./unit-code"
 
 // The overlay's choices (sheet, positions already used, copies) and the
 // sheet request they make, or what's wrong with them.
@@ -41,11 +43,11 @@ export type LabelOptions = {
   setSkipText: (text: string) => void
   copiesText: string
   setCopiesText: (text: string) => void
-  /** Null while a field is invalid or there are too many labels. */
+  /** Null while a field is invalid, a label can't print or there are too many. */
   request: SheetRequest | null
   skipError: string | null
   copiesError: string | null
-  tooManyError: string | null
+  labelsError: string | null
 }
 
 /** @example const options = useLabelOptions(labels) */
@@ -59,14 +61,17 @@ export function useLabelOptions(
   const skip = parseWholeNumber(skipText, 0, maxSkip(layout))
   const copies = parseWholeNumber(copiesText, 1, MAX_COPIES)
   const total = copies === null ? 0 : labels.length * copies
-  const tooMany = total > MAX_LABELS_PER_PDF
+  const labelsError = useMemo(
+    () => labelsProblem(labels, total),
+    [labels, total]
+  )
   // Stable while nothing changes: the preview re-plans only on a change.
   const request = useMemo<SheetRequest | null>(
     () =>
-      skip === null || copies === null || tooMany
+      skip === null || copies === null || labelsError
         ? null
         : { labels, layout, skip, copies },
-    [labels, layout, skip, copies, tooMany]
+    [labels, layout, skip, copies, labelsError]
   )
   function setLayoutId(id: LabelLayoutId) {
     rememberLayoutId(id)
@@ -84,13 +89,34 @@ export function useLabelOptions(
       skip === null ? `Digite um número de 0 a ${maxSkip(layout)}.` : null,
     copiesError:
       copies === null ? `Digite um número de 1 a ${MAX_COPIES}.` : null,
-    tooManyError: tooMany ? tooManyMessage(total) : null,
+    labelsError,
   }
 }
 
-function tooManyMessage(total: number): string {
-  const format = new Intl.NumberFormat("pt-BR")
-  return `São ${format.format(total)} etiquetas; o máximo por PDF é ${format.format(MAX_LABELS_PER_PDF)}. Diminua as cópias ou imprima em partes.`
+/**
+ * Why these labels can't make a PDF: too many, or one the caller passed
+ * with a code or expiry the label can't print (caught here, so neither the
+ * preview nor "Gerar PDF" ever throws on it).
+ */
+function labelsProblem(
+  labels: readonly PrintableLabel[],
+  total: number
+): string | null {
+  if (total > MAX_LABELS_PER_PDF) {
+    const format = new Intl.NumberFormat("pt-BR")
+    return `São ${format.format(total)} etiquetas; o máximo por PDF é ${format.format(MAX_LABELS_PER_PDF)}. Diminua as cópias ou imprima em partes.`
+  }
+  const badCode = labels.find((label) => !isUnitCodeShape(label.code))
+  if (badCode) {
+    return `O código “${badCode.code}” não é um código de etiqueta. Nenhuma etiqueta foi gerada.`
+  }
+  const badExpiry = labels.find(
+    (label) => label.expiresOn && !isExpiryDate(label.expiresOn)
+  )
+  if (badExpiry) {
+    return `A validade de ${badExpiry.productName} (“${badExpiry.expiresOn}”) não é uma data. Nenhuma etiqueta foi gerada.`
+  }
+  return null
 }
 
 export type EncoderState =

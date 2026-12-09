@@ -55,7 +55,7 @@ export function LabelOptionsForm(props: {
         onChange={options.setCopiesText}
         error={options.copiesError}
       />
-      {options.tooManyError && <FieldError>{options.tooManyError}</FieldError>}
+      {options.labelsError && <FieldError>{options.labelsError}</FieldError>}
       <FirstSheet options={options} encoder={props.encoder} />
     </div>
   )

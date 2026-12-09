@@ -95,13 +95,20 @@ export function productText(
   return printableText([productName, variantLabel ?? ""].join(" "))
 }
 
+const EXPIRY_SHAPE = /^\d{2}(\d{2})-(\d{2})-\d{2}$/
+
+/** @example isExpiryDate("2027-03-31") // true */
+export function isExpiryDate(expiresOn: string): boolean {
+  return EXPIRY_SHAPE.test(expiresOn)
+}
+
 /**
  * Expiry as printed on cosmetics: month and two-digit year.
  *
  * @example expiryText("2027-03-31") // "Val. 03/27"
  */
 export function expiryText(expiresOn: string): string {
-  const match = /^\d{2}(\d{2})-(\d{2})-\d{2}$/.exec(expiresOn)
+  const match = EXPIRY_SHAPE.exec(expiresOn)
   if (!match) {
     throw new Error(
       `expiry ${JSON.stringify(expiresOn)} is not a YYYY-MM-DD date`
