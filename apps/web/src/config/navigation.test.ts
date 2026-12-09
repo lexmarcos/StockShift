@@ -34,16 +34,24 @@ describe("visibleSections", () => {
     expect(visibleSections([STOCK, USERS_ONLY], [])).toEqual([STOCK])
   })
 
-  it("shows Início and Conta to everyone today", () => {
+  it("shows Início, Produtos and Conta to everyone", () => {
     expect(visibleSections(NAV_SECTIONS, []).map((s) => s.label)).toEqual([
       "Início",
+      "Produtos",
       "Conta",
     ])
   })
 })
 
+function sectionNamed(label: string): NavSection {
+  const section = NAV_SECTIONS.find((candidate) => candidate.label === label)
+  if (!section) throw new Error(`NAV_SECTIONS lost "${label}"`)
+  return section
+}
+
 describe("isInSection", () => {
-  const [home, account] = NAV_SECTIONS
+  const home = sectionNamed("Início")
+  const account = sectionNamed("Conta")
   it.each([
     ["/", true, false],
     ["/conta", false, true],
@@ -61,5 +69,25 @@ describe("account paths", () => {
     expect(paths.account.root.getHref()).toBe("/conta")
     expect(paths.account.users.getHref()).toBe("/conta/usuarios")
     expect(paths.account.roles.getHref()).toBe("/conta/papeis")
+  })
+})
+
+describe("catalog paths", () => {
+  it("lives under /produtos, inside the Produtos section", () => {
+    const products = sectionNamed("Produtos")
+    expect(paths.catalog.product.getHref("p 1")).toBe("/produtos/p%201")
+    expect(paths.catalog.editProduct.getHref("p-1")).toBe(
+      "/produtos/p-1/editar"
+    )
+    const hrefs = [
+      paths.catalog.products.getHref(),
+      paths.catalog.newProduct.getHref(),
+      paths.catalog.product.getHref("p-1"),
+      paths.catalog.editProduct.getHref("p-1"),
+      paths.catalog.brands.getHref(),
+      paths.catalog.categories.getHref(),
+    ]
+    for (const href of hrefs)
+      expect(isInSection(products, href), href).toBe(true)
   })
 })

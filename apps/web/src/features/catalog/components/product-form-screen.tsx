@@ -1,0 +1,132 @@
+import { zodResolver } from "@hookform/resolvers/zod"
+import { useId, useState } from "react"
+import { FormProvider, useForm } from "react-hook-form"
+import { useNavigate } from "react-router"
+
+import { ErrorAlert } from "@/components/feedback/error-alert"
+import { Page } from "@/components/layouts/page"
+import { PendingButton } from "@/components/overlay-task/overlay-buttons"
+import { FieldGroup } from "@/components/ui/field"
+import { paths } from "@/config/paths"
+import { useShowToast } from "@/lib/toasts"
+
+import { useSaveProduct, type PhotoList } from "../hooks/use-save-product"
+import type { Product } from "../types"
+import {
+  emptyProductForm,
+  productFormSchema,
+  productFormValues,
+  type ProductFormValues,
+} from "../utils/product-form"
+import type { PhotoItem } from "../utils/product-save-plan"
+import type { RenderScanButton } from "./barcode-list"
+import { PhotosField } from "./photos-field"
+import { ProductBasicsFields } from "./product-basics-fields"
+import { VariantFields } from "./variant-fields"
+
+type ProductFormScreenProps = {
+  /** The product to edit; absent for "Novo produto". */
+  product?: Product
+  /** SCANNER SLOT: see `RenderScanButton` in barcode-list.tsx. */
+  renderScanButton?: RenderScanButton
+}
+
+function usePhotoList(product?: Product): PhotoList {
+  const [items, setItems] = useState<PhotoItem[]>(
+    () =>
+      product?.photos.map((photo) => ({
+        kind: "saved",
+        key: photo.id,
+        photo,
+      })) ?? []
+  )
+  return { items, set: (update) => setItems((current) => update(current)) }
+}
+
+function Section(props: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-6">
+      <h2 className="text-lg font-medium">{props.title}</h2>
+      {props.children}
+    </section>
+  )
+}
+
+/**
+ * "Novo produto" and "Editar produto" as a page, not an overlay: it's long
+ * (photos, variations), each photo has its own menu (an action sheet on
+ * phones, and a sheet can't open from a sheet), and a page keeps its URL
+ * through a reload. "Salvar produto" sticks to the bottom on phones.
+ *
+ * @example <ProductFormScreen product={product} />
+ */
+export function ProductFormScreen({
+  product,
+  renderScanButton,
+}: ProductFormScreenProps) {
+  const formId = useId()
+  const navigate = useNavigate()
+  const notify = useShowToast()
+  const form = useForm<ProductFormValues>({
+    resolver: zodResolver(productFormSchema),
+    mode: "onTouched",
+    defaultValues: product ? productFormValues(product) : emptyProductForm(),
+  })
+  const photos = usePhotoList(product)
+  const { save, saving, progress } = useSaveProduct({
+    form,
+    photos,
+    productId: product?.id ?? null,
+  })
+  const submit = async () => {
+    const id = await save()
+    if (!id) return
+    notify({
+      tone: "success",
+      title: product ? "Alterações salvas" : "Produto cadastrado",
+    })
+    void navigate(paths.catalog.product.getHref(id))
+  }
+  const rootError = form.formState.errors.root?.message
+  return (
+    <Page
+      title={product ? "Editar produto" : "Novo produto"}
+      back={
+        product
+          ? {
+              to: paths.catalog.product.getHref(product.id),
+              label: product.name,
+            }
+          : { to: paths.catalog.products.getHref(), label: "Produtos" }
+      }
+      primaryAction={
+        <PendingButton
+          form={formId}
+          pending={saving}
+          label="Salvar produto"
+          pendingLabel={progress ?? "Salvando produto"}
+        />
+      }
+    >
+      <FormProvider {...form}>
+        <form
+          id={formId}
+          noValidate
+          onSubmit={(event) => void form.handleSubmit(submit)(event)}
+          className="flex flex-col gap-10"
+        >
+          <PhotosField photos={photos} />
+          <Section title="Dados do produto">
+            <FieldGroup>
+              <ProductBasicsFields />
+            </FieldGroup>
+          </Section>
+          <Section title="Preço e variações">
+            <VariantFields renderScanButton={renderScanButton} />
+          </Section>
+          {rootError && <ErrorAlert message={rootError} />}
+        </form>
+      </FormProvider>
+    </Page>
+  )
+}

@@ -1,0 +1,230 @@
+import { z } from "zod"
+
+import type { CreateProductRequest, Product, VariantInput } from "../types"
+import { gtinErrorMessage, gtinProblem, normalizeBarcode } from "./gtin"
+import { formatAmount, moneyErrorMessage, parseBrlToCents } from "./money"
+import { nameKeyOf } from "./name-key"
+
+// The product form's values and rules. Prices and weights stay text while
+// she types ("39,9" is fine mid-way) and become integers only on submit.
+
+export const MAX_TAGS = 20
+export const MAX_TAG_LENGTH = 40
+export const MAX_WEIGHT_GRAMS = 100_000
+
+const barcodeSchema = z.object({
+  value: z.string().superRefine((raw, ctx) => {
+    const code = normalizeBarcode(raw)
+    if (code === "") return
+    const problem = gtinProblem(code)
+    if (problem)
+      ctx.addIssue({ code: "custom", message: gtinErrorMessage(problem) })
+  }),
+})
+
+const priceSchema = z.string().superRefine((raw, ctx) => {
+  const parsed = parseBrlToCents(raw)
+  if (!parsed.ok)
+    ctx.addIssue({ code: "custom", message: moneyErrorMessage(parsed.reason) })
+})
+
+const weightSchema = z.string().superRefine((raw, ctx) => {
+  const text = raw.trim()
+  if (text === "") return
+  const grams = Number(text)
+  if (!/^\d+$/.test(text) || grams <= 0)
+    ctx.addIssue({
+      code: "custom",
+      message: "Informe o peso em gramas, só números (como 250).",
+    })
+  else if (grams > MAX_WEIGHT_GRAMS)
+    ctx.addIssue({
+      code: "custom",
+      message: "Peso acima de 100.000 g. Confira o número.",
+    })
+})
+
+const variantSchema = z.object({
+  /** Stable React key; never sent. */
+  key: z.string(),
+  /** The variant's id once it exists on the server. */
+  id: z.string().optional(),
+  label: z.string().max(60, "Use até 60 caracteres."),
+  price: priceSchema,
+  weight: weightSchema,
+  barcodes: z.array(barcodeSchema),
+})
+
+export type VariantFormValues = z.infer<typeof variantSchema>
+
+/** With variations: every label filled and different from the others. */
+function checkLabels(
+  variants: readonly VariantFormValues[],
+  ctx: z.RefinementCtx
+): void {
+  const keys = variants.map((variant) => nameKeyOf(variant.label))
+  keys.forEach((key, index) => {
+    const path = ["variants", index, "label"]
+    if (key === "")
+      ctx.addIssue({
+        code: "custom",
+        path,
+        message: "Dê um nome à variação, como 100 ml.",
+      })
+    else if (keys.indexOf(key) !== index)
+      ctx.addIssue({
+        code: "custom",
+        path,
+        message: "Já existe uma variação com este nome. Use outro.",
+      })
+  })
+}
+
+/** One barcode, one variant: also inside the same product. */
+function checkRepeatedBarcodes(
+  variants: readonly VariantFormValues[],
+  ctx: z.RefinementCtx
+): void {
+  const seen = new Set<string>()
+  variants.forEach((variant, v) =>
+    variant.barcodes.forEach((barcode, b) => {
+      const code = normalizeBarcode(barcode.value)
+      if (code === "") return
+      if (seen.has(code))
+        ctx.addIssue({
+          code: "custom",
+          path: ["variants", v, "barcodes", b, "value"],
+          message: "Este código já está em outra linha deste produto.",
+        })
+      seen.add(code)
+    })
+  )
+}
+
+export const productFormSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, "Informe o nome do produto.")
+      .max(120, "Use até 120 caracteres."),
+    brandId: z.string().nullable(),
+    categoryId: z.string().nullable(),
+    tags: z
+      .array(z.string())
+      .max(MAX_TAGS, `Use até ${MAX_TAGS} características.`),
+    description: z.string().max(2000, "Use até 2.000 caracteres na descrição."),
+    hasVariants: z.boolean(),
+    variants: z.array(variantSchema).min(1),
+  })
+  .superRefine((values, ctx) => {
+    if (values.hasVariants) checkLabels(values.variants, ctx)
+    checkRepeatedBarcodes(values.variants, ctx)
+  })
+
+export type ProductFormValues = z.infer<typeof productFormSchema>
+
+let keySequence = 0
+
+/** A fresh variant row's React key. */
+export function newVariantKey(): string {
+  keySequence += 1
+  return `variant-row-${keySequence}`
+}
+
+/** An empty variant row (price required, the rest optional). */
+export function emptyVariant(): VariantFormValues {
+  return {
+    key: newVariantKey(),
+    label: "",
+    price: "",
+    weight: "",
+    barcodes: [{ value: "" }],
+  }
+}
+
+/** A new product: one variant, no variations. */
+export function emptyProductForm(): ProductFormValues {
+  return {
+    name: "",
+    brandId: null,
+    categoryId: null,
+    tags: [],
+    description: "",
+    hasVariants: false,
+    variants: [emptyVariant()],
+  }
+}
+
+/**
+ * The form for an existing product: its active variants (archived ones are
+ * managed from the product page), with variations on when there's more
+ * than one or the only one has a label.
+ *
+ * @example productFormValues(product)
+ */
+export function productFormValues(product: Product): ProductFormValues {
+  const active = product.variants.filter((variant) => !variant.archived)
+  return {
+    name: product.name,
+    brandId: product.brand?.id ?? null,
+    categoryId: product.category?.id ?? null,
+    tags: product.tags.map((tag) => tag.name),
+    description: product.description ?? "",
+    hasVariants: active.length > 1 || active[0]?.label != null,
+    variants: active.map((variant) => ({
+      key: newVariantKey(),
+      id: variant.id,
+      label: variant.label ?? "",
+      price: formatAmount(variant.sale_price_cents),
+      weight: variant.weight_grams === null ? "" : String(variant.weight_grams),
+      barcodes: variant.barcodes.length
+        ? variant.barcodes.map((value) => ({ value }))
+        : [{ value: "" }],
+    })),
+  }
+}
+
+/** Cents of a price the schema already accepted. */
+function cents(price: string): number {
+  const parsed = parseBrlToCents(price)
+  if (!parsed.ok) throw new Error(`price "${price}" should have been validated`)
+  return parsed.cents
+}
+
+/** The variant as the API takes it (label null when there are no variations). */
+export function variantInput(
+  variant: VariantFormValues,
+  hasVariants: boolean
+): Required<VariantInput> {
+  const weight = variant.weight.trim()
+  return {
+    label: hasVariants ? variant.label.trim() : null,
+    sale_price_cents: cents(variant.price),
+    weight_grams: weight === "" ? null : Number(weight),
+    barcodes: variant.barcodes
+      .map((barcode) => normalizeBarcode(barcode.value))
+      .filter((code) => code !== ""),
+  }
+}
+
+/**
+ * `POST /catalog/products` body for a new product.
+ *
+ * @example createProductRequest(values)
+ */
+export function createProductRequest(
+  values: ProductFormValues
+): CreateProductRequest {
+  const description = values.description.trim()
+  return {
+    name: values.name.trim(),
+    description: description === "" ? null : description,
+    brand_id: values.brandId,
+    category_id: values.categoryId,
+    tags: values.tags,
+    variants: values.variants.map((variant) =>
+      variantInput(variant, values.hasVariants)
+    ),
+  }
+}

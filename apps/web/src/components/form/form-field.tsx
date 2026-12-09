@@ -14,19 +14,23 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 
-/** What a field control receives: the react-hook-form binding plus a11y wiring. */
-export type FormControlProps<T extends FieldValues> = ControllerRenderProps<
-  T,
-  FieldPath<T>
-> & {
+/**
+ * What a field control receives: the react-hook-form binding plus a11y
+ * wiring. Typed by the field's own path, so `value` is that field's type
+ * (a string field gives a string even when the form has arrays elsewhere).
+ */
+export type FormControlProps<
+  T extends FieldValues,
+  N extends FieldPath<T> = FieldPath<T>,
+> = ControllerRenderProps<T, N> & {
   id: string
   "aria-invalid": boolean
   "aria-describedby"?: string
 }
 
-type FormFieldProps<T extends FieldValues> = {
+type FormFieldProps<T extends FieldValues, N extends FieldPath<T>> = {
   control: Control<T>
-  name: FieldPath<T>
+  name: N
   label: string
   /** Shown until the field has an error, which then takes its place. */
   description?: string
@@ -35,7 +39,7 @@ type FormFieldProps<T extends FieldValues> = {
    * `setError`), e.g. a link that fixes it.
    */
   errorActions?: Partial<Record<string, ReactNode>>
-  children: (control: FormControlProps<T>) => ReactNode
+  children: (control: FormControlProps<T, N>) => ReactNode
 }
 
 /**
@@ -47,7 +51,9 @@ type FormFieldProps<T extends FieldValues> = {
  *   {(field) => <Input type="email" autoComplete="email" {...field} />}
  * </FormField>
  */
-export function FormField<T extends FieldValues>(props: FormFieldProps<T>) {
+export function FormField<T extends FieldValues, N extends FieldPath<T>>(
+  props: FormFieldProps<T, N>
+) {
   const id = useId()
   return (
     <Controller

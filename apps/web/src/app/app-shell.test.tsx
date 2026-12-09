@@ -58,7 +58,7 @@ describe("tab bar and sidebar", () => {
       within(nav)
         .getAllByRole("link")
         .map((link) => link.textContent)
-    ).toEqual(["Início", "Conta"])
+    ).toEqual(["Início", "Produtos", "Conta"])
   })
 
   it("shows the sidebar with the same sections on desktop", async () => {
@@ -70,7 +70,7 @@ describe("tab bar and sidebar", () => {
       within(nav)
         .getAllByRole("link")
         .map((link) => link.textContent)
-    ).toEqual(["Início", "Conta"])
+    ).toEqual(["Início", "Produtos", "Conta"])
   })
 
   it("switches when the viewport crosses lg, keeping the page", async () => {

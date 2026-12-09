@@ -14,6 +14,7 @@ import { createQueryClient } from "@/lib/react-query"
 import { createToasts } from "@/lib/toasts"
 import type { FakeAccessApi } from "@/testing/fake-access-api"
 import { FakeAuthApi } from "@/testing/fake-auth-api"
+import type { FakeCatalogApi } from "@/testing/fake-catalog-api"
 import { FakeMediaQueries } from "@/testing/fake-media-queries"
 import { testServer } from "@/testing/test-server"
 
@@ -37,7 +38,7 @@ const loadShellAlreadyImported = () => Promise.resolve({ default: AppShell })
 
 /**
  * Renders the real app (routes, guards, providers) at `url` against a fake
- * API (`access` adds user and role management; `loadShell` replaces the
+ * API (`access` adds user and role management, `catalog` the catalog; `loadShell` replaces the
  * signed-in shell's chunk loader), on a fresh query client.
  *
  * @example const { user, router } = renderApp("/entrar", { api: new FakeAuthApi() })
@@ -47,13 +48,18 @@ export function renderApp(
   options: {
     api?: FakeAuthApi
     access?: FakeAccessApi
+    catalog?: FakeCatalogApi
     device?: Device
     loadShell?: RouteOptions["loadShell"]
   } = {}
 ) {
   const api = options.api ?? new FakeAuthApi()
   const media = installDevice(options.device ?? "phone")
-  testServer.use(...api.handlers(), ...(options.access?.handlers() ?? []))
+  testServer.use(
+    ...api.handlers(),
+    ...(options.access?.handlers() ?? []),
+    ...(options.catalog?.handlers() ?? [])
+  )
   const queryClient = createQueryClient({ queries: { retry: false } })
   const loadShell = options.loadShell ?? loadShellAlreadyImported
   const router = createMemoryRouter(createRoutes({ loadShell }), {

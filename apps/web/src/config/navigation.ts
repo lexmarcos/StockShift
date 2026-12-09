@@ -1,4 +1,8 @@
-import { Home09Icon, UserCircleIcon } from "@hugeicons/core-free-icons"
+import {
+  Home09Icon,
+  PackageIcon,
+  UserCircleIcon,
+} from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 
 import { paths } from "@/config/paths"
@@ -21,6 +25,8 @@ export type NavSection = {
 
 export const NAV_SECTIONS: readonly NavSection[] = [
   { label: "Início", icon: Home09Icon, path: paths.home.path },
+  // Everyone signed in reads the catalog; writing needs catalog.manage.
+  { label: "Produtos", icon: PackageIcon, path: paths.catalog.products.path },
   { label: "Conta", icon: UserCircleIcon, path: paths.account.root.path },
 ]
 

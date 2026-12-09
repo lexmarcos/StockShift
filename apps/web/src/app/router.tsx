@@ -73,6 +73,7 @@ export function createRoutes({
                   path: paths.home.path,
                   lazy: () => lazyRoute(() => import("./routes/app/home")),
                 },
+                ...catalogRoutes(),
                 {
                   path: paths.account.root.path,
                   lazy: () =>
@@ -108,6 +109,37 @@ export function createRoutes({
           lazy: () => lazyRoute(() => import("./routes/not-found")),
         },
       ],
+    },
+  ]
+}
+
+// "Produtos": each screen its own chunk, fetched on first visit, so the
+// catalog adds nothing to the login's or the shell's JS.
+function catalogRoutes(): RouteObject[] {
+  return [
+    {
+      path: paths.catalog.products.path,
+      lazy: () => lazyRoute(() => import("./routes/catalog/products")),
+    },
+    {
+      path: paths.catalog.newProduct.path,
+      lazy: () => lazyRoute(() => import("./routes/catalog/new-product")),
+    },
+    {
+      path: paths.catalog.product.path,
+      lazy: () => lazyRoute(() => import("./routes/catalog/product")),
+    },
+    {
+      path: paths.catalog.editProduct.path,
+      lazy: () => lazyRoute(() => import("./routes/catalog/edit-product")),
+    },
+    {
+      path: paths.catalog.brands.path,
+      lazy: () => lazyRoute(() => import("./routes/catalog/brands")),
+    },
+    {
+      path: paths.catalog.categories.path,
+      lazy: () => lazyRoute(() => import("./routes/catalog/categories")),
     },
   ]
 }
