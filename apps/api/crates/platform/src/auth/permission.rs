@@ -51,4 +51,5 @@ macro_rules! permission_catalog {
 permission_catalog! {
     UsersManage => "users.manage",
     RolesManage => "roles.manage",
+    CatalogManage => "catalog.manage",
 }

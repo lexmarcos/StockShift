@@ -177,7 +177,7 @@ async fn renames_and_role_changes_apply_on_the_next_request(pool: PgPool) {
     assert_eq!(updated["roles"][0]["system_key"], "manager");
     assert_eq!(
         me(&app, &bia).await.json()["permissions"],
-        json!(["users.manage"])
+        json!(["catalog.manage", "users.manage"])
     );
     let cleared = patch(&app, &ana, &path, json!({ "role_ids": [] })).await;
     assert_eq!(cleared.json()["roles"], json!([]));
@@ -222,7 +222,10 @@ async fn managers_cannot_disable_demote_or_reset_themselves(pool: PgPool) {
     }
     assert_eq!(renamed.status, StatusCode::OK, "{}", renamed.body);
     let me = me(&app, &ana).await.json();
-    assert_eq!(me["permissions"], json!(["roles.manage", "users.manage"]));
+    assert_eq!(
+        me["permissions"],
+        json!(["catalog.manage", "roles.manage", "users.manage"])
+    );
     assert_eq!(
         login(&app, "ana@acme.test", PASSWORD).await.status,
         StatusCode::NO_CONTENT

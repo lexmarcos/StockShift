@@ -67,11 +67,15 @@ async fn a_company_starts_with_four_default_roles(pool: PgPool) {
         [
             (
                 json!("owner"),
-                json!(["roles.manage", "users.manage"]),
+                json!(["catalog.manage", "roles.manage", "users.manage"]),
                 json!(1)
             ),
-            (json!("manager"), json!(["users.manage"]), json!(0)),
-            (json!("stock_operator"), json!([]), json!(0)),
+            (
+                json!("manager"),
+                json!(["catalog.manage", "users.manage"]),
+                json!(0)
+            ),
+            (json!("stock_operator"), json!(["catalog.manage"]), json!(0)),
             (json!("seller"), json!([]), json!(0)),
         ]
     );
@@ -85,7 +89,10 @@ async fn the_catalog_lists_every_permission(pool: PgPool) {
     let catalog = get(&app, "/permissions", &ana).await;
 
     assert_eq!(catalog.status, StatusCode::OK, "{}", catalog.body);
-    assert_eq!(catalog.json(), json!(["roles.manage", "users.manage"]));
+    assert_eq!(
+        catalog.json(),
+        json!(["catalog.manage", "roles.manage", "users.manage"])
+    );
 }
 
 /// The role list serves both kinds of manager; the catalog and every write

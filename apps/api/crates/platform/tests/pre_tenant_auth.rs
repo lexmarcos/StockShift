@@ -200,7 +200,10 @@ async fn owner_holds_every_permission_in_the_catalog(pool: PgPool) {
 
     let (_, _, permissions) = resolve(&pool, &company.owner_token).await.unwrap();
 
-    assert_eq!(permissions, ["roles.manage", "users.manage"]);
+    assert_eq!(
+        permissions,
+        ["catalog.manage", "roles.manage", "users.manage"]
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -212,7 +215,8 @@ async fn members_get_only_their_roles_permissions(pool: PgPool) {
     let manager = resolve(&pool, &token(2)).await.unwrap().2;
     let seller = resolve(&pool, &token(3)).await.unwrap().2;
 
-    assert_eq!(manager, ["users.manage"]);
+    // catalog.manage: default manager grant since migration 0009.
+    assert_eq!(manager, ["catalog.manage", "users.manage"]);
     assert!(
         seller.is_empty(),
         "seller has no permissions yet: {seller:?}"

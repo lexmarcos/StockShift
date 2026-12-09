@@ -38,7 +38,7 @@ async fn signup_creates_the_company_and_logs_the_owner_in(pool: PgPool) {
     assert_eq!(profile["company_name"], "Acme Perfumes");
     assert_eq!(
         profile["permissions"],
-        json!(["roles.manage", "users.manage"])
+        json!(["catalog.manage", "roles.manage", "users.manage"])
     );
     assert_eq!(profile["must_change_password"], false);
 }
