@@ -9,8 +9,15 @@ use uuid::Uuid;
 
 pub const FAKE_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHQ$aGFzaGhhc2hoYXNo";
 pub const OTHER_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$b3RoZXJzYWx0$b3RoZXJoYXNo";
-/// The whole permission catalog (grows with every module: 0009 added catalog.manage).
-pub const CATALOG: [&str; 3] = ["catalog.manage", "roles.manage", "users.manage"];
+/// The whole permission catalog (grows with every module: 0009 added
+/// catalog.manage, 0012 stock.manage and stores.manage).
+pub const CATALOG: [&str; 5] = [
+    "catalog.manage",
+    "roles.manage",
+    "stock.manage",
+    "stores.manage",
+    "users.manage",
+];
 
 pub struct Company {
     pub tenant: Uuid,

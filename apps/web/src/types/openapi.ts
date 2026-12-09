@@ -547,6 +547,239 @@ export interface paths {
     patch: operations["update_role"]
     trace?: never
   }
+  "/stock/entries": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Entries in the caller's stores, newest first, 30 per page. */
+    get: operations["list_entries"]
+    put?: never
+    /** Receives an order into a store: one unit, with its own code, per item. */
+    post: operations["create_entry"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/stock/entries/{id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** An entry with its unit codes (for reprinting labels). */
+    get: operations["show_entry"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/stock/overview": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Variants in stock in the caller's stores (or `store_id`), by product
+     *     name, or by expiry with `expiring_within_days`; 30 per page.
+     */
+    get: operations["overview"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/stock/units/{code}": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * A unit by its printed code, bare (`7K3QX9M`) or as scanned
+     *     (`SS1:7K3QX9M`). Codes: 7 symbols of `23456789ABCDEFGHJKMNPQRSTUVWXYZ`,
+     *     the last a check symbol (the weighted sum of all 7 symbol indexes,
+     *     weights 1..7, is a multiple of 31).
+     */
+    get: operations["lookup_unit"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/stock/variants/{id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** One variant across the caller's stores: price, stock and lots per store. */
+    get: operations["variant_stock"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/stock/write-offs": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Takes units out of stock (damaged, expired, gift, …). */
+    post: operations["create_write_off"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/stores": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Stores the caller can access (owners: all), sorted by name. */
+    get: operations["list_stores"]
+    put?: never
+    /** Creates a store; a creator who isn't an owner becomes its member. */
+    post: operations["create_store"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/stores/{id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch: operations["rename_store"]
+    trace?: never
+  }
+  "/stores/{id}/archive": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations["archive_store"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/stores/{id}/members": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** The store's members (owners are implicit and not listed). */
+    get: operations["list_members"]
+    /**
+     * Replaces the member list. Adding or removing someone who outranks the
+     *     caller is refused (403), as for any other change to a user.
+     */
+    put: operations["replace_members"]
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/stores/{id}/prices": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Effective prices in the store: its override, else the catalog price. */
+    get: operations["list_prices"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/stores/{id}/prices/{variant_id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /** Sets the store's price for a variant (recorded in the price history). */
+    put: operations["set_price"]
+    post?: never
+    /** Back to the catalog price (idempotent). */
+    delete: operations["remove_price"]
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/stores/{id}/unarchive": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations["unarchive_store"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/users": {
     parameters: {
       query?: never
@@ -633,6 +866,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/users/{id}/stores": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** The stores a user may access, among the caller's (for the user screen). */
+    get: operations["user_stores"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
 }
 export type webhooks = Record<string, never>
 export interface components {
@@ -686,6 +936,19 @@ export interface components {
        */
       parent_id?: string | null
     }
+    CreateEntryRequest: {
+      /**
+       * Format: uuid
+       * @description A fresh UUID per entry, reused on retries: the same key again
+       *     returns the entry it created (200), never a second one.
+       */
+      idempotency_key: string
+      /** @description 1..100 lines. */
+      items: components["schemas"]["EntryItemRequest"][]
+      note?: string | null
+      /** Format: uuid */
+      store_id: string
+    }
     CreateProductRequest: {
       /** Format: uuid */
       brand_id?: string | null
@@ -709,6 +972,20 @@ export interface components {
       /** @description Roles of this company to assign. Omitted = none. */
       role_ids?: string[]
     }
+    CreateWriteOffRequest: {
+      /**
+       * Format: uuid
+       * @description A fresh UUID per write-off, reused on retries.
+       */
+      idempotency_key: string
+      /** @description Required when the reason is `other`. */
+      note?: string | null
+      reason: components["schemas"]["WriteOffReason"]
+      /** Format: uuid */
+      store_id: string
+      /** @description 1..200 codes, bare or `SS1:`-prefixed. */
+      unit_codes: string[]
+    }
     CreatedUserResponse: {
       /**
        * @description Shown only in this response; hand it to the user, who must replace it
@@ -717,12 +994,90 @@ export interface components {
       temporary_password: components["schemas"]["RevealedPassword"]
       user: components["schemas"]["UserView"]
     }
+    Entry: {
+      /** Format: date-time */
+      created_at: string
+      created_by: components["schemas"]["UserRef"]
+      /** Format: uuid */
+      id: string
+      /** @description In the order they were sent. */
+      items: components["schemas"]["EntryItemView"][]
+      note?: string | null
+      store: components["schemas"]["StoreRef"]
+    }
+    EntryItemRequest: {
+      /**
+       * Format: date
+       * @example 2027-03-31
+       */
+      expires_on?: string | null
+      /** @description Manufacturer lot code, if the product has one. */
+      lot_code?: string | null
+      /**
+       * Format: int64
+       * @description 1..500 units of this line, each gets its own code.
+       */
+      quantity: number
+      /**
+       * Format: int64
+       * @description What one unit cost (>= 0).
+       */
+      unit_cost_cents: number
+      /** Format: uuid */
+      variant_id: string
+    }
+    EntryItemView: {
+      lot: components["schemas"]["Lot"]
+      /** Format: int32 */
+      quantity: number
+      /** @description The codes printed on this item's labels (QR payload: `SS1:` + code). */
+      unit_codes: string[]
+      /** Format: int64 */
+      unit_cost_cents: number
+      variant: components["schemas"]["VariantRef"]
+    }
+    EntryPage: {
+      /** @description Newest first. */
+      items: components["schemas"]["EntrySummary"][]
+      /** @description Pass as `cursor` for the next page; `null` on the last page. */
+      next_cursor?: string | null
+    }
+    EntrySummary: {
+      /** Format: date-time */
+      created_at: string
+      created_by: components["schemas"]["UserRef"]
+      /** Format: uuid */
+      id: string
+      /** Format: int64 */
+      item_count: number
+      note?: string | null
+      store: components["schemas"]["StoreRef"]
+      /** Format: int64 */
+      unit_count: number
+    }
     HealthStatus: {
       status: string
     }
     LoginRequest: {
       email: string
       password: components["schemas"]["RawPassword"]
+    }
+    Lot: {
+      /** @description Manufacturer lot code; `null` when the product has none. */
+      code?: string | null
+      /**
+       * Format: date
+       * @example 2027-03-31
+       */
+      expires_on?: string | null
+      /** Format: uuid */
+      id: string
+    }
+    LotStock: {
+      expired: boolean
+      /** Format: int64 */
+      in_stock: number
+      lot: components["schemas"]["Lot"]
     }
     MeResponse: {
       company_name: string
@@ -736,6 +1091,39 @@ export interface components {
       tenant_id: string
       /** Format: uuid */
       user_id: string
+    }
+    MembersRequest: {
+      /**
+       * @description The complete member list (replaces it). Owners need no membership:
+       *     they access every store.
+       */
+      user_ids: string[]
+    }
+    Movement: {
+      /** Format: date-time */
+      at: string
+      by: components["schemas"]["UserRef"]
+      from_store?: components["schemas"]["StoreRef"] | null
+      kind: components["schemas"]["MovementKind"]
+      /** @description The note of the referenced entry or write-off. */
+      note?: string | null
+      reason?: components["schemas"]["WriteOffReason"] | null
+      reference?: components["schemas"]["MovementReference"] | null
+      to_store?: components["schemas"]["StoreRef"] | null
+    }
+    /** @enum {string} */
+    MovementKind:
+      | "received"
+      | "written_off"
+      | "transferred_out"
+      | "transferred_in"
+      | "sold"
+      | "returned"
+      | "count_adjusted"
+    MovementReference: {
+      /** Format: uuid */
+      id: string
+      kind: components["schemas"]["ReferenceKind"]
     }
     NameRequest: {
       name: string
@@ -755,6 +1143,22 @@ export interface components {
       sale_price_cents: number
       /** Format: int64 */
       weight_grams?: number | null
+    }
+    OverviewItem: {
+      /** Format: int64 */
+      in_stock: number
+      /**
+       * Format: date
+       * @description Earliest expiry among its units in stock (in the filtered stores).
+       * @example 2027-03-31
+       */
+      next_expiry?: string | null
+      stores: components["schemas"]["StoreCount"][]
+      variant: components["schemas"]["VariantRef"]
+    }
+    OverviewPage: {
+      items: components["schemas"]["OverviewItem"][]
+      next_cursor?: string | null
     }
     Photo: {
       content_type: string
@@ -816,6 +1220,12 @@ export interface components {
       /** @description Pass as `cursor` for the next page; `null` on the last page. */
       next_cursor?: string | null
     }
+    ProductRef: {
+      brand?: components["schemas"]["NamedRef"] | null
+      /** Format: uuid */
+      id: string
+      name: string
+    }
     ProductSummary: {
       archived: boolean
       brand?: components["schemas"]["NamedRef"] | null
@@ -844,6 +1254,8 @@ export interface components {
      *     can't leak it.
      */
     RawPassword: string
+    /** @enum {string} */
+    ReferenceKind: "entry" | "write_off" | "transfer" | "sale" | "count"
     /**
      * Format: password
      * @description A temporary password on its way out in a response body. Serializes as a
@@ -880,6 +1292,62 @@ export interface components {
       email: string
       password: components["schemas"]["RawPassword"]
     }
+    Store: {
+      archived: boolean
+      /** Format: uuid */
+      id: string
+      name: string
+      /**
+       * Format: int64
+       * @description Units in stock in this store.
+       */
+      unit_count: number
+    }
+    StoreCount: {
+      /** Format: int64 */
+      in_stock: number
+      /** Format: uuid */
+      store_id: string
+    }
+    StoreMember: {
+      display_name: string
+      email: string
+      /** Format: uuid */
+      id: string
+    }
+    StoreNameRequest: {
+      name: string
+    }
+    /** @description A variant's effective price in a store. */
+    StorePrice: {
+      overridden: boolean
+      /**
+       * Format: int64
+       * @description The store's override, or the catalog price when there is none.
+       */
+      sale_price_cents: number
+      /** Format: uuid */
+      variant_id: string
+    }
+    StorePriceRequest: {
+      /** Format: int64 */
+      sale_price_cents: number
+    }
+    StoreRef: {
+      /** Format: uuid */
+      id: string
+      name: string
+    }
+    StoreStock: {
+      /** Format: int64 */
+      in_stock: number
+      /** @description Lots with units in stock here, by expiry (no expiry last). */
+      lots: components["schemas"]["LotStock"][]
+      overridden: boolean
+      /** Format: int64 */
+      sale_price_cents: number
+      store: components["schemas"]["StoreRef"]
+    }
     /**
      * @description Mirrors `roles.system_key` (CHECK in migration 0002): the default roles
      *     every company starts with. `None` = a custom role.
@@ -897,6 +1365,28 @@ export interface components {
       /** @description Shown only in this response. */
       temporary_password: components["schemas"]["RevealedPassword"]
     }
+    UnitDetail: {
+      code: string
+      /** Format: int64 */
+      cost_cents: number
+      /** @description The lot's expiry is before today (America/Fortaleza). */
+      expired: boolean
+      /** @description Oldest first. */
+      history: components["schemas"]["Movement"][]
+      lot: components["schemas"]["Lot"]
+      /** Format: date-time */
+      received_at: string
+      /**
+       * Format: int64
+       * @description Effective price in the unit's store; the catalog price in transit.
+       */
+      sale_price_cents: number
+      status: components["schemas"]["UnitStatusView"]
+      store?: components["schemas"]["StoreRef"] | null
+      variant: components["schemas"]["VariantRef"]
+    }
+    /** @enum {string} */
+    UnitStatusView: "in_stock" | "in_transit" | "sold" | "written_off"
     /** @description Absent fields are kept; `null` clears the nullable ones. */
     UpdateProductRequest: {
       /** Format: uuid */
@@ -962,6 +1452,42 @@ export interface components {
       sale_price_cents: number
       /** Format: int32 */
       weight_grams?: number | null
+    }
+    /** @description A variant as other modules show it. */
+    VariantRef: {
+      /** Format: uuid */
+      id: string
+      /** @description `null` on a product's only, unlabeled variant. */
+      label?: string | null
+      product: components["schemas"]["ProductRef"]
+    }
+    VariantStock: {
+      /**
+       * @description Every active store the caller can access, plus archived ones still
+       *     holding stock; sorted by name.
+       */
+      stores: components["schemas"]["StoreStock"][]
+      variant: components["schemas"]["VariantRef"]
+    }
+    WriteOff: {
+      /** Format: uuid */
+      id: string
+      reason: components["schemas"]["WriteOffReason"]
+      units: components["schemas"]["WrittenOffUnit"][]
+    }
+    /**
+     * @description Why units were written off (`other` needs a note).
+     * @enum {string}
+     */
+    WriteOffReason:
+      | "damaged"
+      | "expired"
+      | "gift"
+      | "own_use"
+      | "lost"
+      | "other"
+    WrittenOffUnit: {
+      code: string
     }
   }
   responses: never
@@ -2927,6 +3453,894 @@ export interface operations {
       }
     }
   }
+  list_entries: {
+    parameters: {
+      query?: {
+        /** @description Only this store's entries. */
+        store_id?: string
+        /** @description `next_cursor` from the previous page. */
+        cursor?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["EntryPage"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown store */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  create_entry: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateEntryRequest"]
+      }
+    }
+    responses: {
+      /** @description This idempotency key's entry, created before */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Entry"]
+        }
+      }
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Entry"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing stock.manage */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown store or variant */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Store archived, or the key belongs to an entry the caller can't see */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  show_entry: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Entry"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  overview: {
+    parameters: {
+      query?: {
+        store_id?: string
+        /** @description Product name, variant label or barcode. */
+        search?: string
+        /**
+         * @description Only variants with units in stock expiring within N days (0..3650,
+         *     expired included), soonest first.
+         */
+        expiring_within_days?: number
+        cursor?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["OverviewPage"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown store */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  lookup_unit: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @example SS1:7K3QX9M */
+        code: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["UnitDetail"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown code, or a unit in another store */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Malformed code or wrong check character */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  variant_stock: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["VariantStock"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  create_write_off: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateWriteOffRequest"]
+      }
+    }
+    responses: {
+      /** @description This idempotency key's write-off, created before */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["WriteOff"]
+        }
+      }
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["WriteOff"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing stock.manage */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown store or unit code */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description A unit isn't in stock in that store (names it and why) */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  list_stores: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Store"][]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  create_store: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StoreNameRequest"]
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Store"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing stores.manage */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Name already used (ignoring case) */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  rename_store: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StoreNameRequest"]
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Store"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing stores.manage */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Name already used */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  archive_store: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Store"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing stores.manage */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description The store still has units in stock */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  list_members: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["StoreMember"][]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Needs stores.manage or users.manage */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  replace_members: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MembersRequest"]
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["StoreMember"][]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing stores.manage, or a user outranks the caller */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown store or user */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  list_prices: {
+    parameters: {
+      query: {
+        /** @description Comma-separated variant ids (1..200). */
+        variant_ids: string
+      }
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["StorePrice"][]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown store or variant */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  set_price: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+        variant_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StorePriceRequest"]
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["StorePrice"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing stores.manage */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  remove_price: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+        variant_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The store uses the catalog price */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing stores.manage */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  unarchive_store: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Store"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing stores.manage */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
   list_users: {
     parameters: {
       query?: never
@@ -3305,6 +4719,52 @@ export interface operations {
       }
       /** @description Password hashing saturated */
       503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  user_stores: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Store"][]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Needs stores.manage or users.manage */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
         headers: {
           [name: string]: unknown
         }

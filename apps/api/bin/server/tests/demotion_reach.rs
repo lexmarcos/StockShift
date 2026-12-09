@@ -42,9 +42,15 @@ fn assert_status(reply: &Reply, expected: StatusCode, what: &str) {
     assert_eq!(reply.status, expected, "{what}: {}", reply.body);
 }
 
-/// The default manager role's permissions (catalog.manage joined in 0009).
+/// The default manager role's permissions (catalog.manage joined in 0009,
+/// stock.manage and stores.manage in 0012).
 fn manager_permissions() -> Value {
-    json!(["catalog.manage", "users.manage"])
+    json!([
+        "catalog.manage",
+        "stock.manage",
+        "stores.manage",
+        "users.manage"
+    ])
 }
 
 async fn permissions(app: &Router, cookie: &str) -> Value {
@@ -114,8 +120,15 @@ async fn users_strictly_below_are_still_demoted_promoted_and_reset(pool: PgPool)
     let manager = system_role(&app, &ana, "manager").await;
     let seller = system_role(&app, &ana, "seller").await;
     // The whole catalog, so Admin stays strictly above the manager role
-    // (catalog.manage + users.manage since 0009) and may edit it.
-    let everything = json!(["catalog.manage", "roles.manage", "users.manage"]);
+    // (catalog.manage + users.manage since 0009, + stock.manage and
+    // stores.manage since 0012) and may edit it.
+    let everything = json!([
+        "catalog.manage",
+        "roles.manage",
+        "stock.manage",
+        "stores.manage",
+        "users.manage"
+    ]);
     let admin = new_role(&app, &ana, "Admin", everything).await;
     let (_, max) = join(&app, &ana, "max@acme.test", &[&manager]).await;
     let (_, zed) = join(&app, &ana, "zed@acme.test", &[&admin]).await;

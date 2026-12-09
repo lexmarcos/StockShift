@@ -12,6 +12,8 @@ pub const MAX_NAME_CHARS: usize = 60;
 pub const MAX_LABEL_CHARS: usize = 60;
 pub const MAX_DESCRIPTION_CHARS: usize = 2000;
 const MAX_SEARCH_CHARS: usize = 120;
+/// Notes on other modules' documents (stock entries, write-offs).
+pub const MAX_NOTE_CHARS: usize = 500;
 
 /// Trimmed, non-empty, at most `max` characters, no control characters
 /// (line breaks too unless `multiline`).
@@ -58,6 +60,7 @@ fn too_long(max: usize) -> &'static str {
         MAX_PRODUCT_NAME_CHARS => "longer than 120 characters",
         MAX_NAME_CHARS => "longer than 60 characters",
         MAX_DESCRIPTION_CHARS => "longer than 2000 characters",
+        MAX_NOTE_CHARS => "longer than 500 characters",
         _ => "too long",
     }
 }
@@ -152,6 +155,49 @@ impl Description {
         match raw {
             Some(raw) if !raw.trim().is_empty() => {
                 clean("description", raw, MAX_DESCRIPTION_CHARS, true).map(|v| Some(Self(v)))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// A text field of another module that follows the same rules and the
+/// same SQL check (`catalog_text_ok(value, max, multiline)`), so there is
+/// one Rust mirror of that function: store names, lot codes, notes.
+///
+/// ```
+/// use catalog_domain::FreeText;
+/// let note = FreeText::parse_optional("note", Some(" caixa amassada\n"), 500, true).unwrap();
+/// assert_eq!(note.unwrap().as_str(), "caixa amassada");
+/// assert!(FreeText::parse("lot_code", "a\nb", 60, false).is_err());
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FreeText(String);
+
+impl FreeText {
+    pub fn parse(
+        field: &'static str,
+        raw: &str,
+        max: usize,
+        multiline: bool,
+    ) -> Result<Self, CatalogRuleError> {
+        clean(field, raw, max, multiline).map(Self)
+    }
+
+    /// `None` and blank input both mean "not given".
+    pub fn parse_optional(
+        field: &'static str,
+        raw: Option<&str>,
+        max: usize,
+        multiline: bool,
+    ) -> Result<Option<Self>, CatalogRuleError> {
+        match raw {
+            Some(raw) if !raw.trim().is_empty() => {
+                Self::parse(field, raw, max, multiline).map(Some)
             }
             _ => Ok(None),
         }

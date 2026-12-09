@@ -1,6 +1,6 @@
 # stockshift-api
 
-Rust backend of the StockShift monorepo: multi-tenant inventory with warehouses, transfers, batches with expiry, sales and payments. axum + tokio, sqlx + PostgreSQL, utoipa.
+Rust backend of the StockShift monorepo: multi-tenant inventory with stores, transfers, lots with expiry, one row per physical unit, sales and payments. axum + tokio, sqlx + PostgreSQL, utoipa.
 
 **Greenfield.** Never read, search or reference the old Spring backend (`../stockshift-backend` or any copy of it) — not for structure, schema, endpoints, names or business rules. Design from the rules in this file and the user's requirements; if something is unclear, ask.
 
@@ -19,8 +19,8 @@ apps/api/
     platform/                # TenantTx (RLS), auth (Postgres sessions, Authorized<P>), AppError → HTTP, outbox, telemetry
     identity/  {domain,module}   # tenants, users, roles, permissions, login
     catalog/   {domain,module}   # products, categories, brands, barcodes, prices
-    inventory/ {domain,module}   # warehouses, batches, balances, ledger, adjustments, counts
-    transfers/ {domain,module}   # warehouse-to-warehouse transfers
+    inventory/ {domain,module}   # stores, store prices, lots, units, entries, write-offs, movements (later counts)
+    transfers/ {domain,module}   # store-to-store transfers
     sales/     {domain,module}   # sales, items, cancellation
     payments/  {domain,module}   # payment gateway port, webhooks
 ```
@@ -44,13 +44,14 @@ Each line is a `[dependencies]` entry. Cycles don't compile. A new edge needs a 
 
 - `platform` → `kernel`
 - `identity`, `catalog` → `platform`
-- `inventory` → `catalog`
+- `inventory` → `catalog` (variant names, default prices, search: `catalog::variant_facts` / `search_variant_ids`, inside the caller's `TenantTx`)
+- `inventory-domain` → `catalog-domain` (store names, lot codes and notes follow the catalog's text rule: `FreeText` mirrors `catalog_text_ok`)
 - `transfers` → `inventory`
 - `sales` → `inventory`, `catalog`
 - `payments` → `sales`
 - `bin/server` → all modules (only place that knows every module)
 
-Modules talk only through another crate's `lib.rs` — never through its tables or `infra`.
+Modules talk only through another crate's `lib.rs` — never through its tables or `infra`. Exception: display names/emails are read from `users` (the app role's column grant), as catalog's price history does; identity exposes no lookup. Database-level composite FKs and calls to another module's SQL functions (`identity_assert_outranks`, `catalog_text_ok`) are fine.
 
 ### Multi-tenancy
 
@@ -72,7 +73,7 @@ Modules talk only through another crate's `lib.rs` — never through its tables 
   - `SessionToken`: 32 bytes from the OS RNG, 43-char base64url in the cookie, strict canonical parsing; `hash()` = SHA-256, the only form that reaches the DB.
   - Tests use `HashCost::FAST_FOR_TESTS` (behind `test-support`). `argon2` is built with `opt-level = 3` in dev so debug servers stay usable.
 - Permissions are a closed catalog (`permissions` table = Rust enum, test-checked). Roles are per company: four defaults (`owner`, `manager`, `stock_operator`, `seller`) plus custom ones. `owner` implicitly holds every permission, so new permissions need no backfill.
-- Role assignments apply to all warehouses until the warehouses module adds scope.
+- Permissions are company-wide; where they apply is the store scope (above): a role says what, `user_stores` says where.
 - **User/role management** (migrations 0006, 0007, 0008). Rules live in triggers, so every write path obeys them; Rust maps their SQLSTATEs and never re-checks (one guard per rule):
   - Every company keeps ≥ 1 active owner (`SSOWN` → 409): deferred constraint triggers on `users.status` and `user_roles`, for every role including superusers. A per-company advisory lock + count in a later statement serializes concurrent removals (test holds one open and watches the other wait); any isolation but READ COMMITTED is refused (a fixed snapshot would count stale rows).
   - No privilege escalation (`SSESC` → 403), app role only, actor = `app.user_id` (unset → refused): grant/revoke a role only if you hold all its permissions; the owner role only by an owner (it has no permission rows, so it's an explicit check); add/remove only permissions you hold, on roles whose permissions you hold (rename/delete too); act on a user (rename, disable, enable, reset, roles) only if they don't outrank you (owner target → owner actor). A password reset hands over the account, so it needs strictly more (target's permissions ⊊ actor's; 0007): a direct peer reset is refused; owners reset anyone but themselves, co-owners included (they could demote first anyway, and it's the only recovery until self-service reset exists). Lowering someone else's permissions needs the same reach as a reset (0008), judged on what they hold before the write, so a peer can't be stripped and then reset: removing a role from a user (always, even a role they also get elsewhere) and removing a permission from a role (for every holder but owners, even one who also gets it through another role: that exemption would read the other role, and two concurrent edits, one per role, would both pass) need target ⊊ actor; owners lower anyone, co-owners included (the last-owner rule still binds); lowering yourself is allowed in the database (the API's self-rule 409s it). Deleting a role lowers nobody (assigned roles are refused). `replace_roles`/`replace_permissions` remove before they add, so a swap is judged on the target as it was, not on the set the same request just raised (test-checked). Disable keeps the "don't outrank" rule: it hands over nothing, leaves permissions untouched (a disabled peer still can't be demoted or reset) and enabling undoes it. BEFORE triggers: an AFTER trigger would already count the change as held.
@@ -94,16 +95,17 @@ Modules talk only through another crate's `lib.rs` — never through its tables 
 - Signup's 409 reveals that an email is registered. Accepted until email verification exists.
 - Foreign keys are composite with `tenant_id` (`(tenant_id, product_id)`), so a cross-tenant reference can't exist even outside RLS.
 - A test fails if any table lacks RLS enabled + forced (only `_sqlx_migrations` is exempt).
+- **Store scope** (migration 0013). Store-scoped tables (`stores`, `user_stores`, `store_prices`, `store_price_changes`, `stock_entries`, `stock_entry_items`, `write_offs`, `units`; `unit_movements` via its unit) have a policy `store_id = ANY ((SELECT inventory_actor_store_ids())::uuid[])` for reads and writes: owners get every store of the company, anyone else the stores in `user_stores`; no tenant or no `app.user_id` → none. The function is SECURITY DEFINER (a policy on `user_stores` reading `user_stores` would recurse) and filters by `current_tenant_id()` by hand. `(SELECT …)` makes it an InitPlan, once per statement. A store the caller can't access is invisible → 404, like another company's id; Rust never checks scope itself. Creating a store is the one write outside it (INSERT policy checks the tenant; a trigger makes a non-owner creator a member, visible from the next statement — no `INSERT … RETURNING`).
 
 ### Stock model
 
-- Stock is counted in whole units (`Quantity`, integer > 0). Net content per unit (perfume 50 ml, soap box 300 g) is a catalog attribute, never used in stock math. Each size is its own catalog variant (the SKU stock is counted in).
-- All stock lives in a batch. Products without expiry use a batch with `expires_at = NULL`. Balance key: `(tenant_id, warehouse_id, batch_id)`.
-- Only `inventory` writes stock. Other modules call `inventory::apply_movement(&mut tx, …)` inside their own transaction, so a sale/transfer and its stock change commit atomically.
-- Ledger is append-only (`REVOKE UPDATE, DELETE` from the app role). Balances change in the same transaction with `CHECK (quantity >= 0)` — Postgres serializes concurrent decrements and rejects overselling.
-- Stock in transit is a ledger location, so `sum(ledger) == balance` always holds across transfers.
-- Outbound picks batches FEFO. Expired batches leave only through a write-off adjustment (rule in `inventory-domain`).
-- Every movement carries an idempotency key: `UNIQUE (tenant_id, idempotency_key)`.
+- One row per physical item (`units`), each with its own printed code. **Quantity is never stored**: stock = count of `status = 'in_stock'` units (per store, lot, variant). Net content (50 ml) is a catalog attribute, never stock math; each size is its own catalog variant.
+- A unit belongs to a lot (variant + optional manufacturer code + optional expiry; unique per variant/code/expiry with NULLs not distinct — no lot/no expiry is one lot per variant) and to the entry line it arrived with (cost per unit from there; composite FK so unit, item, lot, variant and cost can't disagree).
+- Life cycle (`units_guard`, mirrored by `inventory_domain::UnitStatus`, exhaustive test): `in_stock → written_off | sold | in_transit`, `in_transit → in_stock`, `sold → in_stock` (return). Every UPDATE must move along an edge, so nothing is sold or written off twice (concurrent: the row lock queues the second, which re-reads and is refused — test-checked). A sold/written-off unit keeps the store it left from; `store_id` is NULL only in transit.
+- Movements (`unit_movements`): append-only history written by a SECURITY DEFINER trigger on every insert and status/store change, with the actor (`app.user_id`, unset → `SSACT`) and the reference (entry / write-off; transfers and sales later). The app role only SELECTs it.
+- Only `inventory` writes stock. Phase B (transfers, counts) and sales will change units through `inventory` functions inside their own transaction; the movement trigger records them.
+- Expired = lot `expires_on` < today in America/Fortaleza. "Today" = `inventory_local_date(instant)`; reads pass the injected `Clock`'s instant as a parameter, so tests pin it (`FixedClock`, UTC-3 midnight boundary test-checked). The sales module must refuse expired units (open: same instant-as-parameter rule in its guard).
+- Every stock document carries an idempotency key: `UNIQUE (tenant_id, idempotency_key)` + `ON CONFLICT DO NOTHING`; a repeat waits for the first transaction and returns its document (200), never a second one.
 
 ### Catalog (`crates/catalog`, migrations 0009–0011)
 
@@ -117,6 +119,17 @@ Modules talk only through another crate's `lib.rs` — never through its tables 
 - Photo storage: port `catalog::PhotoStorage` (object-safe, boxed futures), adapter `LocalPhotoStorage` in `MEDIA_DIR` (default `var/media`, gitignored; `verify.sh` uses a temp dir). Keys are 32 random bytes in hex (CHECK `^[0-9a-f]{64}$`), never client input. Content type sniffed from magic bytes (JPEG/PNG/WebP), dimensions via `imagesize` (headers only), ≤ 5 MiB (route-only body limit 5 MiB + 64 KiB; over → 413). File first, then row; delete row, then file: a failure leaves at worst an orphan file (logged), never a row without its file. `GET /catalog/photos/{id}`: RLS → other company 404, `Cache-Control: private, max-age=86400`, `nosniff`. Tests use the named fake `MemoryPhotoStorage` (support/photos.rs) or the OS temp dir.
 - Listing: sorted by `name_key` (generated `catalog_fold(name)` = `lower(unaccent(…))`, IMMUTABLE wrapper), keyset cursor `(name_key, id)` (base64url JSON, stable under inserts). Search = folded name or active variant label (`strpos`, so `%`/`_` are literal) or exact barcode. Query strings go through `platform::http::Query` (problem+json 422).
 
+### Inventory (`crates/inventory`, migrations 0012–0014)
+
+- Permissions (0012, backfill + `AFTER INSERT ON roles` trigger, `inventory_permission.rs`): `stores.manage` (stores, members, store prices; default manager) and `stock.manage` (entries, write-offs; default manager, stock_operator). Reads need a session and stay inside the caller's stores. Members and `/users/{id}/stores` take `stores.manage` or `users.manage`.
+- Stores: name unique per company ignoring case, archived not deleted. Archiving a store with units in stock → `SSSTA` 409; a unit enters stock only in an active store. Both sides lock the store row (`FOR SHARE` vs the archive's UPDATE), so an entry racing an archive never leaves stock in an archived store (test-checked).
+- Membership (`user_stores`): writes need access to the store (policy) and identity's "don't outrank" rule toward the target (`identity_assert_outranks` from a BEFORE trigger, app role only → `SSESC` 403). Not the strictly-below reach of a demotion: leaving a store takes nothing from the account and is undone by adding back. `PUT /stores/{id}/members` diffs and touches only changed rows (removals first).
+- Store prices: override per store and variant; effective = override ?? catalog price. Every set/change/removal goes to `store_price_changes` by a SECURITY DEFINER trigger with the actor.
+- Unit codes: 7 symbols of `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, 6 random (OS RNG, rejection-sampled) + 1 check symbol so that Σ i·index(cᵢ), i = 1..7, ≡ 0 (mod 31): any single wrong symbol and any swap of two different symbols fails. Example `7K3QX9M`. QR payload `SS1:` + code; `UnitCode::parse` accepts either, any case, trimmed. Unique per company (`units_code_key`); a collision is skipped by `ON CONFLICT` and retried with fresh codes (port `UnitCodeSource`, adapter `OsUnitCodes`, fake `ScriptedUnitCodes`). `inventory_unit_code_is_valid` (CHECK) agrees exactly with Rust (generated-sample test).
+- Sizes (deferred constraint triggers, `SSQTY`): an entry has 1..100 items, each exactly `quantity` (1..500) units — late additions to an old entry fail too; a write-off 1..200 units. Authors (`created_by`) are stamped from `app.user_id`; documents, lots and movements have no UPDATE/DELETE grant; units only `UPDATE (status, store_id, write_off_id)`.
+- Write-offs: the units are locked in code order (no deadlock between overlapping sets), then updated; the guard and the composite FK `units_write_off_store_fkey` (write-off of the unit's own store) refuse anything not in stock there, and Rust only explains it (409 "unit X can't be written off: already sold / already written off / in another store / in transit"). `other` needs a note (CHECK).
+- Views: `/stock/variants/{id}` (per accessible store: effective price, count, lots by expiry), `/stock/overview` (per variant: count, next expiry, per-store counts; `search` via the catalog, `expiring_within_days`, keyset cursor over the sorted list — fine for a reseller's few thousand variants), `/stock/units/{code}` (with history), `/stock/entries` (keyset on `(created_at, id)`).
+
 ### Domain types
 
 - Parse, don't validate: `Quantity`, `Sku`, `Money` (cents, `i64`) and ids are newtypes with a single validating constructor. DTO → domain via `TryFrom`.
@@ -129,7 +142,7 @@ Modules talk only through another crate's `lib.rs` — never through its tables 
   - `AuthContext` — logged in, no permission needed, and no pending password change (403 "password change required").
   - `AnySession` — logged in even with a pending password change; only for `me`, logout and change-password.
   - `Authorized<AnyOf<require::A, require::B>>` — either permission (403 names both).
-  - None of these = public. Warehouse-scoped permissions will carry the warehouse in the proof.
+  - None of these = public. Store scope is not in the proof: the database limits every statement to the caller's stores (see "Store scope").
 - Public routes live in `PUBLIC_ROUTES` (`bin/server/src/app.rs`). A test sends an anonymous request to every other operation in `openapi.json` and requires 401; another fails on stale entries.
 - Adding a permission: a variant in `permission_catalog!` (`platform::auth::permission`) + an INSERT into `permissions` in a new migration. A test fails when they drift; unknown codes from the DB are dropped (denied), never a panic. Default grants to non-owner roles: backfill existing companies in the migration and add an `AFTER INSERT ON roles` trigger for new ones (pattern: 0009 `catalog_default_role_grants`) — never `CREATE OR REPLACE auth_signup`, which would silently drop another migration's defaults. Test the backfill with `#[sqlx::test(migrations = false)]` + `Migrator::run_to` (`catalog_permission.rs`).
 - CSRF: every write (non-GET/HEAD/OPTIONS) passes `reject_cross_origin_writes` — a foreign `Origin`, or `Sec-Fetch-Site: cross-site`, gets 403. Allowed origins come from `ALLOWED_ORIGINS`.
@@ -142,7 +155,7 @@ Modules talk only through another crate's `lib.rs` — never through its tables 
 
 ### Contract with the web app
 
-utoipa generates `openapi.json`; the web app generates its TS types from it. A test fails if the committed `openapi.json` differs from the code. Register every route through `OpenApiRouter` in `bin/server/src/app.rs`, so no route exists outside the contract.
+utoipa generates `openapi.json`; the web app generates its TS types from it. A test fails if the committed `openapi.json` differs from the code. Register every route through `OpenApiRouter` in `bin/server/src/app.rs`, so no route exists outside the contract. Query-string structs need `#[into_params(parameter_in = Query)]` (the derive defaults to path parameters); `http_api.rs` fails on a path parameter missing from its path.
 
 ## Commands
 
@@ -193,12 +206,12 @@ No CI yet — everything runs locally.
 - Every new function gets a test. Bug fixes get a regression test.
 - Prefer tests that are hard to fool, in this order:
   - **HTTP tests** (`bin/server/tests/http_api.rs`): real router + middleware + Postgres via `tower::ServiceExt::oneshot`. Every route gets one.
-  - **Property tests** (`proptest`, `tests/properties.rs` per crate): state a rule that holds for any input — invariants (stock never negative, `sum(ledger) == balance`), idempotency (same key twice = once), round-trips (JSON in/out). Generators must hit the edges (0, ±1, min, max): see `edge_biased_i64` — plain `any::<i64>()` missed a `< 0` vs `<= 0` bug.
+  - **Property tests** (`proptest`, `tests/properties.rs` per crate): state a rule that holds for any input — invariants (a unit code with one wrong or two swapped symbols never passes), idempotency (same key twice = once), round-trips (JSON in/out). Generators must hit the edges (0, ±1, min, max): see `edge_biased_i64` — plain `any::<i64>()` missed a `< 0` vs `<= 0` bug.
   - Unit tests for pure domain rules.
 - Flaky tests: never skip, add sleeps, or retry until green. Find the root cause; if you can't, delete the test and say why in the commit message.
 - Database: real Postgres per test (`#[sqlx::test]`). Never fake the database — RLS, constraints and privileges are part of the behavior.
 - External I/O (payment gateway, storage, clock): named fake structs implementing the port trait, not inline stubs.
-- Every invariant above has a test that tries to break it (cross-tenant read, negative stock, concurrent sales, duplicate webhook, expired batch sale).
+- Every invariant above has a test that tries to break it (cross-tenant and cross-store reads/writes, a unit written off twice concurrently, entry sizes, idempotency races, movement tampering, duplicate webhook, expired unit sale).
 - Tests must be F.I.R.S.T.
 
 ## Dependencies

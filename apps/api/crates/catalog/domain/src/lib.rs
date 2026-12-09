@@ -14,8 +14,8 @@ pub use gtin::Gtin;
 pub use photo::{ImageFormat, MAX_PHOTO_BYTES, MAX_PHOTO_SIDE, MAX_PHOTOS_PER_PRODUCT, PhotoFacts};
 pub use tags::{MAX_TAGS_PER_PRODUCT, parse_tag_names};
 pub use text::{
-    CatalogName, Description, MAX_DESCRIPTION_CHARS, MAX_LABEL_CHARS, MAX_NAME_CHARS,
-    MAX_PRODUCT_NAME_CHARS, ProductName, SearchText, VariantLabel,
+    CatalogName, Description, FreeText, MAX_DESCRIPTION_CHARS, MAX_LABEL_CHARS, MAX_NAME_CHARS,
+    MAX_NOTE_CHARS, MAX_PRODUCT_NAME_CHARS, ProductName, SearchText, VariantLabel,
 };
 pub use variants::{
     MAX_VARIANTS_PER_PRODUCT, MAX_WEIGHT_GRAMS, WeightGrams, check_active_labels,
