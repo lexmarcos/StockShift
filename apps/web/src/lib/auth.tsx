@@ -369,8 +369,13 @@ export function GuestRoute({ children }: { children: ReactNode }) {
   const [searchParams] = useSearchParams()
   if (me.isPending) return <FullScreenLoading />
   if (me.data) {
+    // `Navigate` renders nothing while the next page's chunks load (the
+    // signed-in shell among them): keep the spinner up instead of a blank page.
     return (
-      <Navigate to={toSafeRedirect(searchParams.get("redirectTo"))} replace />
+      <>
+        <Navigate to={toSafeRedirect(searchParams.get("redirectTo"))} replace />
+        <FullScreenLoading />
+      </>
     )
   }
   return children

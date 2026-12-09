@@ -1,11 +1,11 @@
-import type { ComponentType } from "react"
+import { useEffect, type ComponentType } from "react"
 import { Outlet, createBrowserRouter, type RouteObject } from "react-router"
 
 import { FullScreenLoading } from "@/components/feedback/full-screen-status"
-import { AppShell } from "@/components/layouts/app-shell"
 import { paths } from "@/config/paths"
-import { GuestRoute, ProtectedRoute } from "@/lib/auth"
+import { GuestRoute, ProtectedRoute, useMe } from "@/lib/auth"
 
+import { createLazyShell, loadAppShell, type ShellLoader } from "./lazy-shell"
 import { RouteError } from "./route-error"
 
 type RouteModule = { default: ComponentType }
@@ -16,12 +16,95 @@ async function lazyRoute(load: () => Promise<RouteModule>) {
   return { Component: module.default }
 }
 
-function GuestOnly() {
-  return (
-    <GuestRoute>
-      <Outlet />
-    </GuestRoute>
-  )
+export type RouteOptions = { loadShell?: ShellLoader }
+
+/**
+ * The app's routes. `loadShell` is injectable so tests can hold or fail
+ * the shell chunk.
+ *
+ * @example createMemoryRouter(createRoutes({ loadShell: () => hold }), …)
+ */
+export function createRoutes({
+  loadShell = loadAppShell,
+}: RouteOptions = {}): RouteObject[] {
+  const { WithShell, preload } = createLazyShell(loadShell)
+
+  // A visitor who turns out to be signed in (just logged in, or opened
+  // /entrar with a session) is about to need the shell: fetch it while the
+  // redirect loads the page's own chunk, instead of after.
+  function GuestOnly() {
+    const { data: me } = useMe()
+    useEffect(() => {
+      if (me) void preload()
+    }, [me])
+    return (
+      <GuestRoute>
+        <Outlet />
+      </GuestRoute>
+    )
+  }
+
+  return [
+    {
+      ErrorBoundary: RouteError,
+      // Shown while the first screen's lazy chunk loads.
+      HydrateFallback: FullScreenLoading,
+      children: [
+        {
+          Component: GuestOnly,
+          children: [
+            {
+              path: paths.auth.login.path,
+              lazy: () => lazyRoute(() => import("./routes/auth/login")),
+            },
+            {
+              path: paths.auth.signup.path,
+              lazy: () => lazyRoute(() => import("./routes/auth/signup")),
+            },
+          ],
+        },
+        {
+          Component: SignedIn,
+          children: [
+            {
+              Component: WithShell,
+              children: [
+                {
+                  path: paths.home.path,
+                  lazy: () => lazyRoute(() => import("./routes/app/home")),
+                },
+                {
+                  path: paths.account.root.path,
+                  lazy: () =>
+                    lazyRoute(() => import("./routes/account/account")),
+                },
+                {
+                  path: paths.account.users.path,
+                  lazy: () => lazyRoute(() => import("./routes/account/users")),
+                },
+                {
+                  path: paths.account.roles.path,
+                  lazy: () => lazyRoute(() => import("./routes/account/roles")),
+                },
+              ],
+            },
+            // Outside the shell: the forced change must offer no way around
+            // it, and the voluntary one is the same focused task with
+            // "Cancelar" as its way out (CLAUDE.md "Navigation").
+            {
+              path: paths.account.password.path,
+              lazy: () =>
+                lazyRoute(() => import("./routes/account/change-password")),
+            },
+          ],
+        },
+        {
+          path: "*",
+          lazy: () => lazyRoute(() => import("./routes/not-found")),
+        },
+      ],
+    },
+  ]
 }
 
 function SignedIn() {
@@ -32,74 +115,6 @@ function SignedIn() {
   )
 }
 
-/** Signed-in sections: tab bar / sidebar around the page. */
-function WithShell() {
-  return (
-    <AppShell>
-      <Outlet />
-    </AppShell>
-  )
-}
-
-/** Shared by the browser router and the tests' memory router. */
-export const routes: RouteObject[] = [
-  {
-    ErrorBoundary: RouteError,
-    // Shown while the first screen's lazy chunk loads.
-    HydrateFallback: FullScreenLoading,
-    children: [
-      {
-        Component: GuestOnly,
-        children: [
-          {
-            path: paths.auth.login.path,
-            lazy: () => lazyRoute(() => import("./routes/auth/login")),
-          },
-          {
-            path: paths.auth.signup.path,
-            lazy: () => lazyRoute(() => import("./routes/auth/signup")),
-          },
-        ],
-      },
-      {
-        Component: SignedIn,
-        children: [
-          {
-            Component: WithShell,
-            children: [
-              {
-                path: paths.home.path,
-                lazy: () => lazyRoute(() => import("./routes/app/home")),
-              },
-              {
-                path: paths.account.root.path,
-                lazy: () => lazyRoute(() => import("./routes/account/account")),
-              },
-              {
-                path: paths.account.users.path,
-                lazy: () => lazyRoute(() => import("./routes/account/users")),
-              },
-              {
-                path: paths.account.roles.path,
-                lazy: () => lazyRoute(() => import("./routes/account/roles")),
-              },
-            ],
-          },
-          // Outside the shell: the forced change must offer no way around
-          // it, and the voluntary one is the same focused task with
-          // "Cancelar" as its way out (CLAUDE.md "Navigation").
-          {
-            path: paths.account.password.path,
-            lazy: () =>
-              lazyRoute(() => import("./routes/account/change-password")),
-          },
-        ],
-      },
-      { path: "*", lazy: () => lazyRoute(() => import("./routes/not-found")) },
-    ],
-  },
-]
-
 export function createAppRouter() {
-  return createBrowserRouter(routes)
+  return createBrowserRouter(createRoutes())
 }

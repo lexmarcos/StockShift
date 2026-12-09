@@ -1,0 +1,174 @@
+// Build guard: what a first visit to the login and signup screens downloads
+// (CLAUDE.md "Bundle budget"). Runs in `vite build`, so `bun run check` and
+// the commit hook fail when the signed-in shell creeps back into that JS or
+// it outgrows the budget.
+import { gzipSync } from "node:zlib"
+
+import type { Plugin } from "vite"
+
+/** Initial JS of `/entrar` and of `/criar-conta`, gzip bytes, each. */
+export const LOGIN_INITIAL_JS_BUDGET_GZIP = 205_000
+
+/** Route modules a phone on 4G opens first, by URL. */
+export const GUEST_ROUTE_MODULES: Record<string, string> = {
+  "/entrar": "src/app/routes/auth/login.tsx",
+  "/criar-conta": "src/app/routes/auth/signup.tsx",
+}
+
+/** Signed-in frame: fetched after login (`src/app/lazy-shell.tsx`). */
+export const SHELL_ONLY_MODULES: RegExp[] = [
+  /\/src\/components\/layouts\//,
+  /\/src\/components\/ui\/sidebar\.tsx$/,
+  /\/src\/components\/ui\/tooltip\.tsx$/,
+]
+
+/** The parts of a Rolldown output chunk the guard reads. */
+export type BuiltChunk = {
+  fileName: string
+  isEntry: boolean
+  facadeModuleId: string | null
+  imports: string[]
+  code: string
+  modules: Record<string, { renderedLength: number }>
+}
+
+export type InitialJs = {
+  url: string
+  files: string[]
+  gzipBytes: number
+  shellModules: string[]
+}
+
+function normalize(path: string): string {
+  return path.replaceAll("\\", "/")
+}
+
+/** The chunk plus everything it imports statically, by file name. */
+function staticClosure(
+  start: BuiltChunk,
+  byFile: Map<string, BuiltChunk>
+): BuiltChunk[] {
+  const found = new Map<string, BuiltChunk>()
+  const visit = (chunk: BuiltChunk) => {
+    if (found.has(chunk.fileName)) return
+    found.set(chunk.fileName, chunk)
+    for (const file of chunk.imports) {
+      const next = byFile.get(file)
+      if (next) visit(next)
+    }
+  }
+  visit(start)
+  return [...found.values()]
+}
+
+function chunkOf(
+  chunks: BuiltChunk[],
+  matches: (chunk: BuiltChunk) => boolean,
+  what: string
+): BuiltChunk {
+  const chunk = chunks.find(matches)
+  if (!chunk) {
+    const names = chunks.map((c) => c.fileName).join(", ")
+    throw new Error(`login-bundle-budget: no chunk for ${what} in [${names}]`)
+  }
+  return chunk
+}
+
+/**
+ * JS a first visit to `url` downloads before showing anything: the entry
+ * chunk, the route's chunk and their static imports (dynamic ones load
+ * later, if ever).
+ *
+ * @example initialJsOf(chunks, "/entrar", "src/app/routes/auth/login.tsx")
+ */
+export function initialJsOf(
+  chunks: BuiltChunk[],
+  url: string,
+  routeModule: string
+): InitialJs {
+  const byFile = new Map(chunks.map((chunk) => [chunk.fileName, chunk]))
+  const entry = chunkOf(chunks, (c) => c.isEntry, "the entry")
+  const route = chunkOf(
+    chunks,
+    (c) => normalize(c.facadeModuleId ?? "").endsWith(`/${routeModule}`),
+    routeModule
+  )
+  const closure = new Map(
+    [...staticClosure(entry, byFile), ...staticClosure(route, byFile)].map(
+      (chunk) => [chunk.fileName, chunk]
+    )
+  )
+  const loaded = [...closure.values()]
+  return {
+    url,
+    files: loaded.map((chunk) => chunk.fileName),
+    gzipBytes: loaded.reduce((sum, c) => sum + gzipSync(c.code).length, 0),
+    shellModules: loaded.flatMap((chunk) => shellModulesIn(chunk)),
+  }
+}
+
+function shellModulesIn(chunk: BuiltChunk): string[] {
+  return Object.entries(chunk.modules)
+    .filter(([id, module]) => module.renderedLength > 0 && isShellOnly(id))
+    .map(
+      ([id]) =>
+        `${normalize(id).replace(/^.*\/src\//, "src/")} (in ${chunk.fileName})`
+    )
+}
+
+function isShellOnly(moduleId: string): boolean {
+  const id = normalize(moduleId)
+  return SHELL_ONLY_MODULES.some((pattern) => pattern.test(id))
+}
+
+/**
+ * What's wrong with a guest route's initial JS, in words; empty when fine.
+ *
+ * @example budgetProblems(initialJsOf(chunks, "/entrar", LOGIN), 200_000)
+ */
+export function budgetProblems(js: InitialJs, budgetGzip: number): string[] {
+  const problems = js.shellModules.map(
+    (module) =>
+      `${js.url} loads the signed-in shell module ${module}: import it only behind src/app/lazy-shell.tsx`
+  )
+  if (js.gzipBytes > budgetGzip) {
+    problems.push(
+      `${js.url} initial JS is ${kB(js.gzipBytes)} gzip, over the ${kB(budgetGzip)} budget (files: ${js.files.join(", ")})`
+    )
+  }
+  return problems
+}
+
+function kB(bytes: number): string {
+  return `${(bytes / 1000).toFixed(1)} kB`
+}
+
+/**
+ * Vite plugin: measures each guest route after bundling, prints the size
+ * and fails the build on a shell module or a blown budget.
+ *
+ * @example plugins: [react(), loginBundleBudget()]
+ */
+export function loginBundleBudget(
+  budgetGzip = LOGIN_INITIAL_JS_BUDGET_GZIP
+): Plugin {
+  return {
+    name: "login-bundle-budget",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      const chunks = Object.values(bundle).filter(
+        (output) => output.type === "chunk"
+      )
+      const reports = Object.entries(GUEST_ROUTE_MODULES).map(([url, module]) =>
+        initialJsOf(chunks, url, module)
+      )
+      for (const js of reports) {
+        this.info(
+          `${js.url} initial JS: ${kB(js.gzipBytes)} gzip of ${kB(budgetGzip)} budget, ${js.files.length} files`
+        )
+      }
+      const problems = reports.flatMap((js) => budgetProblems(js, budgetGzip))
+      if (problems.length > 0) this.error(problems.join("\n"))
+    },
+  }
+}

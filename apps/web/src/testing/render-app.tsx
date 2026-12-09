@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event"
 import { RouterProvider, createMemoryRouter } from "react-router"
 
 import { AppProvider } from "@/app/provider"
-import { routes } from "@/app/router"
+import { createRoutes, type RouteOptions } from "@/app/router"
+import { AppShell } from "@/components/layouts/app-shell"
 import {
   COARSE_POINTER_QUERY,
   COMPACT_VIEWPORT_QUERY,
@@ -28,21 +29,36 @@ export function installDevice(device: Device): FakeMediaQueries {
   })
 }
 
+// Production fetches the shell chunk on demand; tests import it up front, so
+// its module transform happens while the test file loads instead of eating
+// into the first shell screen's `findBy*` timeout on a busy machine.
+// `app-shell-loading.test.tsx` covers the lazy path.
+const loadShellAlreadyImported = () => Promise.resolve({ default: AppShell })
+
 /**
  * Renders the real app (routes, guards, providers) at `url` against a fake
- * API (`access` adds user and role management), on a fresh query client.
+ * API (`access` adds user and role management; `loadShell` replaces the
+ * signed-in shell's chunk loader), on a fresh query client.
  *
  * @example const { user, router } = renderApp("/entrar", { api: new FakeAuthApi() })
  */
 export function renderApp(
   url: string,
-  options: { api?: FakeAuthApi; access?: FakeAccessApi; device?: Device } = {}
+  options: {
+    api?: FakeAuthApi
+    access?: FakeAccessApi
+    device?: Device
+    loadShell?: RouteOptions["loadShell"]
+  } = {}
 ) {
   const api = options.api ?? new FakeAuthApi()
   const media = installDevice(options.device ?? "phone")
   testServer.use(...api.handlers(), ...(options.access?.handlers() ?? []))
   const queryClient = createQueryClient({ queries: { retry: false } })
-  const router = createMemoryRouter(routes, { initialEntries: [url] })
+  const loadShell = options.loadShell ?? loadShellAlreadyImported
+  const router = createMemoryRouter(createRoutes({ loadShell }), {
+    initialEntries: [url],
+  })
   const user = userEvent.setup()
   render(
     <AppProvider queryClient={queryClient} toastManager={createToasts()}>

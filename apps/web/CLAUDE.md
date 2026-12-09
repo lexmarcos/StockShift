@@ -30,6 +30,7 @@ src/
   testing/               # MSW server, FakeAuthApi, renderApp, fakes
   types/                 # openapi.ts (generated) + api.ts (named DTO aliases)
   utils/                 # shared pure functions
+build/                   # Vite build guards (login bundle budget), tested by vitest
 ```
 
 ### Import rules
@@ -79,7 +80,7 @@ src/
 ### Routing, auth, errors
 
 - Every route has `path` and `getHref()` in `config/paths.ts`. Never hard-code URLs.
-- Routes are lazy-loaded in `app/router.tsx`. `clientLoader` only warms the cache (`queryClient.fetchQuery(getXQueryOptions())`); components still read through `useX`.
+- Routes are lazy-loaded in `app/router.tsx` (`createRoutes()`; the browser and `renderApp` each build their own). `clientLoader` only warms the cache (`queryClient.fetchQuery(getXQueryOptions())`); components still read through `useX`.
 - `lib/auth.tsx`: session state, input schemas, login/signup/logout mutations, the session-ended handler and the route guards. `GET /auth/me` (`getMeQueryOptions`) is the single source of "who is logged in": `null` = anonymous (401). Login and signup call `/auth/me` afterwards (they return no body) and fail with `SessionNotKeptError` if the cookie didn't stick. Logout removes every cached query except the session.
 - Guards are layout routes in `app/router.tsx`: `ProtectedRoute` sends anonymous visitors to `/entrar?redirectTo=<path>`; `GuestRoute` sends a logged-in visitor of `/entrar` or `/criar-conta` to `redirectTo` (checked by `utils/safe-redirect.ts`: in-app paths only) or `/`. The decision is `protectedRedirect()`.
 - **Forced password change.** While `/auth/me` says `must_change_password`, `ProtectedRoute` sends every page except `/conta/senha` there, with `redirectTo` = the page asked for (the API answers 403 to everything else anyway). Logout stays available on that screen. After `POST /auth/password` the mutation reloads `/auth/me` before navigating (or the guard would bounce back), then goes to `redirectTo` or `/` with the toast "Senha alterada". The same screen is the voluntary change, with "Cancelar" instead of "Sair".
@@ -142,6 +143,7 @@ Project setup (`components.json`): style `base-luma`, base **Base UI** (custom t
 - `bun run check` = `typecheck` (`tsc -b`, TypeScript 7) + `lint` (oxlint `--type-aware --deny-warnings`) + `format:check` + `test` + `build`.
 - `scripts/check.sh` runs it from any shell. The Claude Code hook `.claude/hooks/guard-commit.sh` runs it before every `git commit` Claude makes with changes under `apps/web` and blocks the commit on failure. Commits typed by hand bypass the hook — run `scripts/check.sh` yourself.
 - Commits that change `lint/`, `.oxlintrc.json`, `tsconfig*.json`, `.oxfmtrc.json`, `scripts/`, the `scripts` block of `package.json`, or modify/delete an existing test are reported: the hook passes the list to Claude, which names each file and the reason in its summary to the user.
+- **Bundle budget** (`build/login-bundle-budget.ts`, a Vite plugin, so `bun run build` and therefore `check` enforce it): the initial JS of `/entrar` and of `/criar-conta` — entry chunk + route chunk + their static imports — must stay under `LOGIN_INITIAL_JS_BUDGET_GZIP` (205 kB gzip each; 196.5 kB at introduction) and contain no `SHELL_ONLY_MODULES` (`components/layouts/*`, `ui/sidebar`, `ui/tooltip`). The build prints both sizes. Raise the budget only for something the login really needs, and say so in the commit. `vite.config.ts` puts react, react-dom, scheduler and react-router in a `react-vendor` chunk that survives app deploys in the browser cache; don't widen it to all of `node_modules` (signed-in-only libraries would join the login's JS).
 - Typecheck must be `tsc -b`: the root `tsconfig.json` has `"files": []`, so `tsc --noEmit` checks nothing and passes on type errors.
 - Linter is oxlint, not ESLint: typescript-eslint doesn't support TS 7. Type-aware rules come from `oxlint-tsgolint` (built on typescript-go).
 
@@ -179,6 +181,7 @@ Rules:
 ## App shell and Conta
 
 - **Sections are one config.** `config/navigation.ts` `NAV_SECTIONS`: `{ label (one pt-BR word), icon, path, permission? }`. The tab bar (`components/layouts/tab-bar.tsx`, below `lg`) and the sidebar (`app-sidebar.tsx`, from `lg`) both render `visibleSections(NAV_SECTIONS, user.permissions)`; a section is selected on its own path and the paths below it (`isInSection`). Today: "Início" and "Conta". Selected = `aria-current="page"` + pill behind the icon + heavier label.
+- **The shell loads after login.** `AppShell` (and everything only it uses: `ui/sidebar`, `ui/tooltip`, tab bar) is its own chunk, fetched by `app/lazy-shell.tsx` only once `ProtectedRoute` has a user — an anonymous visit to `/` goes to `/entrar` without it — or as soon as `GuestRoute` sees a user (just logged in), in parallel with the next page's chunk. Never import `components/layouts/*` from the router, providers, `lib/` or auth screens; the build fails if it reaches `/entrar` (see "Bundle budget"). Not `React.lazy`/`Suspense` on purpose: React holds revealed content 300ms after a Suspense fallback, on every signed-in load. While loading: the guard's `FullScreenLoading` (no jump); a failed chunk (old tab after a deploy) throws to `RouteError` ("Recarregue a página"). `GuestRoute` keeps that spinner up while its redirect loads the next page. Tests: `renderApp` imports the shell up front (pass `loadShell` to hold or fail it, `app/app-shell-loading.test.tsx`).
 - `AppShell` is a layout route inside `ProtectedRoute` around `/`, `/conta`, `/conta/usuarios`, `/conta/papeis`. Outside it: `/entrar`, `/criar-conta` and `/conta/senha` (forced change: no way around it; voluntary change: the same focused task, with "Cancelar" back to `redirectTo`). The page keeps its place in the tree when the viewport crosses `lg`, so it keeps its state.
 - `components/layouts/page.tsx` `Page`: `h1`, browser title, optional back link and `primaryAction` (sticky above the tab bar below `lg`, next to the title from `lg`). Pages render inside the shell's `<main>`; they don't render their own.
 - The shadcn `Sidebar` carries local fixes: no mobile Sheet mode (the tab bar covers phones), no `SidebarTrigger`, CSS variables without casts (`types/react-css-variables.d.ts`).
