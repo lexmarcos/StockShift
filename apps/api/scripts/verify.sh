@@ -4,7 +4,7 @@
 # Usage: scripts/verify.sh            exits non-zero on the first failure.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../../../scripts/memory-cap.sh"
-cap_memory 5G 6G "$@"
+cap_memory 6G "$@"
 . "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 
 LOG_FILE="$(mktemp -t stockshift-verify.XXXXXX.log)"

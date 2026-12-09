@@ -3,7 +3,7 @@
 # format, tests, build. Run by hand or by the Claude Code commit hook.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../../../scripts/memory-cap.sh"
-cap_memory 3G 4G "$@"
+cap_memory 4G "$@"
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 # Hooks run in a non-interactive shell where ~/.bashrc (and bun's PATH) isn't loaded.
