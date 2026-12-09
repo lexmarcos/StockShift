@@ -2409,6 +2409,1184 @@
         }
       }
     },
+    "/stock/entries": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Entries in the caller's stores, newest first, 30 per page.",
+        "operationId": "list_entries",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "path",
+            "description": "Only this store's entries.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "path",
+            "description": "`next_cursor` from the previous page.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Receives an order into a store: one unit, with its own code, per item.",
+        "operationId": "create_entry",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEntryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "This idempotency key's entry, created before",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entry"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entry"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing stock.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown store or variant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Store archived, or the key belongs to an entry the caller can't see",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stock/entries/{id}": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "An entry with its unit codes (for reprinting labels).",
+        "operationId": "show_entry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entry"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stock/overview": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Variants in stock in the caller's stores (or `store_id`), by product\nname, or by expiry with `expiring_within_days`; 30 per page.",
+        "operationId": "overview",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "search",
+            "in": "path",
+            "description": "Product name, variant label or barcode.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "expiring_within_days",
+            "in": "path",
+            "description": "Only variants with units in stock expiring within N days (0..3650,\nexpired included), soonest first.",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stock/units/{code}": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "A unit by its printed code, bare (`7K3QX9M`) or as scanned\n(`SS1:7K3QX9M`). Codes: 7 symbols of `23456789ABCDEFGHJKMNPQRSTUVWXYZ`,\nthe last a check symbol (the weighted sum of all 7 symbol indexes,\nweights 1..7, is a multiple of 31).",
+        "operationId": "lookup_unit",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "SS1:7K3QX9M"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown code, or a unit in another store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Malformed code or wrong check character",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stock/variants/{id}": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "One variant across the caller's stores: price, stock and lots per store.",
+        "operationId": "variant_stock",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VariantStock"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stock/write-offs": {
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Takes units out of stock (damaged, expired, gift, …).",
+        "operationId": "create_write_off",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWriteOffRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "This idempotency key's write-off, created before",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteOff"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteOff"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing stock.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown store or unit code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A unit isn't in stock in that store (names it and why)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stores": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Stores the caller can access (owners: all), sorted by name.",
+        "operationId": "list_stores",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Store"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Creates a store; a creator who isn't an owner becomes its member.",
+        "operationId": "create_store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreNameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Store"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing stores.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Name already used (ignoring case)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stores/{id}": {
+      "patch": {
+        "tags": [
+          "inventory"
+        ],
+        "operationId": "rename_store",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreNameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Store"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing stores.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Name already used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stores/{id}/archive": {
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "operationId": "archive_store",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Store"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing stores.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The store still has units in stock",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stores/{id}/members": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "The store's members (owners are implicit and not listed).",
+        "operationId": "list_members",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StoreMember"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs stores.manage or users.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Replaces the member list. Adding or removing someone who outranks the\ncaller is refused (403), as for any other change to a user.",
+        "operationId": "replace_members",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MembersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StoreMember"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing stores.manage, or a user outranks the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown store or user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stores/{id}/prices": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Effective prices in the store: its override, else the catalog price.",
+        "operationId": "list_prices",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "variant_ids",
+            "in": "path",
+            "description": "Comma-separated variant ids (1..200).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StorePrice"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown store or variant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stores/{id}/prices/{variant_id}": {
+      "put": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Sets the store's price for a variant (recorded in the price history).",
+        "operationId": "set_price",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "variant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorePriceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorePrice"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing stores.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Back to the catalog price (idempotent).",
+        "operationId": "remove_price",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "variant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The store uses the catalog price"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing stores.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stores/{id}/unarchive": {
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "operationId": "unarchive_store",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Store"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing stores.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/users": {
       "get": {
         "tags": [
@@ -2875,6 +4053,68 @@
           }
         }
       }
+    },
+    "/users/{id}/stores": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "The stores a user may access, among the caller's (for the user screen).",
+        "operationId": "user_stores",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Store"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs stores.manage or users.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3015,6 +4255,38 @@
           }
         }
       },
+      "CreateEntryRequest": {
+        "type": "object",
+        "required": [
+          "store_id",
+          "idempotency_key",
+          "items"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A fresh UUID per entry, reused on retries: the same key again\nreturns the entry it created (200), never a second one."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntryItemRequest"
+            },
+            "description": "1..100 lines."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "store_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "CreateProductRequest": {
         "type": "object",
         "required": [
@@ -3102,6 +4374,43 @@
           }
         }
       },
+      "CreateWriteOffRequest": {
+        "type": "object",
+        "required": [
+          "idempotency_key",
+          "store_id",
+          "unit_codes",
+          "reason"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A fresh UUID per write-off, reused on retries."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required when the reason is `other`."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/WriteOffReason"
+          },
+          "store_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unit_codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1..200 codes, bare or `SS1:`-prefixed."
+          }
+        }
+      },
       "CreatedUserResponse": {
         "type": "object",
         "required": [
@@ -3115,6 +4424,180 @@
           },
           "user": {
             "$ref": "#/components/schemas/UserView"
+          }
+        }
+      },
+      "Entry": {
+        "type": "object",
+        "required": [
+          "id",
+          "store",
+          "created_at",
+          "created_by",
+          "items"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntryItemView"
+            },
+            "description": "In the order they were sent."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreRef"
+          }
+        }
+      },
+      "EntryItemRequest": {
+        "type": "object",
+        "required": [
+          "variant_id",
+          "quantity",
+          "unit_cost_cents"
+        ],
+        "properties": {
+          "expires_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "example": "2027-03-31"
+          },
+          "lot_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Manufacturer lot code, if the product has one."
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "1..500 units of this line, each gets its own code."
+          },
+          "unit_cost_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What one unit cost (>= 0)."
+          },
+          "variant_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "EntryItemView": {
+        "type": "object",
+        "required": [
+          "variant",
+          "lot",
+          "quantity",
+          "unit_cost_cents",
+          "unit_codes"
+        ],
+        "properties": {
+          "lot": {
+            "$ref": "#/components/schemas/Lot"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unit_codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The codes printed on this item's labels (QR payload: `SS1:` + code)."
+          },
+          "unit_cost_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "variant": {
+            "$ref": "#/components/schemas/VariantRef"
+          }
+        }
+      },
+      "EntryPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntrySummary"
+            },
+            "description": "Newest first."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; `null` on the last page."
+          }
+        }
+      },
+      "EntrySummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "store",
+          "created_at",
+          "created_by",
+          "item_count",
+          "unit_count"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "item_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreRef"
+          },
+          "unit_count": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -3141,6 +4624,53 @@
           },
           "password": {
             "$ref": "#/components/schemas/RawPassword"
+          }
+        }
+      },
+      "Lot": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Manufacturer lot code; `null` when the product has none."
+          },
+          "expires_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "example": "2027-03-31"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "LotStock": {
+        "type": "object",
+        "required": [
+          "lot",
+          "in_stock",
+          "expired"
+        ],
+        "properties": {
+          "expired": {
+            "type": "boolean"
+          },
+          "in_stock": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lot": {
+            "$ref": "#/components/schemas/Lot"
           }
         }
       },
@@ -3183,6 +4713,118 @@
           "user_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "MembersRequest": {
+        "type": "object",
+        "required": [
+          "user_ids"
+        ],
+        "properties": {
+          "user_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The complete member list (replaces it). Owners need no membership:\nthey access every store."
+          }
+        }
+      },
+      "Movement": {
+        "type": "object",
+        "required": [
+          "kind",
+          "at",
+          "by"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "from_store": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StoreRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MovementKind"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The note of the referenced entry or write-off."
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WriteOffReason",
+                "description": "Write-offs: why; otherwise `null`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MovementReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to_store": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StoreRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "MovementKind": {
+        "type": "string",
+        "enum": [
+          "received",
+          "written_off",
+          "transferred_out",
+          "transferred_in",
+          "sold",
+          "returned",
+          "count_adjusted"
+        ]
+      },
+      "MovementReference": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ReferenceKind"
           }
         }
       },
@@ -3244,6 +4886,58 @@
               "null"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "OverviewItem": {
+        "type": "object",
+        "required": [
+          "variant",
+          "in_stock",
+          "stores"
+        ],
+        "properties": {
+          "in_stock": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "next_expiry": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Earliest expiry among its units in stock (in the filtered stores).",
+            "example": "2027-03-31"
+          },
+          "stores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreCount"
+            }
+          },
+          "variant": {
+            "$ref": "#/components/schemas/VariantRef"
+          }
+        }
+      },
+      "OverviewPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverviewItem"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3451,6 +5145,32 @@
           }
         }
       },
+      "ProductRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "brand": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NamedRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "ProductSummary": {
         "type": "object",
         "required": [
@@ -3522,6 +5242,16 @@
         "type": "string",
         "format": "password",
         "description": "A password as it arrives in a request body, before the policy check.\nRequest DTOs use this instead of `String`, so deriving `Debug` on a DTO\ncan't leak it."
+      },
+      "ReferenceKind": {
+        "type": "string",
+        "enum": [
+          "entry",
+          "write_off",
+          "transfer",
+          "sale",
+          "count"
+        ]
       },
       "RevealedPassword": {
         "type": "string",
@@ -3618,6 +5348,164 @@
           }
         }
       },
+      "Store": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "archived",
+          "unit_count"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Units in stock in this store."
+          }
+        }
+      },
+      "StoreCount": {
+        "type": "object",
+        "required": [
+          "store_id",
+          "in_stock"
+        ],
+        "properties": {
+          "in_stock": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "store_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "StoreMember": {
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "email"
+        ],
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "StoreNameRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "StorePrice": {
+        "type": "object",
+        "description": "A variant's effective price in a store.",
+        "required": [
+          "variant_id",
+          "sale_price_cents",
+          "overridden"
+        ],
+        "properties": {
+          "overridden": {
+            "type": "boolean"
+          },
+          "sale_price_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The store's override, or the catalog price when there is none."
+          },
+          "variant_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "StorePriceRequest": {
+        "type": "object",
+        "required": [
+          "sale_price_cents"
+        ],
+        "properties": {
+          "sale_price_cents": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "StoreRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "StoreStock": {
+        "type": "object",
+        "required": [
+          "store",
+          "sale_price_cents",
+          "overridden",
+          "in_stock",
+          "lots"
+        ],
+        "properties": {
+          "in_stock": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LotStock"
+            },
+            "description": "Lots with units in stock here, by expiry (no expiry last)."
+          },
+          "overridden": {
+            "type": "boolean"
+          },
+          "sale_price_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreRef"
+          }
+        }
+      },
       "SystemRole": {
         "type": "string",
         "description": "Mirrors `roles.system_key` (CHECK in migration 0002): the default roles\nevery company starts with. `None` = a custom role.",
@@ -3660,6 +5548,78 @@
             "description": "Shown only in this response."
           }
         }
+      },
+      "UnitDetail": {
+        "type": "object",
+        "required": [
+          "code",
+          "status",
+          "cost_cents",
+          "variant",
+          "lot",
+          "expired",
+          "sale_price_cents",
+          "received_at",
+          "history"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "cost_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expired": {
+            "type": "boolean",
+            "description": "The lot's expiry is before today (America/Fortaleza)."
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Movement"
+            },
+            "description": "Oldest first."
+          },
+          "lot": {
+            "$ref": "#/components/schemas/Lot"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sale_price_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Effective price in the unit's store; the catalog price in transit."
+          },
+          "status": {
+            "$ref": "#/components/schemas/UnitStatusView"
+          },
+          "store": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StoreRef",
+                "description": "Where it is, or where it left from (sold, written off); `null` in transit."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "variant": {
+            "$ref": "#/components/schemas/VariantRef"
+          }
+        }
+      },
+      "UnitStatusView": {
+        "type": "string",
+        "enum": [
+          "in_stock",
+          "in_transit",
+          "sold",
+          "written_off"
+        ]
       },
       "UpdateProductRequest": {
         "type": "object",
@@ -3887,6 +5847,95 @@
               "null"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "VariantRef": {
+        "type": "object",
+        "description": "A variant as other modules show it.",
+        "required": [
+          "id",
+          "product"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` on a product's only, unlabeled variant."
+          },
+          "product": {
+            "$ref": "#/components/schemas/ProductRef"
+          }
+        }
+      },
+      "VariantStock": {
+        "type": "object",
+        "required": [
+          "variant",
+          "stores"
+        ],
+        "properties": {
+          "stores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreStock"
+            },
+            "description": "Every active store the caller can access, plus archived ones still\nholding stock; sorted by name."
+          },
+          "variant": {
+            "$ref": "#/components/schemas/VariantRef"
+          }
+        }
+      },
+      "WriteOff": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason",
+          "units"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/WriteOffReason"
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WrittenOffUnit"
+            }
+          }
+        }
+      },
+      "WriteOffReason": {
+        "type": "string",
+        "description": "Why units were written off (`other` needs a note).",
+        "enum": [
+          "damaged",
+          "expired",
+          "gift",
+          "own_use",
+          "lost",
+          "other"
+        ]
+      },
+      "WrittenOffUnit": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
           }
         }
       }

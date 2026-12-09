@@ -1,0 +1,92 @@
+//! What other modules may read from the catalog, inside their own
+//! transaction (`TenantTx`, so RLS keeps it to the caller's company). They
+//! never touch the catalog's tables: these functions are the boundary.
+
+use catalog_domain::{Gtin, SearchText};
+use platform::db::{DbError, TenantTx};
+use serde::Serialize;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::error::CatalogError;
+use super::views::NamedRef;
+use crate::infra::refs;
+
+/// A variant as other modules show it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct VariantRef {
+    pub id: Uuid,
+    /// `null` on a product's only, unlabeled variant.
+    pub label: Option<String>,
+    pub product: ProductRef,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ProductRef {
+    pub id: Uuid,
+    pub name: String,
+    pub brand: Option<NamedRef>,
+}
+
+/// A variant's reference plus what other modules compute with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VariantFacts {
+    pub reference: VariantRef,
+    /// The catalog's (default) sale price.
+    pub sale_price_cents: i64,
+    /// Listing order: product name (case- and accent-insensitive), then
+    /// label. Compare as strings; tie-break on the id.
+    pub sort_key: String,
+}
+
+/// Why a catalog lookup failed.
+#[derive(Debug, thiserror::Error)]
+pub enum CatalogLookupError {
+    /// The search text breaks the search rules; the message names it.
+    #[error("{0}")]
+    InvalidSearch(String),
+    #[error(transparent)]
+    Db(#[from] DbError),
+}
+
+impl From<CatalogError> for CatalogLookupError {
+    fn from(error: CatalogError) -> Self {
+        match error {
+            CatalogError::Rule(rule) => Self::InvalidSearch(rule.to_string()),
+            CatalogError::Db(db) => Self::Db(db),
+            other => Self::Db(DbError::Corrupt(other.to_string())),
+        }
+    }
+}
+
+/// The visible variants among `ids` (archived included); unknown or other
+/// companies' ids are simply absent.
+///
+/// ```ignore
+/// let facts = catalog::variant_facts(&mut tx, &[variant_id]).await?;
+/// ```
+pub async fn variant_facts(
+    tx: &mut TenantTx,
+    ids: &[Uuid],
+) -> Result<Vec<VariantFacts>, CatalogLookupError> {
+    Ok(refs::facts(tx.conn(), ids).await?)
+}
+
+/// Ids of the variants a search box text matches: product name or variant
+/// label (case- and accent-insensitive) or an exact barcode in any spelling.
+/// Blank text is `None` (no filter).
+///
+/// ```ignore
+/// let ids = catalog::search_variant_ids(&mut tx, Some("kaiak")).await?;
+/// ```
+pub async fn search_variant_ids(
+    tx: &mut TenantTx,
+    raw: Option<&str>,
+) -> Result<Option<Vec<Uuid>>, CatalogLookupError> {
+    let Some(search) = SearchText::parse_optional(raw).map_err(CatalogError::from)? else {
+        return Ok(None);
+    };
+    let barcode = Gtin::parse(search.as_str()).ok().map(|gtin| gtin.gtin14());
+    let ids = refs::matching(tx.conn(), search.as_str(), barcode.as_deref()).await?;
+    Ok(Some(ids))
+}

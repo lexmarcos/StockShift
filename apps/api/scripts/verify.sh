@@ -244,6 +244,37 @@ api PATCH 200 "/catalog/variants/$VARIANT_ID" "$SIGNUP_JAR" '{"sale_price_cents"
   || fail "the price change is not in the history, newest first"
 echo "ok   barcode search, scanner lookup and price history"
 
+# --- inventory: store, entry with 2 units, lookup by QR payload, write-off, stock view ---
+STORE_ID="$(api POST 201 /stores "$SIGNUP_JAR" "{\"name\":\"Loja $RUN_ID\"}" | jq -r .id)"
+ENTRY_BODY="{\"store_id\":\"$STORE_ID\",\"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\",
+  \"items\":[{\"variant_id\":\"$VARIANT_ID\",\"lot_code\":\"L-$RUN_ID\",\"expires_on\":\"2030-01-31\",
+               \"quantity\":2,\"unit_cost_cents\":7990}]}"
+ENTRY="$(api POST 201 /stock/entries "$SIGNUP_JAR" "$ENTRY_BODY")"
+mapfile -t UNIT_CODES < <(jq -r '.items[0].unit_codes[]' <<<"$ENTRY")
+CODE_RE='^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}$'
+[[ ${#UNIT_CODES[@]} == 2 && "${UNIT_CODES[0]}" =~ $CODE_RE && "${UNIT_CODES[1]}" =~ $CODE_RE ]] \
+  || fail "the entry did not return 2 unit codes"
+[[ "$(api POST 200 /stock/entries "$SIGNUP_JAR" "$ENTRY_BODY" | jq -r .id)" == "$(jq -r .id <<<"$ENTRY")" ]] \
+  || fail "repeating the entry's idempotency key did not return the same entry"
+echo "ok   entry -> 2 unit codes; the same key again -> the same entry (200)"
+api GET 200 "/stock/units/SS1:${UNIT_CODES[0]}" "$SIGNUP_JAR" \
+  | jq -e --arg code "${UNIT_CODES[0]}" '.code == $code and .status == "in_stock" and .expired == false
+      and .history[0].kind == "received" and .lot.expires_on == "2030-01-31"' >/dev/null \
+  || fail "looking a unit up by its QR payload did not return it in stock with its history"
+api GET 422 "/stock/units/${UNIT_CODES[0]:0:6}$([[ ${UNIT_CODES[0]:6} == 2 ]] && echo 3 || echo 2)" "$SIGNUP_JAR" >/dev/null
+WRITE_OFF_BODY="{\"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\",\"store_id\":\"$STORE_ID\",
+  \"unit_codes\":[\"${UNIT_CODES[1]}\"],\"reason\":\"damaged\"}"
+api POST 201 /stock/write-offs "$SIGNUP_JAR" "$WRITE_OFF_BODY" >/dev/null
+api POST 409 /stock/write-offs "$SIGNUP_JAR" \
+  "{\"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\",\"store_id\":\"$STORE_ID\",
+    \"unit_codes\":[\"${UNIT_CODES[1]}\"],\"reason\":\"lost\"}" \
+  | jq -e --arg code "${UNIT_CODES[1]}" '.detail | contains($code) and contains("already written off")' >/dev/null \
+  || fail "writing a unit off twice was not a 409 naming the unit"
+api GET 200 "/stock/variants/$VARIANT_ID" "$SIGNUP_JAR" \
+  | jq -e --arg store "$STORE_ID" '.stores[] | select(.store.id == $store) | .in_stock == 1 and (.lots | length) == 1' >/dev/null \
+  || fail "the stock view does not count 1 unit left in the store"
+echo "ok   unit lookup by SS1: code, typo -> 422, write-off once (then 409), stock view counts 1"
+
 status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.test' \
   -H 'Content-Type: application/json' -d '{}' "$BASE_URL/auth/login")"
 [[ "$status" == 403 ]] || fail "cross-origin POST /auth/login returned $status, expected 403"

@@ -52,4 +52,6 @@ permission_catalog! {
     UsersManage => "users.manage",
     RolesManage => "roles.manage",
     CatalogManage => "catalog.manage",
+    StoresManage => "stores.manage",
+    StockManage => "stock.manage",
 }

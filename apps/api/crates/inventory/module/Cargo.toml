@@ -1,0 +1,36 @@
+[package]
+name = "inventory"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+catalog.workspace = true
+catalog-domain.workspace = true
+inventory-domain.workspace = true
+kernel.workspace = true
+platform.workspace = true
+axum.workspace = true
+base64.workspace = true
+# The OS RNG for unit codes.
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+# rfc3339 timestamps in JSON (time::serde::rfc3339).
+time = { workspace = true, features = ["formatting", "parsing"] }
+tracing.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+platform = { path = "../../platform", features = ["test-support"] }
+proptest.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

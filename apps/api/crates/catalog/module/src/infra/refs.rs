@@ -1,0 +1,79 @@
+//! Variant references for other modules (inventory): names, default price,
+//! sort key, and the variants a search text matches.
+
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use super::products::named;
+use crate::app::error::Catalog;
+use crate::app::refs::{ProductRef, VariantFacts, VariantRef};
+
+#[derive(sqlx::FromRow)]
+struct FactsRow {
+    id: Uuid,
+    label: Option<String>,
+    sale_price_cents: i64,
+    product_id: Uuid,
+    product_name: String,
+    brand_id: Option<Uuid>,
+    brand_name: Option<String>,
+    sort_key: String,
+}
+
+/// Visible variants among `ids` (archived included), in no particular order.
+pub(crate) async fn facts(conn: &mut PgConnection, ids: &[Uuid]) -> Catalog<Vec<VariantFacts>> {
+    let rows: Vec<FactsRow> = sqlx::query_as(
+        "SELECT v.id, v.label, v.sale_price_cents, p.id AS product_id, p.name AS product_name,
+                b.id AS brand_id, b.name AS brand_name,
+                p.name_key || chr(31) || coalesce(catalog_fold(v.label), '') AS sort_key
+         FROM variants v
+         JOIN products p ON p.tenant_id = v.tenant_id AND p.id = v.product_id
+         LEFT JOIN brands b ON b.tenant_id = p.tenant_id AND b.id = p.brand_id
+         WHERE v.id = ANY($1)",
+    )
+    .bind(ids)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(facts_from_row).collect())
+}
+
+fn facts_from_row(row: FactsRow) -> VariantFacts {
+    let product = ProductRef {
+        id: row.product_id,
+        name: row.product_name,
+        brand: named(row.brand_id, row.brand_name),
+    };
+    VariantFacts {
+        reference: VariantRef {
+            id: row.id,
+            label: row.label,
+            product,
+        },
+        sale_price_cents: row.sale_price_cents,
+        sort_key: row.sort_key,
+    }
+}
+
+/// Variants whose product name or own label contains `search` (case- and
+/// accent-insensitive, `%`/`_` literal), or that carry `barcode` (GTIN-14).
+/// Same matching as the product listing, per variant: a product-name match
+/// brings all its variants, archived ones included (they may hold stock).
+pub(crate) async fn matching(
+    conn: &mut PgConnection,
+    search: &str,
+    barcode: Option<&str>,
+) -> Catalog<Vec<Uuid>> {
+    let rows: Vec<(Uuid,)> = sqlx::query_as(
+        "SELECT v.id FROM variants v
+         JOIN products p ON p.tenant_id = v.tenant_id AND p.id = v.product_id
+         WHERE strpos(p.name_key, catalog_fold($1)) > 0
+            OR strpos(catalog_fold(v.label), catalog_fold($1)) > 0
+            OR EXISTS (SELECT 1 FROM variant_barcodes b
+                       WHERE b.tenant_id = v.tenant_id AND b.variant_id = v.id AND b.gtin14 = $2)",
+    )
+    .bind(search)
+    .bind(barcode)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(|(id,)| id).collect())
+}

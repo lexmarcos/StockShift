@@ -8,6 +8,8 @@ members = [
   "crates/identity/module",
   "crates/catalog/domain",
   "crates/catalog/module",
+  "crates/inventory/domain",
+  "crates/inventory/module",
 ]
 
 [workspace.package]
@@ -23,6 +25,8 @@ identity = { path = "crates/identity/module" }
 identity-domain = { path = "crates/identity/domain" }
 catalog = { path = "crates/catalog/module" }
 catalog-domain = { path = "crates/catalog/domain" }
+inventory = { path = "crates/inventory/module" }
+inventory-domain = { path = "crates/inventory/domain" }
 
 argon2 = "0.6.0"
 axum = "0.8.9"
