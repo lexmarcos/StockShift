@@ -252,7 +252,7 @@ async fn every_owner_role_permissions_edit_is_the_same_409(pool: PgPool) {
     for permissions in [
         json!([]),
         json!(["users.manage"]),
-        json!(["roles.manage", "users.manage"]),
+        json!(["catalog.manage", "roles.manage", "users.manage"]),
     ] {
         let body = json!({ "permissions": permissions });
         let reply = patch_role(&app, &ana, &owner_role, body.clone()).await;

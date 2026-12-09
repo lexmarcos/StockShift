@@ -324,3 +324,66 @@ async fn another_companys_catalog_is_invisible_to_the_app_role(pool: PgPool) {
         "RLS WITH CHECK refuses another tenant_id"
     );
 }
+
+/// The row CHECKs refuse direct SQL that skips catalog-domain.
+#[sqlx::test(migrations = "../../../migrations")]
+async fn row_checks_refuse_values_the_domain_would_reject(pool: PgPool) {
+    let acme = company(&pool, "ana@acme.test").await;
+    let (product_id, variant) = product(&pool, &acme, "Kaiak").await;
+    let photo = |values: &str| {
+        format!(
+            "INSERT INTO product_photos (id, tenant_id, product_id, storage_key, content_type, width, height, byte_size, position)
+             VALUES (uuidv7(), current_tenant_id(), '{product_id}', repeat('b', 64), {values}, 0)"
+        )
+    };
+    let attempts = [
+        "INSERT INTO brands (id, tenant_id, name) VALUES (uuidv7(), current_tenant_id(), '  ')".to_owned(),
+        "INSERT INTO tags (id, tenant_id, name) VALUES (uuidv7(), current_tenant_id(), repeat('x', 61))".to_owned(),
+        "INSERT INTO categories (id, tenant_id, name) VALUES (uuidv7(), current_tenant_id(), ' Perfumes')".to_owned(),
+        format!("UPDATE products SET name = E'Kaiak\\nAventura' WHERE id = '{product_id}'"),
+        format!("UPDATE products SET description = repeat('d', 2001) WHERE id = '{product_id}'"),
+        format!("UPDATE variants SET sale_price_cents = -1 WHERE id = '{variant}'"),
+        format!("UPDATE variants SET weight_grams = 0 WHERE id = '{variant}'"),
+        format!("UPDATE variants SET label = '' WHERE id = '{variant}'"),
+        photo("'image/gif', 1, 1, 1"),
+        photo("'image/png', 0, 1, 1"),
+        photo("'image/png', 1, 20001, 1"),
+        photo("'image/png', 1, 1, 5242881"),
+    ];
+    for sql in attempts {
+        let mut tx = as_app(&pool, &acme).await;
+        let error = run(&mut tx, &sql).await.unwrap_err();
+        assert_eq!(code(&error), CHECK_VIOLATION, "{sql}");
+    }
+}
+
+/// The variant rules count rows in a later statement; a fixed snapshot
+/// (REPEATABLE READ, SERIALIZABLE) could miss a concurrent change: refused.
+#[sqlx::test(migrations = "../../../migrations")]
+async fn variant_changes_need_read_committed(pool: PgPool) {
+    let acme = company(&pool, "ana@acme.test").await;
+    let (product_id, _) = product(&pool, &acme, "Kaiak").await;
+    let mut tx = pool.begin().await.unwrap();
+    let actor = format!(
+        "SELECT set_config('app.tenant_id', '{}', true), set_config('app.user_id', '{}', true)",
+        acme.tenant, acme.owner
+    );
+    let setup = [
+        "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ".to_owned(),
+        "SET LOCAL ROLE stockshift_app".to_owned(),
+        actor,
+    ];
+    for statement in setup {
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+    add_variant(&mut tx, product_id, Uuid::now_v7(), Some("50 ml"))
+        .await
+        .unwrap();
+
+    let refused = tx.commit().await.unwrap_err();
+    assert_eq!(code(&refused), "SSVAR");
+    assert!(refused.to_string().contains("READ COMMITTED"), "{refused}");
+}
