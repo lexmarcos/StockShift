@@ -2,16 +2,22 @@ import { queryOptions, useQuery } from "@tanstack/react-query"
 import { z } from "zod"
 
 import { api } from "@/lib/api-client"
+import type { Brand } from "@/types/api"
 
-import type { Brand } from "../types"
 import { brandSchema } from "./schemas"
+
+/** The API's limit for brand, category and tag names (`MAX_NAME_CHARS`). */
+export const MAX_CATALOG_NAME_LENGTH = 60
 
 /** Brand and category names: what the forms accept (the API trims too). */
 export const catalogNameSchema = z
   .string()
   .trim()
   .min(1, "Informe o nome.")
-  .max(80, "Use até 80 caracteres.")
+  .max(
+    MAX_CATALOG_NAME_LENGTH,
+    `Use até ${MAX_CATALOG_NAME_LENGTH} caracteres.`
+  )
 
 export const brandInputSchema = z.object({ name: catalogNameSchema })
 export type BrandInput = z.infer<typeof brandInputSchema>

@@ -6,9 +6,9 @@ import { Page } from "@/components/layouts/page"
 import { buttonVariants } from "@/components/ui/button"
 import { paths } from "@/config/paths"
 import { ApiError } from "@/lib/api-client"
+import type { Product } from "@/types/api"
 
 import { useProduct } from "../api/get-product"
-import type { Product } from "../types"
 
 function ProductNotFound() {
   return (

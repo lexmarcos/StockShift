@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button"
 import { paths } from "@/config/paths"
 import { useOverlayTask } from "@/hooks/use-overlay-task"
 import { useShowToast } from "@/lib/toasts"
+import type { Brand } from "@/types/api"
 
 import {
   SUGGESTED_BRANDS,
@@ -27,7 +28,6 @@ import { useDeleteBrand } from "../api/delete-brand"
 import { useBrands } from "../api/get-brands"
 import { useRenameBrand } from "../api/rename-brand"
 import { useCanManageCatalog } from "../hooks/use-can-manage-catalog"
-import type { Brand } from "../types"
 import { catalogErrorMessage } from "../utils/describe-catalog-error"
 import { joinNames, productCountLabel } from "../utils/words"
 import { DeleteOverlay } from "./delete-overlay"

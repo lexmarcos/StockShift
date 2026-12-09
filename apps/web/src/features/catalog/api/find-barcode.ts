@@ -1,7 +1,7 @@
 import { api, ApiError } from "@/lib/api-client"
+import type { BarcodeMatch } from "@/types/api"
 
-import type { BarcodeLookup } from "../types"
-import { barcodeLookupSchema } from "./schemas"
+import { barcodeMatchSchema } from "./schemas"
 
 /**
  * `GET /catalog/barcodes/{code}`: which product and variant carry `code`,
@@ -10,11 +10,11 @@ import { barcodeLookupSchema } from "./schemas"
  *
  * @example const owner = await findBarcode("7891000315507")
  */
-export async function findBarcode(code: string): Promise<BarcodeLookup | null> {
+export async function findBarcode(code: string): Promise<BarcodeMatch | null> {
   try {
     return await api.get(
       `/catalog/barcodes/${encodeURIComponent(code)}`,
-      barcodeLookupSchema
+      barcodeMatchSchema
     )
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return null

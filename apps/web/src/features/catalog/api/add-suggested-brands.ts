@@ -1,8 +1,8 @@
 import { z } from "zod"
 
 import { api } from "@/lib/api-client"
+import type { Brand } from "@/types/api"
 
-import type { Brand } from "../types"
 import { brandSchema } from "./schemas"
 import {
   useCatalogMutation,

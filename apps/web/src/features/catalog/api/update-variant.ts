@@ -1,6 +1,6 @@
 import { api } from "@/lib/api-client"
+import type { UpdateVariantRequest, Variant } from "@/types/api"
 
-import type { UpdateVariantRequest, Variant } from "../types"
 import { variantSchema } from "./schemas"
 
 /**

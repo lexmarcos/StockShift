@@ -1,8 +1,8 @@
 import { Link } from "react-router"
 
 import { paths } from "@/config/paths"
+import type { ProductSummary } from "@/types/api"
 
-import type { ProductSummary } from "../types"
 import { formatPriceRange } from "../utils/money"
 import { ProductThumb } from "./product-thumb"
 
@@ -27,7 +27,7 @@ export function ProductRow({ product }: { product: ProductSummary }) {
         to={paths.catalog.product.getHref(product.id)}
         className="flex min-h-18 items-center gap-3 px-4 py-3 transition-colors duration-200 ease-fluid outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset active:bg-muted motion-reduce:transition-none"
       >
-        <ProductThumb photo={product.cover_photo} size={56} />
+        <ProductThumb photo={product.cover_photo ?? null} size={56} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="line-clamp-2 text-base font-medium">
             {product.name}

@@ -10,16 +10,17 @@ import { useOverlayTask } from "@/hooks/use-overlay-task"
 
 import { useBrands } from "../api/get-brands"
 import { useCategories } from "../api/get-categories"
+import type { ProductFilters } from "../api/get-products"
 import { useCanManageCatalog } from "../hooks/use-can-manage-catalog"
 import {
   activeFilterCount,
   useProductFilters,
 } from "../hooks/use-product-filters"
-import type { ProductFilters } from "../types"
 import { categoryOptions } from "../utils/category-options"
 import { FiltersOverlay } from "./filters-overlay"
 import { NewProductLink, ProductList } from "./product-list"
 import { ProductSearch } from "./product-search"
+import { ScanToFindButton } from "./scan-to-find"
 
 type Chip = { key: keyof ProductFilters; label: string }
 
@@ -87,7 +88,8 @@ function TaxonomyLinks() {
 }
 
 /**
- * "Produtos": search (name, variation, barcode), filters in the URL, the
+ * "Produtos": search (name, variation, barcode — typed, or scanned to open
+ * the product that has it), filters in the URL, the
  * list 30 at a time, and the way to brands and categories. "Cadastrar
  * produto" needs `catalog.manage`; it sits at the bottom on phones.
  *
@@ -110,6 +112,7 @@ export function ProductsScreen() {
           <div className="min-w-0 flex-1">
             <ProductSearch value={filters.search ?? ""} onSearch={search} />
           </div>
+          <ScanToFindButton canManage={canManage} />
           <Button variant="outline" onClick={() => start("filters")}>
             <HugeiconsIcon
               icon={FilterHorizontalIcon}

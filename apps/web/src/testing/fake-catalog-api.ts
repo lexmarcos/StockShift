@@ -1,18 +1,22 @@
 import { http, HttpResponse, type HttpHandler } from "msw"
 import { z } from "zod"
 
-import type { NamedRef } from "@/features/catalog/types"
 import { apiUrl } from "@/testing/api-url"
 import type { FakeAuthApi } from "@/testing/fake-auth-api"
+import {
+  notFound,
+  parseCatalogName,
+  type Rejection,
+} from "@/testing/fake-catalog-rules"
 import {
   CatalogStore,
   nameKey,
   type StoredProduct,
 } from "@/testing/fake-catalog-store"
 import { createHold, problem, type Hold } from "@/testing/fake-http"
+import type { NamedRef } from "@/types/api"
 
 import { CatalogProductRoutes } from "./fake-catalog-product-routes"
-import type { Rejection } from "./fake-catalog-products"
 import type {
   CatalogFailure,
   CatalogRoute,
@@ -38,7 +42,7 @@ const READS: ReadonlySet<CatalogRoute> = new Set<CatalogRoute>([
 const nameBody = z.strictObject({ name: z.string() })
 const categoryBody = z.strictObject({
   name: z.string(),
-  parent_id: z.string().optional(),
+  parent_id: z.string().nullable().optional(),
 })
 
 const SUGGESTED_BRANDS = ["Avon", "Natura", "O Boticário", "Eudora"]
@@ -52,13 +56,15 @@ const SUGGESTED_CATEGORIES: ReadonlyArray<[string, string[]]> = [
 ]
 
 /**
- * In-memory stand-in for the API's `/catalog` routes (shared contract v1),
+ * In-memory stand-in for the API's `/catalog` routes (apps/api/openapi.json),
  * sharing the session of a `FakeAuthApi`: 401 without a session, 403 on
- * writes without `catalog.manage`. It enforces the contract's rules with
- * English details like the API's: unique names (case-insensitive), two
- * category levels, in-use deletes, GTIN check digit, company-wide unique
- * barcodes, labels on 2+ variants, the last active variant, photo type,
- * size and count.
+ * writes without `catalog.manage`. It enforces the API's rules with its
+ * exact English details (apps/api/crates/catalog: `app/error.rs` and the
+ * domain crate): 60-character names unique ignoring case, two category
+ * levels, in-use deletes, GTIN check digit, barcodes unique company-wide as
+ * GTIN-14, labels on 2+ active variants (and "label the existing variant
+ * first" on an add), the last active variant, 50 variants per create, 20
+ * tags, weight ≤ 1,000,000 g, photo type, size (413), sides and count.
  *
  * @example
  * const catalog = new FakeCatalogApi(auth).withBrand("Natura").withProduct({ name: "Kaiak", brand: "Natura" })
@@ -239,15 +245,17 @@ export class FakeCatalogApi {
       (brand) => brand.id !== exceptId && nameKey(brand.name) === nameKey(name)
     )
     return taken
-      ? { status: 409, detail: `a brand named "${name.trim()}" already exists` }
+      ? { status: 409, detail: "a brand with this name already exists" }
       : null
   }
 
   private createBrand({ body }: RouteCall): Response {
-    const { name } = nameBody.parse(body)
-    const invalid = checkName(name) ?? this.brandNameTaken(name)
-    if (invalid) return problem(invalid.status, invalid.detail)
-    const brand = { id: this.store.nextId("brand"), name: name.trim() }
+    const parsed = parseCatalogName("name", nameBody.parse(body).name)
+    if (!parsed.ok) return reply(parsed.rejection)
+    const name = parsed.value
+    const taken = this.brandNameTaken(name)
+    if (taken) return reply(taken)
+    const brand = { id: this.store.nextId("brand"), name }
     this.store.brands.push(brand)
     return HttpResponse.json(this.store.brandView(brand), { status: 201 })
   }
@@ -260,21 +268,24 @@ export class FakeCatalogApi {
   }
 
   private renameBrand({ body, params }: RouteCall): Response {
-    const { name } = nameBody.parse(body)
+    const parsed = parseCatalogName("name", nameBody.parse(body).name)
+    if (!parsed.ok) return reply(parsed.rejection)
     const brand = this.store.brands.find((b) => b.id === params.id)
-    if (!brand) return problem(404, `brand ${params.id} not found`)
-    const invalid = checkName(name) ?? this.brandNameTaken(name, brand.id)
-    if (invalid) return problem(invalid.status, invalid.detail)
-    brand.name = name.trim()
+    if (!brand) return reply(notFound("brand", params.id ?? ""))
+    const taken = this.brandNameTaken(parsed.value, brand.id)
+    if (taken) return reply(taken)
+    brand.name = parsed.value
     return HttpResponse.json(this.store.brandView(brand))
   }
 
   private deleteBrand({ params }: RouteCall): Response {
     const index = this.store.brands.findIndex((b) => b.id === params.id)
-    if (index === -1) return problem(404, `brand ${params.id} not found`)
-    const used = this.store.products.filter((p) => p.brandId === params.id)
-    if (used.length > 0)
-      return problem(409, `brand is used by ${used.length} product(s)`)
+    if (index === -1) return reply(notFound("brand", params.id ?? ""))
+    if (this.store.products.some((p) => p.brandId === params.id))
+      return problem(
+        409,
+        `brand ${params.id} is in use; move its products to another brand first`
+      )
     this.store.brands.splice(index, 1)
     return new HttpResponse(null, { status: 204 })
   }
@@ -295,28 +306,28 @@ export class FakeCatalogApi {
     return taken
       ? {
           status: 409,
-          detail: `a category named "${name.trim()}" already exists at this level`,
+          detail: "a category at this level with this name already exists",
         }
       : null
   }
 
   private createCategory({ body }: RouteCall): Response {
     const input = categoryBody.parse(body)
+    const parsed = parseCatalogName("name", input.name)
+    if (!parsed.ok) return reply(parsed.rejection)
     const parentId = input.parent_id ?? null
     const parent = this.store.categories.find((c) => c.id === parentId)
-    if (parentId && !parent)
-      return problem(422, `parent_id: unknown category ${parentId}`)
+    if (parentId && !parent) return reply(notFound("category", parentId))
     if (parent?.parent_id)
       return problem(
         422,
-        "parent_id: a subcategory can't have subcategories (two levels at most)"
+        `parent category ${parent.id} is a subcategory (or no longer exists); categories have two levels`
       )
-    const invalid =
-      checkName(input.name) ?? this.siblingTaken(input.name, parentId)
-    if (invalid) return problem(invalid.status, invalid.detail)
+    const taken = this.siblingTaken(parsed.value, parentId)
+    if (taken) return reply(taken)
     const category = {
       id: this.store.nextId("category"),
-      name: input.name.trim(),
+      name: parsed.value,
       parent_id: parentId,
     }
     this.store.categories.push(category)
@@ -342,42 +353,49 @@ export class FakeCatalogApi {
   }
 
   private renameCategory({ body, params }: RouteCall): Response {
-    const { name } = nameBody.parse(body)
+    const parsed = parseCatalogName("name", nameBody.parse(body).name)
+    if (!parsed.ok) return reply(parsed.rejection)
     const category = this.store.categories.find((c) => c.id === params.id)
-    if (!category) return problem(404, `category ${params.id} not found`)
-    const invalid =
-      checkName(name) ??
-      this.siblingTaken(name, category.parent_id, category.id)
-    if (invalid) return problem(invalid.status, invalid.detail)
-    category.name = name.trim()
+    if (!category) return reply(notFound("category", params.id ?? ""))
+    const taken = this.siblingTaken(
+      parsed.value,
+      category.parent_id,
+      category.id
+    )
+    if (taken) return reply(taken)
+    category.name = parsed.value
     return HttpResponse.json(this.store.categoryNode(category))
   }
 
   private deleteCategory({ params }: RouteCall): Response {
     const index = this.store.categories.findIndex((c) => c.id === params.id)
-    if (index === -1) return problem(404, `category ${params.id} not found`)
+    if (index === -1) return reply(notFound("category", params.id ?? ""))
     const products = this.store.products.some((p) => p.categoryId === params.id)
     const children = this.store.categories.some(
       (c) => c.parent_id === params.id
     )
     if (products || children)
-      return problem(409, "category is in use by products or subcategories")
+      return problem(
+        409,
+        `category ${params.id} is in use; it has products or subcategories; move or delete them first`
+      )
     this.store.categories.splice(index, 1)
     return new HttpResponse(null, { status: 204 })
   }
 
   private deleteTag({ params }: RouteCall): Response {
     const index = this.store.tags.findIndex((t) => t.id === params.id)
-    if (index === -1) return problem(404, `tag ${params.id} not found`)
+    if (index === -1) return reply(notFound("tag", params.id ?? ""))
     if (this.store.products.some((p) => p.tagIds.includes(params.id ?? "")))
-      return problem(409, "tag is used by products")
+      return problem(
+        409,
+        `tag ${params.id} is in use; remove it from its products first`
+      )
     this.store.tags.splice(index, 1)
     return new HttpResponse(null, { status: 204 })
   }
 }
 
-function checkName(name: string): Rejection | null {
-  const length = name.trim().length
-  if (length >= 1 && length <= 80) return null
-  return { status: 422, detail: "name: must be 1 to 80 characters" }
+function reply(rejection: Rejection): Response {
+  return problem(rejection.status, rejection.detail)
 }

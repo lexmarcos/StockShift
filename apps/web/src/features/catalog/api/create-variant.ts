@@ -1,6 +1,6 @@
 import { api } from "@/lib/api-client"
+import type { Variant, NewVariantRequest } from "@/types/api"
 
-import type { Variant, VariantInput } from "../types"
 import { variantSchema } from "./schemas"
 
 /**
@@ -10,7 +10,7 @@ import { variantSchema } from "./schemas"
  */
 export function createVariant(
   productId: string,
-  body: VariantInput
+  body: NewVariantRequest
 ): Promise<Variant> {
   return api.postFor(
     `/catalog/products/${encodeURIComponent(productId)}/variants`,

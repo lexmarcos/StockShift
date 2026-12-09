@@ -1,8 +1,8 @@
 import { queryOptions, useQuery } from "@tanstack/react-query"
 
 import { api } from "@/lib/api-client"
+import type { Product } from "@/types/api"
 
-import type { Product } from "../types"
 import { productSchema } from "./schemas"
 
 /** `GET /catalog/products/{id}`: everything about one product. */

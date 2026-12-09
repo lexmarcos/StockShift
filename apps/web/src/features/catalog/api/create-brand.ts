@@ -1,6 +1,6 @@
 import { api } from "@/lib/api-client"
+import type { Brand, NameRequest } from "@/types/api"
 
-import type { Brand, NameRequest } from "../types"
 import type { BrandInput } from "./get-brands"
 import { brandSchema } from "./schemas"
 import {

@@ -1,15 +1,18 @@
 import type { Path, UseFormReturn } from "react-hook-form"
 
 import { ApiError } from "@/lib/api-client"
+import { gtin14, normalizeBarcode } from "@/utils/gtin"
 
 import { findBarcode } from "../api/find-barcode"
 import {
   barcodeTakenBy,
+  CATALOG_MESSAGES,
   describeCatalogError,
   type CatalogField,
 } from "./describe-catalog-error"
-import { normalizeBarcode } from "./gtin"
-import type { ProductFormValues } from "./product-form"
+import { parseBrlToCents } from "./money"
+import { nameKeyOf } from "./name-key"
+import type { ProductFormValues, VariantFormValues } from "./product-form"
 
 /** Which variants the failed call was about: one (an edit) or all (creation). */
 export type SaveErrorScope = {
@@ -37,39 +40,82 @@ function barcodeSpots(
 }
 
 /**
- * The barcode the API refused as a duplicate, and the product that has it:
- * the code named in the detail when there is one, otherwise each code of
- * the save looked up (`GET /catalog/barcodes/{code}`) until one belongs to
- * another product.
+ * The field holding the barcode a detail names. Compared as GTIN-14: a
+ * duplicate's 409 names the spelling saved on the other product, which may
+ * be the 12-digit one while she typed 13. A code listed twice is on its
+ * second field.
  */
-async function duplicateBarcode(
+function spotOf(
   spots: readonly BarcodeSpot[],
-  scope: SaveErrorScope,
-  named?: string
-): Promise<{ spot: BarcodeSpot; productName: string | null } | null> {
-  const candidates = named ? spots.filter((s) => s.code === named) : spots
-  for (const spot of candidates) {
-    const owner = await findBarcode(spot.code).catch(() => null)
-    if (owner && owner.product.id !== scope.productId)
-      return { spot, productName: owner.product.name }
-  }
-  const fallback = candidates[0]
-  return fallback && named ? { spot: fallback, productName: null } : null
+  code: string,
+  repeated: boolean
+): BarcodeSpot | undefined {
+  const same = spots.filter((spot) => gtin14(spot.code) === gtin14(code))
+  return repeated ? same.at(-1) : same[0]
 }
 
-const VARIANT_FIELD: Partial<
-  Record<CatalogField, "label" | "price" | "weight">
-> = {
+/** Who has the code, in words: another product, or this one's other variant. */
+async function takenMessage(
+  code: string,
+  productId: string | null
+): Promise<string> {
+  const owner = await findBarcode(code).catch(() => null)
+  if (!owner) return CATALOG_MESSAGES.barcodeTaken
+  return owner.product.id === productId
+    ? CATALOG_MESSAGES.barcodeInOwnProduct
+    : barcodeTakenBy(owner.product.name)
+}
+
+type VariantField = "label" | "price" | "weight"
+
+const VARIANT_FIELD: Partial<Record<CatalogField, VariantField>> = {
   label: "label",
   price: "price",
   weight: "weight",
 }
 
-/** The variant a 422 detail names ("variants[2].label: …"), if any. */
-function variantInDetail(error: unknown): number | undefined {
-  if (!(error instanceof ApiError)) return undefined
-  const match = /variants\[(\d+)\]/.exec(error.detail)
-  return match ? Number(match[1]) : undefined
+/** `got 0` at the end of a price or weight detail. */
+function numberIn(detail: string): number | null {
+  const match = /got (-?\d+)$/.exec(detail)
+  return match ? Number(match[1]) : null
+}
+
+function holdsNumber(
+  variant: VariantFormValues,
+  field: VariantField,
+  value: number
+): boolean {
+  if (field === "weight") return variant.weight.trim() === String(value)
+  const parsed = parseBrlToCents(variant.price)
+  return parsed.ok && parsed.cents === value
+}
+
+/**
+ * The row a creation's 422 is about. The API's details name the value, not
+ * the variant (`variant label "M" is used twice`, `weight_grams … got 0`),
+ * so the row is found by its value; a missing label is the first blank one.
+ */
+function variantRow(
+  variants: readonly VariantFormValues[],
+  field: VariantField,
+  detail: string
+): number {
+  const quoted = /"([^"]*)"/.exec(detail)?.[1]
+  const number = numberIn(detail)
+  const rows = variants.map((variant, index) => ({ variant, index }))
+  const hits =
+    field === "label"
+      ? rows.filter(({ variant }) =>
+          quoted === undefined
+            ? variant.label.trim() === ""
+            : nameKeyOf(variant.label) === nameKeyOf(quoted)
+        )
+      : rows.filter(
+          ({ variant }) =>
+            number !== null && holdsNumber(variant, field, number)
+        )
+  const repeated = /used twice/.test(detail)
+  return (repeated ? hits.at(-1) : hits[0])?.index ?? 0
 }
 
 function setFieldError(
@@ -80,10 +126,35 @@ function setFieldError(
   form.setError(path, { message }, { shouldFocus: true })
 }
 
+async function placeBarcodeError(
+  form: UseFormReturn<ProductFormValues>,
+  error: unknown,
+  scope: SaveErrorScope,
+  placement: { message: string; code?: string }
+): Promise<void> {
+  const detail = error instanceof ApiError ? error.detail : ""
+  const spots = barcodeSpots(form.getValues(), scope)
+  const repeated = /listed more than once/.test(detail)
+  const spot = placement.code && spotOf(spots, placement.code, repeated)
+  if (!spot) {
+    form.setError("root", { message: placement.message })
+    return
+  }
+  const isDuplicate = error instanceof ApiError && error.status === 409
+  const message = isDuplicate
+    ? await takenMessage(spot.code, scope.productId)
+    : placement.message
+  setFieldError(
+    form,
+    `variants.${spot.variant}.barcodes.${spot.barcode}.value`,
+    message
+  )
+}
+
 /**
- * Puts a failed product save where she can fix it: at the field (name, a
- * variation's label/price/weight, the exact barcode with the product that
- * already has it) or above the save button.
+ * Puts a failed product save where she can fix it: at the field (name,
+ * description, tags, a variation's label/price/weight, the exact barcode
+ * with the product that already has it) or above the save button.
  *
  * @example await placeSaveError(form, error, { productId, variantIndex: 1 })
  */
@@ -97,33 +168,19 @@ export async function placeSaveError(
     form.setError("root", { message: placement.message })
     return
   }
-  if (placement.field === "name" || placement.field === "description") {
-    setFieldError(form, placement.field, placement.message)
+  const { field } = placement
+  if (field === "name" || field === "description" || field === "tags") {
+    setFieldError(form, field, placement.message)
     return
   }
-  const variantField = VARIANT_FIELD[placement.field]
-  if (variantField) {
-    const index = scope.variantIndex ?? variantInDetail(error) ?? 0
-    setFieldError(form, `variants.${index}.${variantField}`, placement.message)
+  const variantField = VARIANT_FIELD[field]
+  if (!variantField) {
+    await placeBarcodeError(form, error, scope, placement)
     return
   }
-  const values = form.getValues()
-  const found = await duplicateBarcode(
-    barcodeSpots(values, scope),
-    scope,
-    placement.code
-  )
-  if (!found) {
-    form.setError("root", { message: placement.message })
-    return
-  }
-  const { spot, productName } = found
-  const isDuplicate = error instanceof ApiError && error.status === 409
-  const message =
-    isDuplicate && productName ? barcodeTakenBy(productName) : placement.message
-  setFieldError(
-    form,
-    `variants.${spot.variant}.barcodes.${spot.barcode}.value`,
-    message
-  )
+  const detail = error instanceof ApiError ? error.detail : ""
+  const index =
+    scope.variantIndex ??
+    variantRow(form.getValues("variants"), variantField, detail)
+  setFieldError(form, `variants.${index}.${variantField}`, placement.message)
 }

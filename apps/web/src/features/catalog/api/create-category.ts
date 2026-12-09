@@ -1,8 +1,8 @@
 import { z } from "zod"
 
 import { api } from "@/lib/api-client"
+import type { CategoryNode, CreateCategoryRequest } from "@/types/api"
 
-import type { CategoryNode, CreateCategoryRequest } from "../types"
 import { catalogNameSchema } from "./get-brands"
 import { categoryNodeSchema } from "./schemas"
 import {

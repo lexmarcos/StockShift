@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react"
 import { useSearchParams } from "react-router"
 
-import type { ProductFilters } from "../types"
+import type { ProductFilters } from "../api/get-products"
 
 // The list's search and filters live in the URL (CLAUDE.md "State"): a
 // reload, the back button or a shared link shows the same list. Parameter

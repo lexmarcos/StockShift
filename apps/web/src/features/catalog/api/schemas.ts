@@ -1,22 +1,25 @@
 import { z } from "zod"
 
 import type {
-  BarcodeLookup,
+  BarcodeMatch,
   Brand,
   CategoryNode,
+  CategoryRef,
   NamedRef,
   Photo,
   PriceChange,
   Product,
-  ProductCategory,
   ProductPage,
   ProductSummary,
   Tag,
   Variant,
-} from "../types"
+} from "@/types/api"
 
-// Response schemas for the catalog API, typed against `../types` so a
-// contract change that a schema doesn't follow fails `tsc -b`.
+// Response schemas for the catalog API, typed against the generated DTOs
+// (`@/types/api`), so an API change that a schema doesn't follow fails
+// `tsc -b`. The API always sends nullable fields (as null), so the schemas
+// require them even where openapi.json marks them optional: code can test
+// `=== null` without also meeting `undefined`.
 
 export const namedRefSchema: z.ZodType<NamedRef> = z.object({
   id: z.string(),
@@ -74,7 +77,7 @@ export const productSummarySchema: z.ZodType<ProductSummary> = z.object({
   archived: z.boolean(),
 })
 
-const productCategorySchema: z.ZodType<ProductCategory> = z.object({
+const categoryRefSchema: z.ZodType<CategoryRef> = z.object({
   id: z.string(),
   name: z.string(),
   parent: namedRefSchema.nullable(),
@@ -85,7 +88,7 @@ export const productSchema: z.ZodType<Product> = z.object({
   name: z.string(),
   description: z.string().nullable(),
   brand: namedRefSchema.nullable(),
-  category: productCategorySchema.nullable(),
+  category: categoryRefSchema.nullable(),
   tags: z.array(namedRefSchema),
   photos: z.array(photoSchema),
   variants: z.array(variantSchema),
@@ -105,7 +108,7 @@ export const priceChangeSchema: z.ZodType<PriceChange> = z.object({
   changed_by: z.object({ id: z.string(), display_name: z.string() }),
 })
 
-export const barcodeLookupSchema: z.ZodType<BarcodeLookup> = z.object({
+export const barcodeMatchSchema: z.ZodType<BarcodeMatch> = z.object({
   product: productSummarySchema,
   variant: variantSchema,
 })

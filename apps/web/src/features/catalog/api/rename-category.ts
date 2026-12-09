@@ -1,6 +1,6 @@
 import { api } from "@/lib/api-client"
+import type { CategoryNode, NameRequest } from "@/types/api"
 
-import type { CategoryNode, NameRequest } from "../types"
 import type { CategoryInput } from "./create-category"
 import type { RenameVariables } from "./rename-brand"
 import { categoryNodeSchema } from "./schemas"

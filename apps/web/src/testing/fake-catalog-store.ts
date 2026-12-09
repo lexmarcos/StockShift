@@ -1,3 +1,4 @@
+import { gtin14Key } from "@/testing/fake-catalog-rules"
 import type {
   Brand,
   CategoryNode,
@@ -8,13 +9,18 @@ import type {
   ProductSummary,
   Tag,
   Variant,
-} from "@/features/catalog/types"
+} from "@/types/api"
 
-// The in-memory state behind FakeCatalogApi, and the rules that read it
-// (names unique case-insensitively, two-level categories, GTIN check
-// digit). Kept apart from the HTTP side so each file stays one concern.
+// The in-memory state behind FakeCatalogApi and the views the API builds
+// from it (sort orders, counts). Input rules live in fake-catalog-rules.ts;
+// the HTTP side in fake-catalog-api.ts and fake-catalog-product-routes.ts.
 
-export type StoredVariant = Variant & { prices: PriceChange[] }
+/** The API always sends `label` and `weight_grams` (null when unset). */
+export type StoredVariant = Omit<Variant, "label" | "weight_grams"> & {
+  label: string | null
+  weight_grams: number | null
+  prices: PriceChange[]
+}
 
 export type StoredPhoto = Photo & { bytes: Uint8Array }
 
@@ -34,26 +40,42 @@ export type StoredProduct = {
 
 export type StoredCategory = NamedRef & { parent_id: string | null }
 
-/** Case-insensitive key, as the contract compares names. */
+/** Case-insensitive key: the API's unique indexes compare `lower(name)`. */
 export function nameKey(name: string): string {
-  return name.trim().toLocaleLowerCase("pt-BR")
+  return name.trim().toLowerCase()
 }
 
-/** GS1 check: digits only, 8/12/13/14 long, valid check digit. */
-export function isGtin(code: string): boolean {
-  if (!/^(\d{8}|\d{12}|\d{13}|\d{14})$/.test(code)) return false
-  let sum = 0
-  for (let i = 1; i < code.length; i += 1) {
-    const digit = Number(code[code.length - 1 - i])
-    sum += i % 2 === 1 ? digit * 3 : digit
-  }
-  return (10 - (sum % 10)) % 10 === Number(code[code.length - 1])
+/** `catalog_fold`: lower + unaccent, for search and the list's order. */
+export function fold(text: string): string {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
 }
 
-/** Active variants first, then by label (the API's order). */
+/** Compares like `ORDER BY lower(x), x, id`. */
+function byKeyThenId(a: [string, string], b: [string, string]): number {
+  if (a[0] !== b[0]) return a[0] < b[0] ? -1 : 1
+  if (a[1] === b[1]) return 0
+  return a[1] < b[1] ? -1 : 1
+}
+
+function byName<T extends NamedRef>(items: readonly T[]): T[] {
+  return items.toSorted((a, b) =>
+    byKeyThenId(
+      [a.name.toLowerCase() + "\u0000" + a.name, a.id],
+      [b.name.toLowerCase() + "\u0000" + b.name, b.id]
+    )
+  )
+}
+
+/** `lower(label) NULLS FIRST, label` as one comparable string. */
+function labelKey(variant: Variant): string {
+  const label = variant.label
+  return label == null ? "" : `\u0001${label.toLowerCase()}\u0000${label}`
+}
+
+/** `ORDER BY v.archived, lower(v.label) NULLS FIRST, v.label, v.id`. */
 function variantOrder(a: Variant, b: Variant): number {
   if (a.archived !== b.archived) return a.archived ? 1 : -1
-  return (a.label ?? "").localeCompare(b.label ?? "", "pt-BR")
+  return byKeyThenId([labelKey(a), a.id], [labelKey(b), b.id])
 }
 
 export class CatalogStore {
@@ -81,40 +103,39 @@ export class CatalogStore {
   }
 
   brandList(): Brand[] {
-    return [...this.brands]
-      .toSorted((a, b) => a.name.localeCompare(b.name, "pt-BR"))
-      .map((brand) => this.brandView(brand))
+    return byName(this.brands).map((brand) => this.brandView(brand))
   }
 
+  /**
+   * A top-level category counts its subcategories' products too (the set
+   * `category_id` filters); archived products count.
+   */
   categoryNode(category: StoredCategory): CategoryNode {
-    const children = this.categories
-      .filter((child) => child.parent_id === category.id)
-      .toSorted((a, b) => a.name.localeCompare(b.name, "pt-BR"))
-      .map((child) => this.categoryNode(child))
-    const count = this.products.filter(
-      (p) => p.categoryId === category.id
+    const children = byName(
+      this.categories.filter((child) => child.parent_id === category.id)
+    ).map((child) => this.categoryNode(child))
+    const ids = this.categoryWithChildren(category.id)
+    const count = this.products.filter((p) =>
+      ids.includes(p.categoryId ?? "")
     ).length
     return { ...category, product_count: count, children }
   }
 
   categoryTree(): CategoryNode[] {
-    return this.categories
-      .filter((category) => category.parent_id === null)
-      .toSorted((a, b) => a.name.localeCompare(b.name, "pt-BR"))
-      .map((category) => this.categoryNode(category))
+    return byName(
+      this.categories.filter((category) => category.parent_id === null)
+    ).map((category) => this.categoryNode(category))
   }
 
   tagList(): Tag[] {
-    return [...this.tags]
-      .toSorted((a, b) => a.name.localeCompare(b.name, "pt-BR"))
-      .map((tag) => ({
-        ...tag,
-        product_count: this.products.filter((p) => p.tagIds.includes(tag.id))
-          .length,
-      }))
+    return byName(this.tags).map((tag) => ({
+      ...tag,
+      product_count: this.products.filter((p) => p.tagIds.includes(tag.id))
+        .length,
+    }))
   }
 
-  /** Tag ids for `names`, creating the missing ones (trimmed, deduplicated). */
+  /** Tag ids for `names` (already parsed), creating the missing ones. */
   tagIdsFor(names: readonly string[]): string[] {
     const ids: string[] = []
     for (const raw of names) {
@@ -130,15 +151,21 @@ export class CatalogStore {
     return ids
   }
 
-  /** The product carrying `code` on any variant, other than `exceptVariantId`. */
+  /**
+   * Who carries `code` (in any spelling: compared as GTIN-14), other than
+   * `exceptVariantId`, and the spelling they saved.
+   */
   barcodeOwner(
     code: string,
     exceptVariantId?: string
-  ): { product: StoredProduct; variant: StoredVariant } | null {
+  ): { product: StoredProduct; variant: StoredVariant; saved: string } | null {
     for (const product of this.products) {
       for (const variant of product.variants) {
         if (variant.id === exceptVariantId) continue
-        if (variant.barcodes.includes(code)) return { product, variant }
+        const saved = variant.barcodes.find(
+          (held) => gtin14Key(held) === gtin14Key(code)
+        )
+        if (saved !== undefined) return { product, variant, saved }
       }
     }
     return null
@@ -163,7 +190,9 @@ export class CatalogStore {
             parent: this.ref(this.categories, category.parent_id),
           }
         : null,
-      tags: product.tagIds.flatMap((id) => this.ref(this.tags, id) ?? []),
+      tags: byName(
+        product.tagIds.flatMap((id) => this.ref(this.tags, id) ?? [])
+      ),
       photos: product.photos.map((photo) => photoView(photo)),
       variants: [...product.variants]
         .toSorted(variantOrder)
@@ -202,7 +231,7 @@ export class CatalogStore {
 
 export function variantView(variant: StoredVariant): Variant {
   const { prices: _prices, ...view } = variant
-  return { ...view, barcodes: [...view.barcodes] }
+  return { ...view, barcodes: view.barcodes.toSorted() }
 }
 
 export function photoView(photo: StoredPhoto): Photo {

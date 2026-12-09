@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useCallback } from "react"
 
 import { useShowToast } from "@/lib/toasts"
+import type { Product, Variant } from "@/types/api"
 
 import { invalidateCatalog } from "../api/invalidate-catalog"
 import {
@@ -12,8 +13,15 @@ import {
   setVariantArchived,
   useSetVariantArchived,
 } from "../api/set-variant-archived"
-import type { Product, Variant } from "../types"
-import { catalogErrorMessage } from "../utils/describe-catalog-error"
+import {
+  catalogErrorMessage,
+  type CatalogAction,
+} from "../utils/describe-catalog-error"
+
+/** Archiving can hit "last active variant"; unarchiving, the label rules. */
+function variantAction(archived: boolean): CatalogAction {
+  return archived ? "archive-variant" : "unarchive-variant"
+}
 
 /**
  * Archive/unarchive without asking (it's reversible): the toast says what
@@ -28,14 +36,18 @@ export function useArchiveActions() {
   const variant = useSetVariantArchived()
 
   const undo = useCallback(
-    async (run: () => Promise<unknown>, title: string) => {
+    async (
+      run: () => Promise<unknown>,
+      title: string,
+      action: CatalogAction
+    ) => {
       try {
         await run()
         notify({ tone: "success", title })
       } catch (error) {
         notify({
           tone: "error",
-          title: catalogErrorMessage(error, "archive-product"),
+          title: catalogErrorMessage(error, action),
         })
       } finally {
         await invalidateCatalog(queryClient)
@@ -62,7 +74,8 @@ export function useArchiveActions() {
                       productId: target.id,
                       archived: !archived,
                     }),
-                  archived ? "Produto reativado" : "Produto arquivado"
+                  archived ? "Produto reativado" : "Produto arquivado",
+                  "archive-product"
                 ),
             },
           }),
@@ -94,14 +107,15 @@ export function useArchiveActions() {
                       variantId: target.id,
                       archived: !archived,
                     }),
-                  archived ? `${name} reativada` : `${name} arquivada`
+                  archived ? `${name} reativada` : `${name} arquivada`,
+                  variantAction(!archived)
                 ),
             },
           }),
         onError: (error) =>
           notify({
             tone: "error",
-            title: catalogErrorMessage(error, "archive-variant"),
+            title: catalogErrorMessage(error, variantAction(archived)),
           }),
       }
     )

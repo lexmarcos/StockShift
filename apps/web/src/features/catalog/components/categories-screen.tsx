@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button"
 import { paths } from "@/config/paths"
 import { useOverlayTask } from "@/hooks/use-overlay-task"
 import { useShowToast } from "@/lib/toasts"
+import type { CategoryNode } from "@/types/api"
 
 import {
   SUGGESTED_CATEGORIES,
@@ -22,7 +23,6 @@ import {
 } from "../api/add-suggested-categories"
 import { useCategories } from "../api/get-categories"
 import { useCanManageCatalog } from "../hooks/use-can-manage-catalog"
-import type { CategoryNode } from "../types"
 import { catalogErrorMessage } from "../utils/describe-catalog-error"
 import { joinNames, productCountLabel } from "../utils/words"
 import {
@@ -49,7 +49,7 @@ function categoryActions(category: CategoryNode, start: Start): MenuAction[] {
       onSelect: () => start({ kind: "rename", category }),
     },
   ]
-  if (category.parent_id === null) {
+  if (category.parent_id == null) {
     actions.push({
       id: "subcategory",
       label: "Nova subcategoria",
@@ -74,7 +74,7 @@ function CategoryRow({
   category: CategoryNode
   start?: Start
 }) {
-  const sub = category.parent_id !== null
+  const sub = category.parent_id != null
   return (
     <li className="border-b last:border-b-0">
       <div

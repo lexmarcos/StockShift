@@ -9,8 +9,8 @@ import { Spinner } from "@/components/ui/spinner"
 import { paths } from "@/config/paths"
 
 import { useProducts } from "../api/get-products"
+import type { ProductFilters } from "../api/get-products"
 import { activeFilterCount } from "../hooks/use-product-filters"
-import type { ProductFilters } from "../types"
 import { ProductRow } from "./product-row"
 import { SetupSuggestions } from "./setup-suggestions"
 

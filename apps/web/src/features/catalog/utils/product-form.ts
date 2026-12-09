@@ -1,16 +1,39 @@
 import { z } from "zod"
 
-import type { CreateProductRequest, Product, VariantInput } from "../types"
-import { gtinErrorMessage, gtinProblem, normalizeBarcode } from "./gtin"
+import type {
+  CreateProductRequest,
+  NewVariantRequest,
+  Product,
+} from "@/types/api"
+import {
+  gtin14,
+  gtinProblem,
+  normalizeBarcode,
+  type GtinProblem,
+} from "@/utils/gtin"
+
 import { formatAmount, moneyErrorMessage, parseBrlToCents } from "./money"
 import { nameKeyOf } from "./name-key"
 
 // The product form's values and rules. Prices and weights stay text while
 // she types ("39,9" is fine mid-way) and become integers only on submit.
 
+// The API's limits (apps/api/crates/catalog/domain: tags.rs, text.rs,
+// variants.rs), checked here too so she sees them next to the field.
 export const MAX_TAGS = 20
-export const MAX_TAG_LENGTH = 40
-export const MAX_WEIGHT_GRAMS = 100_000
+export const MAX_TAG_LENGTH = 60
+export const MAX_LABEL_LENGTH = 60
+export const MAX_WEIGHT_GRAMS = 1_000_000
+/** Per product creation; variations added later go one by one. */
+export const MAX_NEW_VARIANTS = 50
+
+const GTIN_MESSAGES: Record<GtinProblem, string> = {
+  "not-digits": "Use só números no código de barras.",
+  length:
+    "O código de barras tem 8, 12, 13 ou 14 números. Confira se faltou algum.",
+  "check-digit":
+    "Este código de barras não confere. Confira os números na embalagem.",
+}
 
 const barcodeSchema = z.object({
   value: z.string().superRefine((raw, ctx) => {
@@ -18,7 +41,7 @@ const barcodeSchema = z.object({
     if (code === "") return
     const problem = gtinProblem(code)
     if (problem)
-      ctx.addIssue({ code: "custom", message: gtinErrorMessage(problem) })
+      ctx.addIssue({ code: "custom", message: GTIN_MESSAGES[problem] })
   }),
 })
 
@@ -40,7 +63,7 @@ const weightSchema = z.string().superRefine((raw, ctx) => {
   else if (grams > MAX_WEIGHT_GRAMS)
     ctx.addIssue({
       code: "custom",
-      message: "Peso acima de 100.000 g. Confira o número.",
+      message: "Peso acima de 1.000.000 g (1 tonelada). Confira o número.",
     })
 })
 
@@ -49,7 +72,9 @@ const variantSchema = z.object({
   key: z.string(),
   /** The variant's id once it exists on the server. */
   id: z.string().optional(),
-  label: z.string().max(60, "Use até 60 caracteres."),
+  label: z
+    .string()
+    .max(MAX_LABEL_LENGTH, `Use até ${MAX_LABEL_LENGTH} caracteres.`),
   price: priceSchema,
   weight: weightSchema,
   barcodes: z.array(barcodeSchema),
@@ -80,7 +105,10 @@ function checkLabels(
   })
 }
 
-/** One barcode, one variant: also inside the same product. */
+/**
+ * One barcode, one variant: also inside the same product, in any spelling
+ * (a UPC-A and its 13-digit EAN form are one barcode).
+ */
 function checkRepeatedBarcodes(
   variants: readonly VariantFormValues[],
   ctx: z.RefinementCtx
@@ -90,13 +118,14 @@ function checkRepeatedBarcodes(
     variant.barcodes.forEach((barcode, b) => {
       const code = normalizeBarcode(barcode.value)
       if (code === "") return
-      if (seen.has(code))
+      const identity = gtin14(code)
+      if (seen.has(identity))
         ctx.addIssue({
           code: "custom",
           path: ["variants", v, "barcodes", b, "value"],
           message: "Este código já está em outra linha deste produto.",
         })
-      seen.add(code)
+      seen.add(identity)
     })
   )
 }
@@ -133,18 +162,23 @@ export function newVariantKey(): string {
 }
 
 /** An empty variant row (price required, the rest optional). */
-export function emptyVariant(): VariantFormValues {
+export function emptyVariant(barcode = ""): VariantFormValues {
   return {
     key: newVariantKey(),
     label: "",
     price: "",
     weight: "",
-    barcodes: [{ value: "" }],
+    barcodes: [{ value: barcode }],
   }
 }
 
-/** A new product: one variant, no variations. */
-export function emptyProductForm(): ProductFormValues {
+/**
+ * A new product: one variant, no variations; `barcode` prefills its code
+ * (a scanned code no product has yet).
+ *
+ * @example emptyProductForm("7891000315507")
+ */
+export function emptyProductForm(barcode?: string): ProductFormValues {
   return {
     name: "",
     brandId: null,
@@ -152,7 +186,7 @@ export function emptyProductForm(): ProductFormValues {
     tags: [],
     description: "",
     hasVariants: false,
-    variants: [emptyVariant()],
+    variants: [emptyVariant(barcode)],
   }
 }
 
@@ -177,7 +211,7 @@ export function productFormValues(product: Product): ProductFormValues {
       id: variant.id,
       label: variant.label ?? "",
       price: formatAmount(variant.sale_price_cents),
-      weight: variant.weight_grams === null ? "" : String(variant.weight_grams),
+      weight: variant.weight_grams == null ? "" : String(variant.weight_grams),
       barcodes: variant.barcodes.length
         ? variant.barcodes.map((value) => ({ value }))
         : [{ value: "" }],
@@ -196,7 +230,7 @@ function cents(price: string): number {
 export function variantInput(
   variant: VariantFormValues,
   hasVariants: boolean
-): Required<VariantInput> {
+): Required<NewVariantRequest> {
   const weight = variant.weight.trim()
   return {
     label: hasVariants ? variant.label.trim() : null,

@@ -1,6 +1,6 @@
 import { api } from "@/lib/api-client"
+import type { Product, UpdateProductRequest } from "@/types/api"
 
-import type { Product, UpdateProductRequest } from "../types"
 import { productSchema } from "./schemas"
 
 /**

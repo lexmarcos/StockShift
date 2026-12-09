@@ -2,11 +2,11 @@ import { useState } from "react"
 
 import type { OverlayTaskProps } from "@/components/overlay-task/overlay-task"
 import { useShowToast } from "@/lib/toasts"
+import type { CategoryNode } from "@/types/api"
 
 import { useCreateCategory } from "../api/create-category"
 import { useDeleteCategory } from "../api/delete-category"
 import { useRenameCategory } from "../api/rename-category"
-import type { CategoryNode } from "../types"
 import { catalogErrorMessage } from "../utils/describe-catalog-error"
 import { DeleteOverlay } from "./delete-overlay"
 import { NameFormOverlay } from "./name-form-overlay"

@@ -1,6 +1,6 @@
 import { api } from "@/lib/api-client"
+import type { Product } from "@/types/api"
 
-import type { Product } from "../types"
 import { productSchema } from "./schemas"
 import {
   useCatalogMutation,

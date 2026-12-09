@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest"
 
-import { gtinCheckDigit, isValidGtin } from "./gtin"
+import { seededDigits } from "@/testing/seeded-random"
+
+import {
+  GTIN_LENGTHS,
+  gtin14,
+  gtinCheckDigit,
+  gtinProblem,
+  isValidGtin,
+  normalizeBarcode,
+} from "./gtin"
 
 // Property-style: many generated GTINs from a seeded generator, so a failure
 // reproduces with the same numbers.
@@ -68,5 +77,73 @@ describe("GTIN check digits", () => {
 
   it("refuses to compute a check digit for non-digits, naming the input", () => {
     expect(() => gtinCheckDigit("78912x")).toThrow('"78912x"')
+  })
+})
+
+// Real codes printed on packages (GS1 examples and a Natura EAN-13).
+const KNOWN_VALID = [
+  "96385074", // EAN-8
+  "036000291452", // UPC-A
+  "4006381333931", // EAN-13
+  "7891000315507", // EAN-13 from Brazil (789)
+  "10012345678902", // GTIN-14
+]
+
+describe("gtinProblem", () => {
+  it.each(KNOWN_VALID)("accepts %s", (code) => {
+    expect(gtinProblem(code)).toBeNull()
+  })
+
+  it.each([
+    ["789100031550a", "not-digits"],
+    ["", "not-digits"],
+    [" 7891000315507", "not-digits"],
+    ["1234567", "length"],
+    ["123456789", "length"],
+    ["123456789012345", "length"],
+    ["4006381333932", "check-digit"],
+  ])("rejects %j (%s)", (code, problem) => {
+    expect(gtinProblem(code)).toBe(problem)
+  })
+
+  // Property: for every length and many random bodies, body + its check
+  // digit validates, and changing any single digit breaks it (GS1's check
+  // digit catches every single-digit error).
+  it.each(GTIN_LENGTHS)("round-trips random %i-digit codes", (length) => {
+    const bodies = seededDigits(length - 1, 200, length)
+    for (const body of bodies) {
+      const code = `${body}${gtinCheckDigit(body)}`
+      expect(gtinProblem(code), code).toBeNull()
+      for (let at = 0; at < code.length; at += 1) {
+        const original = Number(code[at])
+        const changed = `${code.slice(0, at)}${(original + 1 + (at % 9)) % 10}${code.slice(at + 1)}`
+        expect(gtinProblem(changed), `${code} → ${changed}`).toBe("check-digit")
+      }
+    }
+  })
+})
+
+describe("normalizeBarcode", () => {
+  it("drops spaces and dashes people type or paste", () => {
+    expect(normalizeBarcode(" 7891000-315507 ")).toBe("7891000315507")
+  })
+})
+
+describe("gtin14", () => {
+  it("gives a UPC-A and its EAN-13 spelling the same identity", () => {
+    expect(gtin14("036000291452")).toBe("00036000291452")
+    expect(gtin14("0036000291452")).toBe(gtin14("036000291452"))
+    expect(gtin14("10012345678902")).toBe("10012345678902")
+  })
+
+  // Property: padding keeps validity (a leading zero weighs nothing in the
+  // check digit), so every spelling of a valid code is a valid GTIN-14.
+  it("keeps every valid code valid", () => {
+    for (const length of GTIN_LENGTHS) {
+      for (const body of seededDigits(length - 1, 50, length + 100)) {
+        const code = `${body}${gtinCheckDigit(body)}`
+        expect(isValidGtin(gtin14(code)), code).toBe(true)
+      }
+    }
   })
 })

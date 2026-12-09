@@ -1,8 +1,8 @@
 import { z } from "zod"
 
 import { api } from "@/lib/api-client"
+import type { Photo, PhotoOrderRequest } from "@/types/api"
 
-import type { Photo, ReorderPhotosRequest } from "../types"
 import { photoSchema } from "./schemas"
 
 /**
@@ -14,7 +14,7 @@ export function reorderPhotos(
   productId: string,
   photoIds: string[]
 ): Promise<Photo[]> {
-  const body: ReorderPhotosRequest = { photo_ids: photoIds }
+  const body: PhotoOrderRequest = { photo_ids: photoIds }
   return api.patch(
     `/catalog/products/${encodeURIComponent(productId)}/photos/order`,
     body,

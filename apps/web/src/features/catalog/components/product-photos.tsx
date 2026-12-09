@@ -1,4 +1,5 @@
-import type { Photo } from "../types"
+import type { Photo } from "@/types/api"
+
 import { photoSrc } from "./product-thumb"
 
 const HEIGHT = 240

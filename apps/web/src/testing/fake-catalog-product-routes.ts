@@ -2,27 +2,42 @@ import { HttpResponse, type HttpHandler } from "msw"
 import { z } from "zod"
 
 import {
-  activeVariants,
-  checkBarcodes,
-  checkLabels,
-  checkNewVariants,
-  checkProductFields,
+  activeLabels,
+  barcodeTaken,
+  checkListQuery,
+  checkReferences,
   createProductBody,
+  labelsMissing,
+  labelTaken,
   matchesQuery,
+  parseNewProduct,
+  parseProductPatch,
+  parseVariant,
+  parseVariantPatch,
   patchProduct,
   patchVariant,
   storeVariant,
   updateProductBody,
   updateVariantBody,
   variantBody,
-  type Rejection,
 } from "@/testing/fake-catalog-products"
 import {
+  MAX_PHOTO_BYTES,
+  MAX_PHOTO_SIDE,
+  MAX_PHOTOS,
+  notFound,
+  parseGtin,
+  RULE_DETAILS,
+  type Rejection,
+} from "@/testing/fake-catalog-rules"
+import {
   CatalogStore,
+  fold,
   photoView,
   variantView,
   type StoredPhoto,
   type StoredProduct,
+  type StoredVariant,
 } from "@/testing/fake-catalog-store"
 import type {
   CatalogRoute,
@@ -38,8 +53,7 @@ type On = (
   answer: (call: RouteCall) => Response | Promise<Response>
 ) => HttpHandler
 
-export const MAX_PHOTO_BYTES = 5 * 1024 * 1024
-export const MAX_PHOTOS = 8
+export { MAX_PHOTO_BYTES, MAX_PHOTOS }
 
 /** Smallest valid PNG (1×1), what photo fixtures and `GET /photos` serve. */
 export const TINY_PNG = new Uint8Array([
@@ -66,6 +80,36 @@ function imageSize(bytes: Uint8Array, type: string) {
     return { width: 1200, height: 1200 }
   const view = new DataView(bytes.buffer, bytes.byteOffset)
   return { width: view.getUint32(16), height: view.getUint32(20) }
+}
+
+const fitsSide = (px: number) => px >= 1 && px <= MAX_PHOTO_SIDE
+
+/** `ORDER BY p.name_key, p.id` as one comparable string. */
+const listKey = (product: StoredProduct) =>
+  `${fold(product.name)}\u0000${product.id}`
+
+/** `upload_photo`'s checks on the bytes, in its order (413 before 422s). */
+function checkPhoto(bytes: Uint8Array): Rejection | string {
+  if (bytes.length > MAX_PHOTO_BYTES)
+    return {
+      status: 413,
+      detail: `file too large: expected at most ${MAX_PHOTO_BYTES} bytes (5 MB), got ${bytes.length}`,
+    }
+  if (bytes.length === 0)
+    return {
+      status: 422,
+      detail: `file: expected 1 to ${MAX_PHOTO_BYTES} bytes (5 MB), got 0`,
+    }
+  const type = sniffImage(bytes)
+  if (!type)
+    return { status: 422, detail: "file: expected a JPEG, PNG or WebP image" }
+  const { width, height } = imageSize(bytes, type)
+  if (!fitsSide(width) || !fitsSide(height))
+    return {
+      status: 422,
+      detail: `file: image is ${width}x${height} px, expected 1 to ${MAX_PHOTO_SIDE} px per side`,
+    }
+  return type
 }
 
 function reject(rejection: Rejection): Response {
@@ -172,30 +216,30 @@ export class CatalogProductRoutes {
     answer: (product: StoredProduct) => Response | Promise<Response>
   ): Response | Promise<Response> {
     const product = this.store.products.find((p) => p.id === call.params.id)
-    if (!product) return problem(404, `product ${call.params.id} not found`)
+    if (!product) return reject(notFound("product", call.params.id ?? ""))
     return answer(product)
   }
 
   private withVariant(
     call: RouteCall,
-    answer: (
-      product: StoredProduct,
-      variant: StoredProduct["variants"][number]
-    ) => Response
+    answer: (product: StoredProduct, variant: StoredVariant) => Response
   ): Response {
     for (const product of this.store.products) {
       const variant = product.variants.find((v) => v.id === call.params.id)
       if (variant) return answer(product, variant)
     }
-    return problem(404, `variant ${call.params.id} not found`)
+    return reject(notFound("variant", call.params.id ?? ""))
   }
 
+  /** Sorted by folded name, then id; the cursor is an offset here. */
   private list({ query }: RouteCall): Response {
-    const limit = Math.min(Number(query.get("limit") ?? 30), 100)
+    const invalid = checkListQuery(query)
+    if (invalid) return reject(invalid)
+    const limit = Number(query.get("limit") ?? 30)
     const start = Number(query.get("cursor") ?? 0)
     const matching = this.store.products
       .filter((product) => matchesQuery(this.store, product, query))
-      .toSorted((a, b) => a.name.localeCompare(b.name, "pt-BR"))
+      .toSorted((a, b) => (listKey(a) < listKey(b) ? -1 : 1))
     const page = matching.slice(start, start + limit)
     const next = start + limit < matching.length ? String(start + limit) : null
     return HttpResponse.json({
@@ -206,9 +250,15 @@ export class CatalogProductRoutes {
 
   private create({ body, by }: RouteCall): Response {
     const input = createProductBody.parse(body)
+    const parsed = parseNewProduct(input)
+    if (!parsed.ok) return reject(parsed.rejection)
+    const { variants, fields } = parsed.value
     const invalid =
-      checkProductFields(this.store, input) ??
-      checkNewVariants(this.store, input.variants)
+      checkReferences(this.store, input) ??
+      barcodeTaken(
+        this.store,
+        variants.flatMap((v) => v.barcodes)
+      )
     if (invalid) return reject(invalid)
     const product: StoredProduct = {
       id: this.store.nextId("product"),
@@ -218,21 +268,23 @@ export class CatalogProductRoutes {
       categoryId: null,
       tagIds: [],
       photos: [],
-      variants: input.variants.map((v) => storeVariant(this.store, v, by)),
+      variants: variants.map((v) => storeVariant(this.store, v, by)),
       archived: false,
       created_at: this.store.now(),
       updated_at: "",
     }
-    patchProduct(this.store, product, input)
+    patchProduct(this.store, product, fields, input)
     this.store.products.push(product)
     return this.json(product, 201)
   }
 
   private update(product: StoredProduct, { body }: RouteCall): Response {
     const input = updateProductBody.parse(body)
-    const invalid = checkProductFields(this.store, input)
-    if (invalid) return reject(invalid)
-    patchProduct(this.store, product, input)
+    const parsed = parseProductPatch(input)
+    if (!parsed.ok) return reject(parsed.rejection)
+    const missing = checkReferences(this.store, input)
+    if (missing) return reject(missing)
+    patchProduct(this.store, product, parsed.value, input)
     return this.json(product)
   }
 
@@ -242,13 +294,23 @@ export class CatalogProductRoutes {
     return this.json(product)
   }
 
+  /**
+   * The body carries only the new variant: adding a second one to a product
+   * whose only variant has no label is a 422 ("label the existing variant
+   * first"), like a missing label on the new one.
+   */
   private addVariant(
     product: StoredProduct,
     { body, by }: RouteCall
   ): Response {
-    const input = variantBody.parse(body)
-    const labels = [...activeVariants(product).map((v) => v.label), input.label]
-    const invalid = checkLabels(labels) ?? checkNewVariants(this.store, [input])
+    const parsed = parseVariant(variantBody.parse(body))
+    if (!parsed.ok) return reject(parsed.rejection)
+    const input = parsed.value
+    const labels = activeLabels(product, { label: input.label, active: true })
+    const invalid =
+      labelTaken(product, input.label) ??
+      barcodeTaken(this.store, input.barcodes) ??
+      labelsMissing(labels)
     if (invalid) return reject(invalid)
     const variant = storeVariant(this.store, input, by)
     product.variants.push(variant)
@@ -257,38 +319,49 @@ export class CatalogProductRoutes {
 
   private updateVariant(
     product: StoredProduct,
-    variant: StoredProduct["variants"][number],
+    variant: StoredVariant,
     { body, by }: RouteCall
   ): Response {
-    const input = updateVariantBody.parse(body)
-    const labels = activeVariants(product).map((v) =>
-      v.id === variant.id && input.label !== undefined ? input.label : v.label
-    )
+    const parsed = parseVariantPatch(updateVariantBody.parse(body))
+    if (!parsed.ok) return reject(parsed.rejection)
+    const patch = parsed.value
+    const label = patch.label === undefined ? variant.label : patch.label
+    const active = !variant.archived
     const invalid =
-      (variant.archived ? null : checkLabels(labels)) ??
-      checkBarcodes(this.store, input.barcodes ?? [], "variant", variant.id)
+      (active ? labelTaken(product, label, variant.id) : null) ??
+      barcodeTaken(this.store, patch.barcodes ?? [], variant.id) ??
+      labelsMissing(
+        activeLabels(product, { variantId: variant.id, label, active })
+      )
     if (invalid) return reject(invalid)
-    if (input.sale_price_cents !== undefined && input.sale_price_cents < 0)
-      return problem(422, "sale_price_cents: must be ≥ 0")
-    patchVariant(this.store, variant, input, by)
+    patchVariant(this.store, variant, patch, by)
     return HttpResponse.json(variantView(variant))
   }
 
   private archiveVariant(
     product: StoredProduct,
-    variant: StoredProduct["variants"][number],
+    variant: StoredVariant,
     archived: boolean
   ): Response {
-    const active = activeVariants(product)
-    if (archived && !variant.archived && active.length === 1)
-      return problem(409, "can't archive the last active variant of a product")
+    const change = { variantId: variant.id, label: variant.label }
+    const labels = activeLabels(product, { ...change, active: !archived })
+    const invalid = archived
+      ? labels.length === 0
+        ? { status: 409, detail: RULE_DETAILS.lastActiveVariant }
+        : null
+      : (labelTaken(product, variant.label, variant.id) ??
+        labelsMissing(labels))
+    if (invalid) return reject(invalid)
     variant.archived = archived
     return HttpResponse.json(variantView(variant))
   }
 
+  /** Malformed code → 422; a valid one nobody has → 404. */
   private barcode({ params }: RouteCall): Response {
-    const owner = this.store.barcodeOwner(params.code ?? "")
-    if (!owner) return problem(404, `no variant has barcode ${params.code}`)
+    const code = parseGtin(params.code ?? "")
+    if (!code.ok) return reject(code.rejection)
+    const owner = this.store.barcodeOwner(code.value)
+    if (!owner) return reject(notFound("barcode", code.value))
     return HttpResponse.json({
       product: this.store.summary(owner.product),
       variant: variantView(owner.variant),
@@ -310,14 +383,12 @@ export class CatalogProductRoutes {
   private async upload(product: StoredProduct, { form }: RouteCall) {
     const file = form?.get("file")
     if (!file || typeof file === "string")
-      return problem(422, "file: missing multipart field")
+      return problem(422, "multipart field `file` is missing")
     const bytes = new Uint8Array(await file.arrayBuffer())
-    if (bytes.length > MAX_PHOTO_BYTES)
-      return problem(413, "photo is larger than 5 MB")
-    const type = sniffImage(bytes)
-    if (!type) return problem(415, "photo must be JPEG, PNG or WebP")
+    const type = checkPhoto(bytes)
+    if (typeof type !== "string") return reject(type)
     if (product.photos.length >= MAX_PHOTOS)
-      return problem(409, "a product has at most 8 photos")
+      return problem(409, RULE_DETAILS.tooManyPhotos)
     const photo = this.photo(bytes, type)
     product.photos.push(photo)
     return HttpResponse.json(photoView(photo), { status: 201 })
@@ -330,7 +401,7 @@ export class CatalogProductRoutes {
       product.photos.splice(index, 1)
       return new HttpResponse(null, { status: 204 })
     }
-    return problem(404, `photo ${params.id} not found`)
+    return reject(notFound("photo", params.id ?? ""))
   }
 
   private reorder(product: StoredProduct, { body }: RouteCall): Response {
@@ -339,7 +410,7 @@ export class CatalogProductRoutes {
     if (JSON.stringify(photo_ids.toSorted()) !== JSON.stringify(current))
       return problem(
         422,
-        "photo_ids: must list every photo of the product once"
+        "photo_ids must list each photo of the product exactly once: a photo is missing, unknown or listed twice"
       )
     product.photos = product.photos.toSorted(
       (a, b) => photo_ids.indexOf(a.id) - photo_ids.indexOf(b.id)
@@ -351,7 +422,7 @@ export class CatalogProductRoutes {
     const photo = this.store.products
       .flatMap((product) => product.photos)
       .find((candidate) => candidate.id === params.id)
-    if (!photo) return problem(404, `photo ${params.id} not found`)
+    if (!photo) return reject(notFound("photo", params.id ?? ""))
     return new HttpResponse(photo.bytes, {
       headers: {
         "Content-Type": photo.content_type,

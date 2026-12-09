@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react"
+import type { UserEvent } from "@testing-library/user-event"
 import { beforeAll, describe, expect, it } from "vitest"
 
 import {
@@ -9,6 +10,7 @@ import {
   pickOption,
   shownBrl,
 } from "@/testing/catalog-fixtures"
+import { findToast } from "@/testing/find-toast"
 import type { Device } from "@/testing/render-app"
 
 const DEVICES: Device[] = ["phone", "desktop"]
@@ -115,6 +117,28 @@ describe("product list", () => {
     )
     await app.user.click(screen.getByRole("button", { name: "Limpar busca" }))
     await waitFor(async () => expect(await listedNames()).toHaveLength(3))
+  })
+
+  it("ignores accents and finds a barcode in its other spelling", async () => {
+    const session = seeded()
+    session.catalog.withProduct({
+      name: "Água de Banho Ekos",
+      variants: [{ price: 4990, barcodes: [GTIN.ekos] }],
+    })
+    const app = openCatalog("/produtos", "phone", session)
+    const box = await screen.findByRole("searchbox", {
+      name: "Buscar produtos",
+    })
+
+    await app.user.type(box, "agua")
+    await waitFor(async () =>
+      expect(await listedNames()).toEqual(["Água de Banho Ekos"])
+    )
+    await app.user.clear(box)
+    await app.user.type(box, `0${GTIN.ekos}`)
+    await waitFor(async () =>
+      expect(await listedNames()).toEqual(["Água de Banho Ekos"])
+    )
   })
 
   it("says nothing matched and offers to clear", async () => {
@@ -229,6 +253,74 @@ describe("empty catalog", () => {
     expect(screen.queryByRole("link", { name: "Cadastrar produto" })).toBeNull()
     expect(
       screen.queryByRole("button", { name: "Adicionar marcas sugeridas" })
+    ).toBeNull()
+  })
+})
+
+/** Opens the list's scanner and "types" `code` in it (jsdom has no camera). */
+async function scan(user: UserEvent, code: string) {
+  await user.click(
+    await screen.findByRole("button", { name: "Escanear código de barras" })
+  )
+  const scanner = await screen.findByRole("dialog", {
+    name: "Buscar pelo código de barras",
+  })
+  await user.click(
+    within(scanner).getByRole("button", { name: "Digitar código" })
+  )
+  await user.type(within(scanner).getByLabelText("Código"), code)
+  await user.click(within(scanner).getByRole("button", { name: "Usar código" }))
+}
+
+describe("scanning a barcode on the list", () => {
+  it("opens the product that has the code, in any spelling", async () => {
+    const session = seeded()
+    session.catalog.withProduct({
+      id: "p-ekos",
+      name: "Água de Banho Ekos",
+      variants: [{ price: 4990, barcodes: [GTIN.ekos] }],
+    })
+    const app = openCatalog("/produtos", "phone", session)
+
+    await scan(app.user, `0${GTIN.ekos}`)
+
+    expect(
+      await screen.findByRole("heading", { name: "Água de Banho Ekos" })
+    ).toBeVisible()
+    expect(app.router.state.location.pathname).toBe("/produtos/p-ekos")
+    expect(session.catalog.requestsTo("barcode").map((r) => r.params)).toEqual([
+      { code: GTIN.ekos },
+    ])
+  })
+
+  it("offers to register an unknown code, with the code filled in", async () => {
+    const app = openCatalog("/produtos", "phone", seeded())
+
+    await scan(app.user, GTIN.free)
+
+    expect(
+      await findToast(`Nenhum produto com o código ${GTIN.free}`)
+    ).toBeVisible()
+    // The toast's action (the page's own "Cadastrar produto" is a link).
+    await app.user.click(
+      screen.getByRole("button", { name: "Cadastrar produto" })
+    )
+    expect(
+      await screen.findByRole("heading", { name: "Novo produto" })
+    ).toBeVisible()
+    expect(screen.getByLabelText("Código")).toHaveValue(GTIN.free)
+  })
+
+  it("only says the code is unknown to someone who can only read", async () => {
+    const app = openCatalog("/produtos", "phone", catalogSession([]))
+
+    await scan(app.user, GTIN.free)
+
+    expect(
+      await findToast(`Nenhum produto com o código ${GTIN.free}`)
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: "Cadastrar produto" })
     ).toBeNull()
   })
 })

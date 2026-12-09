@@ -33,7 +33,11 @@ export const paths = {
     },
     newProduct: {
       path: "/produtos/novo",
-      getHref: (): string => "/produtos/novo",
+      /** @example paths.catalog.newProduct.getHref("7891000315507") // "/produtos/novo?codigo=7891000315507" */
+      getHref: (barcode?: string): string =>
+        barcode
+          ? `/produtos/novo?${new URLSearchParams({ codigo: barcode }).toString()}`
+          : "/produtos/novo",
     },
     product: {
       path: "/produtos/:productId",

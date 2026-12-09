@@ -1,8 +1,8 @@
 import { z } from "zod"
 
 import { api } from "@/lib/api-client"
+import type { CategoryNode } from "@/types/api"
 
-import type { CategoryNode } from "../types"
 import { categoryNodeSchema } from "./schemas"
 import {
   useCatalogMutation,

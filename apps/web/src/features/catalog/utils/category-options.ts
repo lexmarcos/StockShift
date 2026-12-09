@@ -1,6 +1,5 @@
 import type { SelectOption } from "@/components/responsive-select/responsive-select"
-
-import type { CategoryNode } from "../types"
+import type { CategoryNode } from "@/types/api"
 
 /** The separator between a category and its subcategory on screen. */
 export const CATEGORY_SEPARATOR = " › "

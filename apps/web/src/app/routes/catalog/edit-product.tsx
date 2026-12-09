@@ -4,7 +4,6 @@ import { ProductFormScreen } from "@/features/catalog/components/product-form-sc
 import { ProductLoader } from "@/features/catalog/components/product-loader"
 import { PERMISSIONS, RequirePermission } from "@/lib/authorization"
 
-// SCANNER SLOT: pass `renderScanButton` to ProductFormScreen here too.
 export default function EditProductRoute() {
   const { productId = "" } = useParams()
   return (

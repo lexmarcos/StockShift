@@ -9,9 +9,9 @@ import { PendingButton } from "@/components/overlay-task/overlay-buttons"
 import { FieldGroup } from "@/components/ui/field"
 import { paths } from "@/config/paths"
 import { useShowToast } from "@/lib/toasts"
+import type { Product } from "@/types/api"
 
 import { useSaveProduct, type PhotoList } from "../hooks/use-save-product"
-import type { Product } from "../types"
 import {
   emptyProductForm,
   productFormSchema,
@@ -19,7 +19,7 @@ import {
   type ProductFormValues,
 } from "../utils/product-form"
 import type { PhotoItem } from "../utils/product-save-plan"
-import type { RenderScanButton } from "./barcode-list"
+import { useBarcodeFieldScanner } from "./barcode-scan"
 import { PhotosField } from "./photos-field"
 import { ProductBasicsFields } from "./product-basics-fields"
 import { VariantFields } from "./variant-fields"
@@ -27,8 +27,8 @@ import { VariantFields } from "./variant-fields"
 type ProductFormScreenProps = {
   /** The product to edit; absent for "Novo produto". */
   product?: Product
-  /** SCANNER SLOT: see `RenderScanButton` in barcode-list.tsx. */
-  renderScanButton?: RenderScanButton
+  /** A new product's first barcode (a scanned code no product has yet). */
+  barcode?: string
 }
 
 function usePhotoList(product?: Product): PhotoList {
@@ -62,7 +62,7 @@ function Section(props: { title: string; children: React.ReactNode }) {
  */
 export function ProductFormScreen({
   product,
-  renderScanButton,
+  barcode,
 }: ProductFormScreenProps) {
   const formId = useId()
   const navigate = useNavigate()
@@ -70,9 +70,12 @@ export function ProductFormScreen({
   const form = useForm<ProductFormValues>({
     resolver: zodResolver(productFormSchema),
     mode: "onTouched",
-    defaultValues: product ? productFormValues(product) : emptyProductForm(),
+    defaultValues: product
+      ? productFormValues(product)
+      : emptyProductForm(barcode),
   })
   const photos = usePhotoList(product)
+  const { renderScanButton, scanner } = useBarcodeFieldScanner()
   const { save, saving, progress } = useSaveProduct({
     form,
     photos,
@@ -127,6 +130,9 @@ export function ProductFormScreen({
           {rootError && <ErrorAlert message={rootError} />}
         </form>
       </FormProvider>
+      {/* Outside the <form>: React bubbles the scanner's own "Usar código"
+          submit through its portal, which would save the product. */}
+      {scanner}
     </Page>
   )
 }

@@ -15,10 +15,10 @@ import { Page } from "@/components/layouts/page"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { paths } from "@/config/paths"
 import { useOverlayTask } from "@/hooks/use-overlay-task"
+import type { Product, Variant } from "@/types/api"
 
 import { useArchiveActions } from "../hooks/use-archive-actions"
 import { useCanManageCatalog } from "../hooks/use-can-manage-catalog"
-import type { Product, Variant } from "../types"
 import { categoryPath } from "../utils/category-options"
 import { PriceHistoryOverlay } from "./price-history-overlay"
 import { ProductPhotos } from "./product-photos"
@@ -99,7 +99,7 @@ function Pricing({ product, start }: { product: Product; start: Start }) {
   if (
     only &&
     active.length === 1 &&
-    only.label === null &&
+    only.label == null &&
     archived.length === 0
   )
     return (

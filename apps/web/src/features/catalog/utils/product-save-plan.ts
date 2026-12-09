@@ -4,8 +4,9 @@ import type {
   UpdateProductRequest,
   UpdateVariantRequest,
   Variant,
-  VariantInput,
-} from "../types"
+  NewVariantRequest,
+} from "@/types/api"
+
 import { nameKeyOf } from "./name-key"
 import { variantInput, type ProductFormValues } from "./product-form"
 
@@ -36,7 +37,7 @@ export type SaveStep =
       variantId: string
       body: UpdateVariantRequest
     }
-  | { kind: "create-variant"; variantIndex: number; body: VariantInput }
+  | { kind: "create-variant"; variantIndex: number; body: NewVariantRequest }
   | { kind: "archive-variant"; variantId: string }
   | { kind: "delete-photo"; photoId: string }
   | { kind: "upload-photo"; photoKey: string }
@@ -66,25 +67,70 @@ export function productChanges(
   return Object.keys(body).length > 0 ? body : null
 }
 
+/** Same codes in any order: the API returns a variant's barcodes sorted. */
+function sameCodes(a: readonly string[], b: readonly string[]): boolean {
+  return sameList(a.toSorted(), b.toSorted())
+}
+
 /** Only the variant fields that changed; null when none did. */
 export function variantChanges(
   baseline: Variant,
-  next: Required<VariantInput>
+  next: Required<NewVariantRequest>
 ): UpdateVariantRequest | null {
   const body: UpdateVariantRequest = {}
-  if (next.label !== baseline.label) body.label = next.label
+  if (next.label !== (baseline.label ?? null)) body.label = next.label
   if (next.sale_price_cents !== baseline.sale_price_cents)
     body.sale_price_cents = next.sale_price_cents
-  if (next.weight_grams !== baseline.weight_grams)
+  if (next.weight_grams !== (baseline.weight_grams ?? null))
     body.weight_grams = next.weight_grams
-  if (!sameList(next.barcodes, baseline.barcodes)) body.barcodes = next.barcodes
+  if (!sameCodes(next.barcodes, baseline.barcodes))
+    body.barcodes = next.barcodes
   return Object.keys(body).length > 0 ? body : null
+}
+
+/**
+ * The removed variant that must become a new row instead of being archived,
+ * if any. The API refuses a product state with 2+ active variants and one
+ * unlabelled at every step, and an add carries only the new variant. So
+ * when the variant she removed has no label (a simple product whose row she
+ * replaced), or the new row has none (back to simple with a new row), a
+ * create-then-archive would pass through such a state: the old variant
+ * takes the new row's values instead (PATCH), keeping its price history.
+ */
+function variantToReuse(
+  removed: readonly Variant[],
+  newRows: readonly number[],
+  hasVariants: boolean
+): Variant | undefined {
+  if (newRows.length === 0) return undefined
+  const unlabelled = removed.find((variant) => variant.label == null)
+  return unlabelled ?? (hasVariants ? undefined : removed[0])
+}
+
+/** Which baseline variant each form row edits (undefined = a new one). */
+function matchRows(
+  baseline: Product,
+  values: ProductFormValues
+): Array<Variant | undefined> {
+  const rows = values.variants.map((row) =>
+    baseline.variants.find((v) => v.id === row.id)
+  )
+  const kept = new Set(rows.flatMap((variant) => (variant ? [variant.id] : [])))
+  const removed = baseline.variants.filter(
+    (variant) => !variant.archived && !kept.has(variant.id)
+  )
+  const newRows = rows.flatMap((variant, index) => (variant ? [] : [index]))
+  const reused = variantToReuse(removed, newRows, values.hasVariants)
+  const first = newRows[0]
+  if (reused && first !== undefined) rows[first] = reused
+  return rows
 }
 
 /**
  * Variant calls in an order the API's rules accept at every step:
  * labelled edits first (a simple product's variant gets its label before a
- * second one arrives), then new variants, then archives (never leaving zero
+ * second one arrives — the API answers 422 "label the existing variant
+ * first" otherwise), then new variants, then archives (never leaving zero
  * active), and last the edits that clear a label (only once the others are
  * archived, or "2+ variants need labels" refuses them).
  */
@@ -95,9 +141,10 @@ function variantSteps(
   const labelled: SaveStep[] = []
   const created: SaveStep[] = []
   const unlabelled: SaveStep[] = []
+  const rows = matchRows(baseline, values)
   values.variants.forEach((variant, variantIndex) => {
     const next = variantInput(variant, values.hasVariants)
-    const current = baseline.variants.find((v) => v.id === variant.id)
+    const current = rows[variantIndex]
     if (!current) {
       created.push({ kind: "create-variant", variantIndex, body: next })
       return
@@ -113,7 +160,7 @@ function variantSteps(
     if (body.label === null) unlabelled.push(step)
     else labelled.push(step)
   })
-  const kept = new Set(values.variants.map((variant) => variant.id))
+  const kept = new Set(rows.map((variant) => variant?.id))
   const archived: SaveStep[] = baseline.variants
     .filter((variant) => !variant.archived && !kept.has(variant.id))
     .map((variant) => ({ kind: "archive-variant", variantId: variant.id }))

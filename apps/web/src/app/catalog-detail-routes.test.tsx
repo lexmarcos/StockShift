@@ -178,6 +178,23 @@ describe.each(DEVICES)("archiving on %s", (device) => {
     ).toBeVisible()
   })
 
+  it("explains why a variation can't come back while its label is in use", async () => {
+    const session = kaiakSession()
+    const app = openCatalog("/produtos/p-kaiak", device, session)
+    await chooseAction(app.user, device, "Ações de 100 ml", "Arquivar variação")
+    await findToast("Variação 100 ml arquivada")
+    // Meanwhile 25 ml was renamed to 100 ml.
+    session.catalog.productNamed("Kaiak Aventura").variants[0].label = "100 ML"
+
+    await chooseAction(app.user, device, "Ações de 100 ml", "Reativar variação")
+
+    expect(
+      await findToast(
+        "Já existe uma variação ativa com este nome. Mude o nome de uma delas antes de reativar."
+      )
+    ).toBeVisible()
+  })
+
   it("archives the product and offers Desfazer", async () => {
     const session = kaiakSession()
     const app = openCatalog("/produtos/p-kaiak", device, session)

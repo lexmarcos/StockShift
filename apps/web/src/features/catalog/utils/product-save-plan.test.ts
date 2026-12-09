@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
-import type { Photo, Product, Variant } from "../types"
+import type { Photo, Product, Variant } from "@/types/api"
+
 import { productFormValues, type ProductFormValues } from "./product-form"
 import {
   photoSteps,
@@ -134,6 +135,79 @@ describe("planProductSave", () => {
       "archive-variant",
       "archive-variant",
     ])
+  })
+
+  it("reuses a simple product's variant when she replaced its row, so no step leaves it unlabelled beside another", () => {
+    const base = product([variant("v-1", null, 6990)])
+    const values = edit(base, (v) => {
+      v.hasVariants = true
+      v.variants = [
+        { key: "a", label: "50 ml", price: "89,90", weight: "", barcodes: [] },
+        {
+          key: "b",
+          label: "100 ml",
+          price: "139,90",
+          weight: "",
+          barcodes: [],
+        },
+      ]
+    })
+    expect(planProductSave(base, values, [])).toEqual([
+      {
+        kind: "update-variant",
+        variantIndex: 0,
+        variantId: "v-1",
+        body: { label: "50 ml", sale_price_cents: 8990 },
+      },
+      {
+        kind: "create-variant",
+        variantIndex: 1,
+        body: {
+          label: "100 ml",
+          sale_price_cents: 13990,
+          weight_grams: null,
+          barcodes: [],
+        },
+      },
+    ])
+  })
+
+  it("back to simple with a new row: an old variant takes its values once the others are archived", () => {
+    const base = product([
+      variant("v-1", "25 ml", 6990),
+      variant("v-2", "100 ml", 13990),
+    ])
+    const values = edit(base, (v) => {
+      v.hasVariants = false
+      v.variants = [
+        { key: "a", label: "", price: "89,90", weight: "", barcodes: [] },
+      ]
+    })
+    expect(planProductSave(base, values, [])).toEqual([
+      { kind: "archive-variant", variantId: "v-2" },
+      {
+        kind: "update-variant",
+        variantIndex: 0,
+        variantId: "v-1",
+        body: { label: null, sale_price_cents: 8990 },
+      },
+    ])
+  })
+
+  it("compares barcodes in any order (the API returns them sorted)", () => {
+    const base = product([
+      {
+        ...variant("v-1", null, 6990),
+        barcodes: ["4006381333931", "7891000315507"],
+      },
+    ])
+    const values = edit(base, (v) => {
+      v.variants[0].barcodes = [
+        { value: "7891000315507" },
+        { value: "4006381333931" },
+      ]
+    })
+    expect(planProductSave(base, values, [])).toEqual([])
   })
 
   it("doesn't create again a variant whose id the form already got", () => {

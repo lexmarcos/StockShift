@@ -2,8 +2,8 @@ import { queryOptions, useQuery } from "@tanstack/react-query"
 import { z } from "zod"
 
 import { api } from "@/lib/api-client"
+import type { PriceChange } from "@/types/api"
 
-import type { PriceChange } from "../types"
 import { priceChangeSchema } from "./schemas"
 
 /** `GET /catalog/variants/{id}/prices`: every sale price it had, newest first. */

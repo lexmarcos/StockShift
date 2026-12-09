@@ -12,7 +12,11 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 
-import { emptyVariant, type ProductFormValues } from "../utils/product-form"
+import {
+  emptyVariant,
+  MAX_NEW_VARIANTS,
+  type ProductFormValues,
+} from "../utils/product-form"
 import { BarcodeList, type RenderScanButton } from "./barcode-list"
 import { CheckField } from "./check-field"
 import { MoneyInput } from "./money-input"
@@ -149,20 +153,26 @@ export function VariantFields({
               />
             ))}
           </ul>
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            className="self-start"
-            onClick={() => variants.append(emptyVariant())}
-          >
-            <HugeiconsIcon
-              icon={PlusSignIcon}
-              data-icon="inline-start"
-              aria-hidden
-            />
-            Adicionar variação
-          </Button>
+          {variants.fields.length < MAX_NEW_VARIANTS ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              className="self-start"
+              onClick={() => variants.append(emptyVariant())}
+            >
+              <HugeiconsIcon
+                icon={PlusSignIcon}
+                data-icon="inline-start"
+                aria-hidden
+              />
+              Adicionar variação
+            </Button>
+          ) : (
+            <p className="text-base text-muted-foreground">
+              Até {MAX_NEW_VARIANTS} variações por produto.
+            </p>
+          )}
         </>
       ) : (
         <PricingFields index={0} renderScanButton={renderScanButton} />

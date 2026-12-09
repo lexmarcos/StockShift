@@ -1,11 +1,17 @@
 import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query"
 
 import { api } from "@/lib/api-client"
+import type { ProductListQuery, ProductPage } from "@/types/api"
 
-import type { ProductFilters, ProductPage } from "../types"
 import { productPageSchema } from "./schemas"
 
 export const PRODUCTS_PAGE_SIZE = 30
+
+/** The list's filters (the query minus paging), kept in the URL. */
+export type ProductFilters = Pick<
+  ProductListQuery,
+  "search" | "brand_id" | "category_id" | "tag" | "archived"
+>
 
 /**
  * The query string for one page: only the filters in use, so the cache key

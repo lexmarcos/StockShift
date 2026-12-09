@@ -1,4 +1,4 @@
-import type { NamedRef } from "@/features/catalog/types"
+import type { NamedRef } from "@/types/api"
 
 // Shapes shared by FakeCatalogApi and its product routes (a separate file,
 // so the two don't import each other).

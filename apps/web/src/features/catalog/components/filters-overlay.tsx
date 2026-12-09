@@ -11,8 +11,8 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 
 import { useBrands } from "../api/get-brands"
 import { useCategories } from "../api/get-categories"
+import type { ProductFilters } from "../api/get-products"
 import { useTags } from "../api/get-tags"
-import type { ProductFilters } from "../types"
 import { categoryOptions } from "../utils/category-options"
 import { CheckField } from "./check-field"
 

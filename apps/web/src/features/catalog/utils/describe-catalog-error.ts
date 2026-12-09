@@ -1,12 +1,16 @@
 import { ApiError } from "@/lib/api-client"
 import { apiErrorMessage } from "@/lib/api-error-message"
 
-// pt-BR for failed catalog calls. The API's English details aren't final
-// (it's built against the same contract in parallel), so the message comes
-// from WHERE the call was made and its status first — a 409 on deleting a
-// brand can only mean "in use" — and fragments of the detail only pick a
-// field on 422s. A reworded detail degrades to the per-status message,
-// never to English. Keep FIELD_FRAGMENTS in sync with apps/api at merge.
+// pt-BR for failed catalog calls. Where the call was made and its status
+// come first — a 409 on deleting a brand can only mean "in use" — and the
+// API's English detail only picks the field and the case within a status.
+// Patterns are anchored at the start of the detail, because the API quotes
+// what she typed (`name "Kit label" is invalid: …`): an unanchored /label/
+// would match a product's name. A reworded detail degrades to the
+// per-status message, never to English. Keep in sync with apps/api:
+// crates/catalog/module/src/app/error.rs (CatalogError) and the domain
+// errors in crates/catalog/domain (text.rs, gtin.rs, variants.rs, tags.rs,
+// photo.rs).
 
 /** The call that failed; decides what a 409 means. */
 export type CatalogAction =
@@ -17,6 +21,7 @@ export type CatalogAction =
   | "save-product"
   | "archive-product"
   | "archive-variant"
+  | "unarchive-variant"
   | "upload-photo"
   | "edit-photos"
 
@@ -24,6 +29,7 @@ export type CatalogAction =
 export type CatalogField =
   | "name"
   | "description"
+  | "tags"
   | "label"
   | "price"
   | "weight"
@@ -43,29 +49,51 @@ export const CATALOG_MESSAGES = {
   brandTaken: "Já existe uma marca com este nome. Escolha outro.",
   brandInUse:
     "Esta marca está em produtos. Troque a marca deles antes de apagar.",
+  brandGone: "A marca escolhida foi apagada. Escolha outra.",
   categoryTaken: "Já existe uma categoria com este nome aqui. Escolha outro.",
   categoryInUse:
     "Esta categoria tem produtos ou subcategorias. Mude a categoria dos produtos e apague as subcategorias antes.",
+  categoryGone: "A categoria escolhida foi apagada. Escolha outra.",
   tooDeep: "Uma subcategoria não pode ter subcategorias.",
   lastVariant:
     "Esta é a última variação ativa do produto. Para tirá-lo da lista, arquive o produto.",
+  unarchiveLabelTaken:
+    "Já existe uma variação ativa com este nome. Mude o nome de uma delas antes de reativar.",
+  unarchiveNeedsLabels:
+    "Com duas ou mais variações ativas, todas precisam de nome. Dê um nome à variação ativa (Editar produto) e reative esta depois.",
   photoTooLarge: "A foto passa de 5 MB. Escolha uma foto menor.",
   photoType: "Formato de foto não aceito. Use JPEG, PNG ou WebP.",
+  photoSides: "A foto passa de 20.000 pixels de lado. Escolha outra foto.",
+  photoUnreadable: "Não deu para ler esta foto. Escolha outra.",
   tooManyPhotos: "Cada produto pode ter até 8 fotos. Remova uma antes.",
   labelTaken: "Já existe uma variação com este nome. Use outro.",
+  labelRequired: "Dê um nome a cada variação.",
+  labelInvalid: "Use até 60 caracteres no nome da variação, numa linha só.",
+  tooManyVariants:
+    "Cadastre até 50 variações de uma vez. Salve e adicione as outras depois.",
   barcodeTaken: "Este código de barras já está em outro produto.",
+  barcodeInOwnProduct:
+    "Este código de barras já está em outra variação deste produto.",
+  barcodeRepeated: "Este código está repetido neste produto.",
   barcodeInvalid:
     "Este código de barras não confere. Confira os números na embalagem.",
-  nameInvalid: "Use de 1 a 120 caracteres no nome.",
+  nameInvalid: "Use de 1 a 120 caracteres no nome, numa linha só.",
+  catalogNameInvalid: "Use de 1 a 60 caracteres no nome, numa linha só.",
   descriptionInvalid: "Use até 2.000 caracteres na descrição.",
+  tagsInvalid: "Use até 20 características, cada uma com até 60 caracteres.",
   priceInvalid: "Preço inválido. Use só números, como 39,90.",
-  weightInvalid: "Informe o peso em gramas, maior que zero.",
+  weightInvalid: "Informe o peso em gramas, de 1 a 1.000.000.",
 } as const
 
 /** "Este código de barras já está no produto Kaiak." */
 export function barcodeTakenBy(productName: string): string {
   return `Este código de barras já está no produto ${productName}.`
 }
+
+const form = (message: string): CatalogErrorPlacement => ({
+  at: "form",
+  message,
+})
 
 /** 409 by call site. */
 const CONFLICTS: Partial<Record<CatalogAction, CatalogErrorPlacement>> = {
@@ -74,96 +102,166 @@ const CONFLICTS: Partial<Record<CatalogAction, CatalogErrorPlacement>> = {
     field: "name",
     message: CATALOG_MESSAGES.brandTaken,
   },
-  "delete-brand": { at: "form", message: CATALOG_MESSAGES.brandInUse },
+  "delete-brand": form(CATALOG_MESSAGES.brandInUse),
   "save-category": {
     at: "field",
     field: "name",
     message: CATALOG_MESSAGES.categoryTaken,
   },
-  "delete-category": { at: "form", message: CATALOG_MESSAGES.categoryInUse },
-  "archive-variant": { at: "form", message: CATALOG_MESSAGES.lastVariant },
-  "upload-photo": { at: "form", message: CATALOG_MESSAGES.tooManyPhotos },
+  "delete-category": form(CATALOG_MESSAGES.categoryInUse),
+  "archive-variant": form(CATALOG_MESSAGES.lastVariant),
+  // Unarchiving only conflicts on a label another active variant has.
+  "unarchive-variant": form(CATALOG_MESSAGES.unarchiveLabelTaken),
+  "upload-photo": form(CATALOG_MESSAGES.tooManyPhotos),
 }
 
-// A 422 detail names the field it rejected first ("variants[0].label: …",
-// "name: …"). Order matters: "label"/"barcode" before "name".
-const FIELD_FRAGMENTS: ReadonlyArray<readonly [RegExp, CatalogField, string]> =
-  [
-    [/label/, "label", CATALOG_MESSAGES.labelTaken],
-    [/barcode/, "barcode", CATALOG_MESSAGES.barcodeInvalid],
-    [/price/, "price", CATALOG_MESSAGES.priceInvalid],
-    [/weight/, "weight", CATALOG_MESSAGES.weightInvalid],
-    [/^description/, "description", CATALOG_MESSAGES.descriptionInvalid],
-    [/^name/, "name", CATALOG_MESSAGES.nameInvalid],
-  ]
-
-/** The first 8–14 digit run in a detail: the barcode it's about. */
+/**
+ * The barcode a detail is about: `barcode 7891000315507 already belongs…`
+ * (409, the spelling saved) or `barcode "7891000315508" is invalid: …` (422,
+ * as typed).
+ */
 function codeIn(detail: string): string | undefined {
-  return /\b(\d{8,14})\b/.exec(detail)?.[1]
+  return /^barcode "?(\d{1,14})"?\s/.exec(detail)?.[1]
+}
+
+type DetailRule = readonly [RegExp, CatalogErrorPlacement]
+
+const field = (name: CatalogField, message: string): CatalogErrorPlacement => ({
+  at: "field",
+  field: name,
+  message,
+})
+
+/** 409s of a product save (create, edit, add variant), by detail. */
+const PRODUCT_CONFLICTS: readonly DetailRule[] = [
+  [
+    /^barcode \d+ already belongs to/,
+    field("barcode", CATALOG_MESSAGES.barcodeTaken),
+  ],
+  [
+    /^another active variant .* label/,
+    field("label", CATALOG_MESSAGES.labelTaken),
+  ],
+  [
+    /^a product must keep at least one active variant/,
+    form(CATALOG_MESSAGES.lastVariant),
+  ],
+]
+
+/** 422s, by detail. The first match wins. */
+const VALIDATIONS: readonly DetailRule[] = [
+  [
+    /^barcode ".*" is invalid: listed more than once/,
+    field("barcode", CATALOG_MESSAGES.barcodeRepeated),
+  ],
+  [/^barcode "/, field("barcode", CATALOG_MESSAGES.barcodeInvalid)],
+  [
+    /^variant label ".*" is used twice/,
+    field("label", CATALOG_MESSAGES.labelTaken),
+  ],
+  [
+    /^a product with 2 or more (active )?variants needs a label/,
+    field("label", CATALOG_MESSAGES.labelRequired),
+  ],
+  [/^label "/, field("label", CATALOG_MESSAGES.labelInvalid)],
+  [/^sale_price_cents /, field("price", CATALOG_MESSAGES.priceInvalid)],
+  [/^weight_grams /, field("weight", CATALOG_MESSAGES.weightInvalid)],
+  [/^description "/, field("description", CATALOG_MESSAGES.descriptionInvalid)],
+  [/^tags[ :]/, field("tags", CATALOG_MESSAGES.tagsInvalid)],
+  [/^name "/, field("name", CATALOG_MESSAGES.nameInvalid)],
+  [/^variants: expected 1 to/, form(CATALOG_MESSAGES.tooManyVariants)],
+  [/^parent category .* is a subcategory/, form(CATALOG_MESSAGES.tooDeep)],
+  [/^file: expected a JPEG, PNG or WebP/, form(CATALOG_MESSAGES.photoType)],
+  [/^file: image is \d+x\d+ px/, form(CATALOG_MESSAGES.photoSides)],
+  [/^file: /, form(CATALOG_MESSAGES.photoUnreadable)],
+]
+
+/** 422s whose wording depends on the call (same detail, other screen). */
+const VALIDATIONS_BY_ACTION: Partial<
+  Record<CatalogAction, readonly DetailRule[]>
+> = {
+  "save-brand": [
+    [/^name "/, field("name", CATALOG_MESSAGES.catalogNameInvalid)],
+  ],
+  "save-category": [
+    [/^name "/, field("name", CATALOG_MESSAGES.catalogNameInvalid)],
+  ],
+  "unarchive-variant": [
+    [/needs a label/, form(CATALOG_MESSAGES.unarchiveNeedsLabels)],
+  ],
+}
+
+/** 404s of a product save that name what's gone: `brand {id} not found`. */
+const PRODUCT_NOT_FOUND: readonly DetailRule[] = [
+  [/^brand \S+ not found/, form(CATALOG_MESSAGES.brandGone)],
+  [/^category \S+ not found/, form(CATALOG_MESSAGES.categoryGone)],
+]
+
+function byDetail(
+  rules: readonly DetailRule[],
+  detail: string
+): CatalogErrorPlacement | null {
+  const match = rules.find(([pattern]) => pattern.test(detail))
+  if (!match) return null
+  const placement = match[1]
+  if (placement.at === "form") return placement
+  const code = codeIn(detail)
+  return code ? { ...placement, code } : placement
 }
 
 function describeValidation(
   detail: string,
   action: CatalogAction
 ): CatalogErrorPlacement {
-  if (action === "save-category" && detail.includes("parent")) {
-    return { at: "form", message: CATALOG_MESSAGES.tooDeep }
-  }
-  const match = FIELD_FRAGMENTS.find(([pattern]) => pattern.test(detail))
-  if (!match) return { at: "form", message: CATALOG_MESSAGES.invalid }
-  const [, field, message] = match
-  if (field === "label" && !/already|unique|duplicate/.test(detail)) {
-    return { at: "field", field, message: "Dê um nome a cada variação." }
-  }
-  return { at: "field", field, message, code: codeIn(detail) }
+  return (
+    byDetail(VALIDATIONS_BY_ACTION[action] ?? [], detail) ??
+    byDetail(VALIDATIONS, detail) ??
+    form(CATALOG_MESSAGES.invalid)
+  )
 }
 
 function describeConflict(
   detail: string,
   action: CatalogAction
 ): CatalogErrorPlacement {
-  const bySite = CONFLICTS[action]
-  if (bySite) return bySite
-  if (/barcode/.test(detail)) {
-    const placement: CatalogErrorPlacement = {
-      at: "field",
-      field: "barcode",
-      message: CATALOG_MESSAGES.barcodeTaken,
-    }
-    const code = codeIn(detail)
-    return code ? { ...placement, code } : placement
-  }
-  if (/label/.test(detail)) {
-    return { at: "field", field: "label", message: CATALOG_MESSAGES.labelTaken }
-  }
-  return { at: "form", message: CATALOG_MESSAGES.conflict }
+  return (
+    CONFLICTS[action] ??
+    byDetail(PRODUCT_CONFLICTS, detail) ??
+    form(CATALOG_MESSAGES.conflict)
+  )
+}
+
+function describeNotFound(
+  detail: string,
+  action: CatalogAction
+): CatalogErrorPlacement {
+  const gone =
+    action === "save-product" ? byDetail(PRODUCT_NOT_FOUND, detail) : null
+  return gone ?? form(CATALOG_MESSAGES.notFound)
 }
 
 const BY_STATUS: Readonly<Record<number, string>> = {
   403: CATALOG_MESSAGES.forbidden,
-  404: CATALOG_MESSAGES.notFound,
+  // Only photo uploads have a size limit worth a 413.
   413: CATALOG_MESSAGES.photoTooLarge,
-  415: CATALOG_MESSAGES.photoType,
 }
 
 /**
  * A failed catalog call → pt-BR message and where it goes. Never shows the
  * API's English detail; 429/503/offline come from `apiErrorMessage`.
  *
- * @example describeCatalogError(new ApiError(409, "brand is used by 2 product(s)", null), "delete-brand")
+ * @example describeCatalogError(new ApiError(409, "brand 0193… is in use; move its products to another brand first", null), "delete-brand")
  * // { at: "form", message: "Esta marca está em produtos. Troque a marca deles antes de apagar." }
  */
 export function describeCatalogError(
   error: unknown,
   action: CatalogAction
 ): CatalogErrorPlacement {
-  if (!(error instanceof ApiError)) {
-    return { at: "form", message: apiErrorMessage(error) }
-  }
+  if (!(error instanceof ApiError)) return form(apiErrorMessage(error))
   if (error.status === 409) return describeConflict(error.detail, action)
   if (error.status === 422) return describeValidation(error.detail, action)
-  const message = BY_STATUS[error.status] ?? apiErrorMessage(error)
-  return { at: "form", message }
+  if (error.status === 404) return describeNotFound(error.detail, action)
+  return form(BY_STATUS[error.status] ?? apiErrorMessage(error))
 }
 
 /**

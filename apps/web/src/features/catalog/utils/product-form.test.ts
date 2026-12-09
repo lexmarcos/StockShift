@@ -62,6 +62,37 @@ describe("productFormSchema", () => {
     ])
   })
 
+  it("accepts the API's limits: 1,000,000 g and 60-character labels", () => {
+    const values = form((v) => {
+      v.hasVariants = true
+      v.variants[0].weight = "1000000"
+      v.variants[0].label = "x".repeat(60)
+    })
+    expect(issues(values)).toEqual([])
+    const tooLong = form((v) => {
+      v.hasVariants = true
+      v.variants[0].label = "x".repeat(61)
+    })
+    expect(issues(tooLong)).toEqual([
+      ["variants.0.label", "Use até 60 caracteres."],
+    ])
+  })
+
+  it("takes a UPC-A and its 13-digit EAN spelling as the same barcode", () => {
+    const values = form((v) => {
+      v.variants[0].barcodes = [
+        { value: "036000291452" },
+        { value: "0036000291452" },
+      ]
+    })
+    expect(issues(values)).toEqual([
+      [
+        "variants.0.barcodes.1.value",
+        "Este código já está em outra linha deste produto.",
+      ],
+    ])
+  })
+
   it("needs a distinct name on every variation, not on a simple product", () => {
     expect(issues(form((v) => (v.variants[0].label = "")))).toEqual([])
     const values = form((v) => {
@@ -76,7 +107,7 @@ describe("productFormSchema", () => {
   it.each([
     ["0", "Informe o peso em gramas, só números (como 250)."],
     ["2,5", "Informe o peso em gramas, só números (como 250)."],
-    ["100001", "Peso acima de 100.000 g. Confira o número."],
+    ["1000001", "Peso acima de 1.000.000 g (1 tonelada). Confira o número."],
   ])("refuses weight %s", (weight, message) => {
     expect(issues(form((v) => (v.variants[0].weight = weight)))).toEqual([
       ["variants.0.weight", message],

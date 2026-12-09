@@ -3,8 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { env } from "@/config/env"
 import { cn } from "@/lib/utils"
-
-import type { Photo } from "../types"
+import type { Photo } from "@/types/api"
 
 /**
  * Where the browser fetches a photo: the API's `url` behind the same-origin

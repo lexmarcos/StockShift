@@ -2,8 +2,8 @@ import { queryOptions, useQuery } from "@tanstack/react-query"
 import { z } from "zod"
 
 import { api } from "@/lib/api-client"
+import type { CategoryNode } from "@/types/api"
 
-import type { CategoryNode } from "../types"
 import { categoryNodeSchema } from "./schemas"
 
 /** `GET /catalog/categories`: the two-level tree, sorted by name. */

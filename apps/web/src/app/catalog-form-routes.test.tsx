@@ -262,6 +262,87 @@ describe("duplicate barcode", () => {
   })
 })
 
+describe("duplicate barcode in another spelling", () => {
+  it("treats the 13-digit EAN form of a saved UPC-A as the same code", async () => {
+    const session = catalogSession()
+    session.catalog.withProduct({
+      name: "Ekos Castanha",
+      variants: [{ price: 4990, barcodes: [GTIN.ekos] }],
+    })
+    const app = openCatalog("/produtos/novo", "phone", session)
+
+    await fill(app.user, await screen.findByLabelText("Nome"), "Ekos Maracujá")
+    await fill(app.user, screen.getByLabelText("Preço de venda"), "49,90")
+    await fill(app.user, screen.getByLabelText("Código"), `0${GTIN.ekos}`)
+    await save(app.user)
+
+    const code = screen.getByLabelText("Código")
+    await waitFor(() =>
+      expect(code).toHaveAccessibleDescription(
+        "Este código de barras já está no produto Ekos Castanha."
+      )
+    )
+  })
+})
+
+describe("scanner in the barcode field", () => {
+  it("fills the field with the code read and closes, without saving", async () => {
+    const app = openCatalog("/produtos/novo", "phone", catalogSession())
+
+    await app.user.click(
+      await screen.findByRole("button", { name: "Escanear código de barras" })
+    )
+    const scanner = await screen.findByRole("dialog", {
+      name: "Ler código de barras",
+    })
+    await app.user.click(
+      within(scanner).getByRole("button", { name: "Digitar código" })
+    )
+    await app.user.type(within(scanner).getByLabelText("Código"), GTIN.kaiak)
+    await app.user.click(
+      within(scanner).getByRole("button", { name: "Usar código" })
+    )
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Ler código de barras" })
+      ).toBeNull()
+    )
+    expect(screen.getByLabelText("Código")).toHaveValue(GTIN.kaiak)
+    expect(app.catalog.requestsTo("createProduct")).toHaveLength(0)
+  })
+
+  it("fills the field of the variation whose button was pressed", async () => {
+    const app = openCatalog("/produtos/novo", "phone", catalogSession())
+    await app.user.click(
+      await screen.findByRole("checkbox", {
+        name: /Este produto tem variações/,
+      })
+    )
+    const second = screen.getByRole("region", { name: "Variação 2" })
+
+    await app.user.click(
+      within(second).getByRole("button", { name: "Escanear código de barras" })
+    )
+    const scanner = await screen.findByRole("dialog", {
+      name: "Ler código de barras",
+    })
+    await app.user.click(
+      within(scanner).getByRole("button", { name: "Digitar código" })
+    )
+    await app.user.type(within(scanner).getByLabelText("Código"), GTIN.free)
+    await app.user.click(
+      within(scanner).getByRole("button", { name: "Usar código" })
+    )
+
+    await waitFor(() =>
+      expect(within(second).getByLabelText("Código")).toHaveValue(GTIN.free)
+    )
+    const first = screen.getByRole("region", { name: "Variação 1" })
+    expect(within(first).getByLabelText("Código")).toHaveValue("")
+  })
+})
+
 describe("photos", () => {
   it("uploads picked photos after creating the product, cover first", async () => {
     const session = catalogSession()
@@ -435,6 +516,64 @@ describe("editing", () => {
       ["archiveVariant", "v-100", undefined],
       ["updateVariant", "v-25", { label: null }],
     ])
+  })
+
+  it("replacing a simple product's only row reuses its variant (the API refuses an unlabelled one beside another)", async () => {
+    const session = catalogSession()
+    session.catalog.withProduct({
+      id: "p-1",
+      name: "Kaiak",
+      variants: [{ id: "v-1", price: 6990 }],
+    })
+    const app = openCatalog("/produtos/p-1/editar", "phone", session)
+
+    await app.user.click(
+      await screen.findByRole("checkbox", {
+        name: /Este produto tem variações/,
+      })
+    )
+    await app.user.click(
+      screen.getByRole("button", { name: "Remover Variação 1" })
+    )
+    const [row] = within(
+      screen.getByRole("list", { name: "Variações" })
+    ).getAllByRole("listitem")
+    if (!row) throw new Error("expected one variation row")
+    await fill(
+      app.user,
+      within(row).getByLabelText("Nome da variação"),
+      "50 ml"
+    )
+    await fill(app.user, within(row).getByLabelText("Preço de venda"), "89,90")
+    await app.user.click(
+      screen.getByRole("button", { name: "Adicionar variação" })
+    )
+    const added = screen.getByRole("region", { name: "Variação 2" })
+    await fill(
+      app.user,
+      within(added).getByLabelText("Nome da variação"),
+      "100 ml"
+    )
+    await fill(
+      app.user,
+      within(added).getByLabelText("Preço de venda"),
+      "139,90"
+    )
+    await save(app.user)
+
+    await findToast("Alterações salvas")
+    const writes = session.catalog.requests.filter((r) =>
+      ["updateVariant", "createVariant", "archiveVariant"].includes(r.route)
+    )
+    expect(writes.map((r) => [r.route, r.params.id])).toEqual([
+      ["updateVariant", "v-1"],
+      ["createVariant", "p-1"],
+    ])
+    const labels = session.catalog
+      .productNamed("Kaiak")
+      .variants.map((v) => v.label)
+    expect(labels).toHaveLength(2)
+    expect(labels).toEqual(expect.arrayContaining(["50 ml", "100 ml"]))
   })
 
   it("sends only what changed", async () => {

@@ -2,6 +2,8 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import type { UseFormReturn } from "react-hook-form"
 
+import type { Product } from "@/types/api"
+
 import { createProduct } from "../api/create-product"
 import { createVariant } from "../api/create-variant"
 import { deletePhoto } from "../api/delete-photo"
@@ -12,7 +14,6 @@ import { setVariantArchived } from "../api/set-variant-archived"
 import { updateProduct } from "../api/update-product"
 import { updateVariant } from "../api/update-variant"
 import { uploadPhoto } from "../api/upload-photo"
-import type { Product } from "../types"
 import { catalogErrorMessage } from "../utils/describe-catalog-error"
 import { nameKeyOf } from "../utils/name-key"
 import { placeSaveError } from "../utils/place-save-error"
@@ -90,6 +91,9 @@ async function runStep(run: Runner, step: SaveStep): Promise<void> {
       return
     case "update-variant":
       await updateVariant(step.variantId, step.body)
+      // A new row may have reused a removed variant (see `variantToReuse`):
+      // it has that id now, so a retry edits instead of creating.
+      run.form.setValue(`variants.${step.variantIndex}.id`, step.variantId)
       return
     case "create-variant": {
       const variant = await createVariant(run.productId, step.body)

@@ -1,6 +1,6 @@
 import { api } from "@/lib/api-client"
+import type { Photo } from "@/types/api"
 
-import type { Photo } from "../types"
 import { photoSchema } from "./schemas"
 
 /**

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
-import type { CategoryNode } from "../types"
+import type { CategoryNode } from "@/types/api"
+
 import { categoryOptions, categoryPath } from "./category-options"
 
 const node = (
