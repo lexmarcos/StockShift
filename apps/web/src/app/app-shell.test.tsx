@@ -80,8 +80,15 @@ describe("tab bar and sidebar", () => {
 
     act(() => app.media.set(TAB_BAR_VIEWPORT_QUERY, false))
 
-    const nav = await screen.findByRole("navigation", { name: "Seções" })
-    expect(nav.closest("[data-slot=sidebar]")).not.toBeNull()
+    // The tab bar's nav has the same name and is still there until the
+    // switch renders: wait for the condition, not for any "Seções" nav.
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("navigation", { name: "Seções" })
+          .closest("[data-slot=sidebar]")
+      ).not.toBeNull()
+    )
     expect(screen.getByRole("heading", { name: "Acme Distribuidora" })).toBe(
       heading
     )

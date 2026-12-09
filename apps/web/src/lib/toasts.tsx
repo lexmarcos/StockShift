@@ -8,7 +8,15 @@ import { createToastManager, type ToastManager } from "@/components/ui/toast"
 export type ToastTone = "success" | "info" | "warning" | "error"
 
 /** A button inside the toast, e.g. "Desfazer"; pressing it also closes the toast. */
-export type NoticeAction = { label: string; onAction: () => void }
+export type NoticeAction = {
+  label: string
+  onAction: () => void
+  /**
+   * Stays until pressed or dismissed, for offers that don't expire ("Nova
+   * versão disponível" / "Atualizar"): never gone before it was seen.
+   */
+  persistent?: boolean
+}
 
 type NoticeBase = {
   /** One short pt-BR sentence: "Senha alterada". */
@@ -47,7 +55,8 @@ export function showToast(notifier: Notifier, notice: Notice): void {
     title: notice.title,
     priority: URGENT_TONES.has(notice.tone) ? "high" : "low",
     ...(action && {
-      timeout: ACTION_TIMEOUT_MS,
+      // Base UI: 0 = no automatic dismissal.
+      timeout: action.persistent ? 0 : ACTION_TIMEOUT_MS,
       actionProps: { children: action.label, onClick: action.onAction },
     }),
   })

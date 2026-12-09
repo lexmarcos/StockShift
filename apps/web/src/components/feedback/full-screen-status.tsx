@@ -1,4 +1,4 @@
-import { Alert02Icon } from "@hugeicons/core-free-icons"
+import { Alert02Icon, WifiDisconnected01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/components/ui/button"
@@ -40,6 +40,28 @@ export function FullScreenError({ message, onRetry }: FullScreenErrorProps) {
       <Button variant="outline" size="lg" onClick={onRetry}>
         Tentar de novo
       </Button>
+    </div>
+  )
+}
+
+/**
+ * Whole-screen "no internet" while a check waits for the connection (the
+ * installed app opened offline). No button: it continues on its own.
+ *
+ * @example if (query.fetchStatus === "paused") return <FullScreenOffline />
+ */
+export function FullScreenOffline() {
+  return (
+    <div className="mx-auto flex min-h-svh max-w-sm flex-col items-center justify-center gap-4 px-6 text-center">
+      <HugeiconsIcon
+        icon={WifiDisconnected01Icon}
+        className="size-6 text-muted-foreground"
+        aria-hidden
+      />
+      <output className="text-base">
+        Sem internet. Confira o Wi-Fi ou os dados móveis: o StockShift continua
+        sozinho quando a conexão voltar.
+      </output>
     </div>
   )
 }

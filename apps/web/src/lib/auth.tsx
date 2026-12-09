@@ -3,6 +3,7 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type FetchStatus,
   type QueryClient,
 } from "@tanstack/react-query"
 import { createContext, useContext, useEffect, type ReactNode } from "react"
@@ -17,6 +18,7 @@ import { z } from "zod"
 import {
   FullScreenError,
   FullScreenLoading,
+  FullScreenOffline,
 } from "@/components/feedback/full-screen-status"
 import { paths } from "@/config/paths"
 import { api, ApiError, onUnauthorized } from "@/lib/api-client"
@@ -333,6 +335,15 @@ export function protectedRedirect(
   return null
 }
 
+// TanStack pauses queries while the browser is offline (the installed app
+// opened without signal: the service worker served the shell, the session
+// check can't run). Say so instead of spinning; the check resumes by itself
+// when the connection returns.
+function SessionPending({ fetchStatus }: { fetchStatus: FetchStatus }) {
+  if (fetchStatus === "paused") return <FullScreenOffline />
+  return <FullScreenLoading />
+}
+
 /**
  * Renders its children only with a session; otherwise sends to login,
  * remembering where the person was going. A user with a pending password
@@ -343,7 +354,7 @@ export function protectedRedirect(
 export function ProtectedRoute({ children }: { children: ReactNode }) {
   const me = useMe()
   const location = useLocation()
-  if (me.isPending) return <FullScreenLoading />
+  if (me.isPending) return <SessionPending fetchStatus={me.fetchStatus} />
   if (me.isError) {
     return (
       <FullScreenError
@@ -367,7 +378,7 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
 export function GuestRoute({ children }: { children: ReactNode }) {
   const me = useMe()
   const [searchParams] = useSearchParams()
-  if (me.isPending) return <FullScreenLoading />
+  if (me.isPending) return <SessionPending fetchStatus={me.fetchStatus} />
   if (me.data) {
     // `Navigate` renders nothing while the next page's chunks load (the
     // signed-in shell among them): keep the spinner up instead of a blank page.

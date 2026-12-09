@@ -45,5 +45,11 @@ export const paths = {
       path: "/conta/papeis",
       getHref: (): string => "/conta/papeis",
     },
+    // Temporary: tries the camera scanner until a real screen (inventory)
+    // uses it. Remove with `app/routes/account/scanner-test.tsx`.
+    scannerTest: {
+      path: "/conta/leitor",
+      getHref: (): string => "/conta/leitor",
+    },
   },
 } as const

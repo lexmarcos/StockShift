@@ -3,9 +3,11 @@ import { resolve } from "node:path"
 
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
-import { defineConfig, type ProxyOptions } from "vite"
+import { defineConfig, loadEnv, type ProxyOptions } from "vite"
+import { VitePWA } from "vite-plugin-pwa"
 
 import { loginBundleBudget } from "./build/login-bundle-budget.ts"
+import { DEFAULT_API_BASE, devWorkerReset, pwaOptions } from "./build/pwa.ts"
 
 // The web calls same-origin `/api/...`; the dev server forwards it to the
 // Rust API without the prefix. Same origin = no CORS and a first-party
@@ -23,9 +25,31 @@ const apiProxy: Record<string, ProxyOptions> = {
 const REACT_VENDOR_MODULES =
   /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/
 
+// Phone testing needs HTTPS for the camera: `tailscale serve` puts the dev
+// server behind https://<machine>.<tailnet>.ts.net (CLAUDE.md "HTTPS on a
+// phone"). Vite refuses unknown Host headers, so allow that domain only.
+const TAILSCALE_HOSTS = [".ts.net"]
+
+// Tests that run real WebAssembly (see the "wasm" test project below).
+const WASM_TESTS = ["src/lib/zxing-detector.repo.test.ts"]
+
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [react(), tailwindcss(), loginBundleBudget()],
+export default defineConfig(({ mode }) => ({
+  plugins: [
+    react(),
+    tailwindcss(),
+    loginBundleBudget(),
+    // Builds the service worker (production only; dev and tests have none).
+    VitePWA(
+      pwaOptions({
+        apiBase:
+          loadEnv(mode, import.meta.dirname, "VITE_APP_").VITE_APP_API_URL ??
+          DEFAULT_API_BASE,
+      })
+    ),
+    // Dev only: removes a worker a preview build left on this origin.
+    devWorkerReset(),
+  ],
   resolve: {
     alias: {
       "@": resolve(import.meta.dirname, "./src"),
@@ -44,15 +68,38 @@ export default defineConfig({
       },
     },
   },
-  server: { proxy: apiProxy },
-  preview: { proxy: apiProxy },
+  server: { proxy: apiProxy, allowedHosts: TAILSCALE_HOSTS },
+  preview: { proxy: apiProxy, allowedHosts: TAILSCALE_HOSTS },
   test: {
     environment: "jsdom",
     setupFiles: ["./src/testing/setup-tests.ts"],
-    include: [
-      "src/**/*.test.{ts,tsx}",
-      "lint/**/*.test.js",
-      "build/**/*.test.ts",
+    // Room for several 5 s findBy waits (setup-tests.ts) on a loaded machine.
+    testTimeout: 15_000,
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "app",
+          include: [
+            "src/**/*.test.{ts,tsx}",
+            "lint/**/*.test.js",
+            "build/**/*.test.ts",
+          ],
+          exclude: [...WASM_TESTS, "**/node_modules/**"],
+        },
+      },
+      {
+        // Compiling the ~1 MB zxing wasm takes every core for a moment (Bun
+        // compiles wasm on parallel threads). Run alongside the app tests it
+        // made their cold first `findBy*` time out on a loaded machine, so
+        // it runs after them.
+        extends: true,
+        test: {
+          name: "wasm",
+          include: WASM_TESTS,
+          sequence: { groupOrder: 1 },
+        },
+      },
     ],
   },
-})
+}))

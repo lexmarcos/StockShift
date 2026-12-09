@@ -1,8 +1,14 @@
 import "@testing-library/jest-dom/vitest"
-import { cleanup } from "@testing-library/react"
+import { cleanup, configure } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll } from "vitest"
 
 import { testServer } from "@/testing/test-server"
+
+// findBy*/waitFor give up after 1 s by default. Under a parallel run on a
+// loaded machine (several agents compiling Rust), a full route render can take
+// longer, failing tests that pass in isolation. This only raises the ceiling
+// on waiting; a real regression still fails, just later.
+configure({ asyncUtilTimeout: 5000 })
 
 beforeAll(() => {
   testServer.listen({ onUnhandledRequest: "error" })
