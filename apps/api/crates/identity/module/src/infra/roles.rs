@@ -135,8 +135,10 @@ async fn assert_permissions_editable(
     Ok(())
 }
 
-/// Makes `permissions` the role's exact set, touching only the difference
-/// (adds first), so the escalation triggers judge only real changes.
+/// Makes `permissions` the role's exact set, touching only the difference,
+/// so the escalation triggers judge only real changes. Removes first: a
+/// removal is judged on what the role's holders hold before the change
+/// (migration 0008), not on a set the same request just raised.
 pub(crate) async fn replace_permissions(
     conn: &mut PgConnection,
     tenant_id: TenantId,
@@ -145,6 +147,11 @@ pub(crate) async fn replace_permissions(
 ) -> Result<(), DbError> {
     assert_permissions_editable(conn, role_id).await?;
     let codes: Vec<&str> = permissions.iter().map(|p| p.code()).collect();
+    sqlx::query("DELETE FROM role_permissions WHERE role_id = $1 AND NOT (permission = ANY($2))")
+        .bind(role_id)
+        .bind(&codes)
+        .execute(&mut *conn)
+        .await?;
     sqlx::query(
         "INSERT INTO role_permissions (tenant_id, role_id, permission)
          SELECT $1, $2, wanted FROM unnest($3::text[]) AS wanted
@@ -153,13 +160,8 @@ pub(crate) async fn replace_permissions(
     .bind(tenant_id.as_uuid())
     .bind(role_id)
     .bind(&codes)
-    .execute(&mut *conn)
+    .execute(conn)
     .await?;
-    sqlx::query("DELETE FROM role_permissions WHERE role_id = $1 AND NOT (permission = ANY($2))")
-        .bind(role_id)
-        .bind(&codes)
-        .execute(conn)
-        .await?;
     Ok(())
 }
 

@@ -172,6 +172,29 @@ RESET_TOKEN="$(awk '$6 == "stockshift_session" { print $7 }' "$MEMBER_JAR")"
 echo "ok   reset issued a new temporary password"
 rm -f "$MEMBER_JAR"
 
+# --- peer takeover (strip a peer manager's roles, then reset them): both 403 ---
+MANAGER_ROLE="$(api GET 200 /roles "$SIGNUP_JAR" | jq -r '.[] | select(.system_key == "manager") | .id')"
+new_manager() { # <email>; prints "<id> <temporary password>"
+  api POST 201 /users "$SIGNUP_JAR" \
+    "{\"email\":\"$1\",\"display_name\":\"Manager\",\"role_ids\":[\"$MANAGER_ROLE\"]}" \
+    | jq -r '"\(.user.id) \(.temporary_password)"'
+}
+read -r _ PEER_TEMP_PASSWORD <<<"$(new_manager "verify-max-$RUN_ID@stockshift.test")"
+read -r PEER_ID _ <<<"$(new_manager "verify-mia-$RUN_ID@stockshift.test")"
+PEER_JAR="$(mktemp -t stockshift-verify-jar.XXXXXX)"
+write 204 /auth/login "$PEER_JAR" \
+  "{\"email\":\"verify-max-$RUN_ID@stockshift.test\",\"password\":\"$PEER_TEMP_PASSWORD\"}"
+PEER_PASSWORD="verify-peer-secret-$RANDOM$RANDOM$RANDOM"
+write 204 /auth/password "$PEER_JAR" \
+  "{\"current_password\":\"$PEER_TEMP_PASSWORD\",\"new_password\":\"$PEER_PASSWORD\"}"
+api PATCH 403 "/users/$PEER_ID" "$PEER_JAR" '{"role_ids":[]}' | jq -e '.status == 403' >/dev/null \
+  || fail "stripping a peer's roles was not a problem+json 403"
+api POST 403 "/users/$PEER_ID/password-reset" "$PEER_JAR" >/dev/null
+[[ "$(api GET 200 "/users/$PEER_ID" "$SIGNUP_JAR" | jq -r '.roles[0].id')" == "$MANAGER_ROLE" ]] \
+  || fail "the refused demotion changed the peer's roles"
+echo "ok   a manager can neither demote nor reset a peer manager"
+rm -f "$PEER_JAR"
+
 status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.test' \
   -H 'Content-Type: application/json' -d '{}' "$BASE_URL/auth/login")"
 [[ "$status" == 403 ]] || fail "cross-origin POST /auth/login returned $status, expected 403"
@@ -233,6 +256,7 @@ echo "ok   authenticated request logs carry tenant_id and user_id"
 
 grep -qF -e "$PASSWORD" -e "$NEW_PASSWORD" -e "$TOKEN" -e "$OTHER_TOKEN" -e "$NEW_TOKEN" \
   -e "$TEMP_PASSWORD" -e "$RESET_PASSWORD" -e "$MEMBER_PASSWORD" -e "$MEMBER_TOKEN" -e "$RESET_TOKEN" \
+  -e "$PEER_TEMP_PASSWORD" -e "$PEER_PASSWORD" \
   "$LOG_FILE" && fail "server log contains a password (temporary ones included) or a session token"
 echo "ok   no password, temporary password or session token in the logs"
 
