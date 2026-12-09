@@ -124,6 +124,35 @@ async fn an_entry_without_items_never_commits(pool: PgPool) {
     assert_eq!(code_of(&tx.commit().await.unwrap_err()), "SSQTY");
 }
 
+/// An item with no unit at all: no unit trigger fires, the item's does.
+#[sqlx::test(migrations = "../../../migrations")]
+async fn an_item_without_units_never_commits(pool: PgPool) {
+    let shop = shop(&pool).await;
+    let mut tx = as_actor(&pool, &shop.acme, shop.acme.owner).await;
+    let (entry, lot) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+    let statements = [
+        format!(
+            "INSERT INTO lots (id, tenant_id, variant_id) VALUES ('{lot}', current_tenant_id(), '{}')",
+            shop.variant
+        ),
+        format!(
+            "INSERT INTO stock_entries (id, tenant_id, store_id, idempotency_key)
+             VALUES ('{entry}', current_tenant_id(), '{}', uuidv7())",
+            shop.natal
+        ),
+        format!(
+            "INSERT INTO stock_entry_items (tenant_id, entry_id, store_id, position, lot_id, variant_id,
+                                            quantity, unit_cost_cents)
+             VALUES (current_tenant_id(), '{entry}', '{}', 0, '{lot}', '{}', 1, 500)",
+            shop.natal, shop.variant
+        ),
+    ];
+    for sql in statements {
+        run(&mut tx, &sql).await.unwrap();
+    }
+    assert_eq!(code_of(&tx.commit().await.unwrap_err()), "SSQTY");
+}
+
 #[sqlx::test(migrations = "../../../migrations")]
 async fn a_write_off_has_1_to_200_units_and_other_needs_a_note(pool: PgPool) {
     let shop = shop(&pool).await;

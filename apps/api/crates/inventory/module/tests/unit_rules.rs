@@ -115,14 +115,28 @@ async fn a_unit_leaves_from_its_own_store_only(pool: PgPool) {
         Some("units_write_off_store_fkey")
     );
 
-    let mut tx = as_actor(&pool, &shop.acme, shop.acme.owner).await;
-    let teleport = format!(
-        "UPDATE units SET store_id = '{other}' WHERE code = '{}'",
-        code(1)
-    );
+    // Allowed status edges, but leaving or returning through another store.
+    let unit = code(1);
+    let teleports = [
+        format!("UPDATE units SET store_id = '{other}' WHERE code = '{unit}'"),
+        format!("UPDATE units SET status = 'sold', store_id = '{other}' WHERE code = '{unit}'"),
+    ];
+    for sql in teleports {
+        let mut tx = as_actor(&pool, &shop.acme, shop.acme.owner).await;
+        assert_eq!(
+            code_of(&run(&mut tx, &sql).await.unwrap_err()),
+            "SSUNT",
+            "{sql}"
+        );
+    }
+    let mut sold = as_actor(&pool, &shop.acme, shop.acme.owner).await;
+    run(&mut sold, &set_status(&unit, "sold")).await.unwrap();
+    let back =
+        format!("UPDATE units SET status = 'in_stock', store_id = '{other}' WHERE code = '{unit}'");
     assert_eq!(
-        code_of(&run(&mut tx, &teleport).await.unwrap_err()),
-        "SSUNT"
+        code_of(&run(&mut sold, &back).await.unwrap_err()),
+        "SSUNT",
+        "returned elsewhere"
     );
 }
 
@@ -268,6 +282,10 @@ async fn an_unset_actor_is_refused(pool: PgPool) {
     let mut superuser = pool.begin().await.unwrap();
     let sold = run(&mut superuser, &set_status(&code(1), "sold")).await;
     assert_eq!(code_of(&sold.unwrap_err()), "SSACT");
+    // A document without units yet: only the author stamp can refuse it.
+    let mut superuser = pool.begin().await.unwrap();
+    let document = write_off_in(&mut superuser, shop.natal).await;
+    assert_eq!(code_of(&document.unwrap_err()), "SSACT");
 }
 
 #[sqlx::test(migrations = "../../../migrations")]
