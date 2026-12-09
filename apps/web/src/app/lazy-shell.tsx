@@ -24,9 +24,9 @@ type LoadedShell = { Shell: ShellComponent } | { failure: unknown }
  * The shell boundary for one router: `WithShell` (layout route element)
  * and `preload` share a single fetch.
  *
- * Not `React.lazy` + `Suspense`: React holds content back for 300ms after
- * a Suspense fallback shows, which would delay every signed-in page load,
- * even with the chunk already in the browser cache.
+ * Not `React.lazy` + `Suspense`: once a Suspense fallback shows, React may
+ * hold the content back up to 300ms (`FALLBACK_THROTTLE_MS`), even when the
+ * chunk comes straight from the browser cache.
  *
  * @example const shell = createLazyShell(loadAppShell); <shell.WithShell />
  */

@@ -77,6 +77,20 @@ describe("shell chunk: fetched only after login", () => {
   })
 })
 
+describe("shell chunk: preloaded once a guest turns out signed in", () => {
+  it("starts the fetch from the login screen's redirect", async () => {
+    const chunk = new ScriptedShellChunk("held")
+    renderApp("/entrar?redirectTo=%2Fconta%2Fsenha", {
+      api: account().loggedInAs(EMAIL),
+      loadShell: chunk.load,
+    })
+
+    // /conta/senha is outside the shell: only the preload can have asked.
+    await screen.findByRole("heading", { name: "Alterar senha" })
+    expect(chunk.calls).toBe(1)
+  })
+})
+
 describe("shell chunk: while it loads", () => {
   it("keeps the guard's spinner on a signed-in visit, then frames the page", async () => {
     const chunk = new ScriptedShellChunk("held")
