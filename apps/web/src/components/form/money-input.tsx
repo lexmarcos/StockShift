@@ -5,8 +5,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group"
-
-import { formatAmount, parseBrlToCents } from "../utils/money"
+import { formatAmount, parseBrlToCents } from "@/utils/money"
 
 type MoneyInputProps = Omit<
   ComponentProps<"input">,

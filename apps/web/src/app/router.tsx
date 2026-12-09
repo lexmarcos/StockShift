@@ -74,6 +74,7 @@ export function createRoutes({
                   lazy: () => lazyRoute(() => import("./routes/app/home")),
                 },
                 ...catalogRoutes(),
+                ...inventoryRoutes(),
                 {
                   path: paths.account.root.path,
                   lazy: () =>
@@ -91,11 +92,6 @@ export function createRoutes({
                   path: paths.account.scannerTest.path,
                   lazy: () =>
                     lazyRoute(() => import("./routes/account/scanner-test")),
-                },
-                {
-                  path: paths.account.labelsTest.path,
-                  lazy: () =>
-                    lazyRoute(() => import("./routes/account/labels-test")),
                 },
               ],
             },
@@ -145,6 +141,44 @@ function catalogRoutes(): RouteObject[] {
     {
       path: paths.catalog.categories.path,
       lazy: () => lazyRoute(() => import("./routes/catalog/categories")),
+    },
+  ]
+}
+
+// "Estoque" and Conta › Lojas: each screen its own chunk, like the catalog.
+function inventoryRoutes(): RouteObject[] {
+  return [
+    {
+      path: paths.stock.home.path,
+      lazy: () => lazyRoute(() => import("./routes/inventory/stock-home")),
+    },
+    {
+      path: paths.stock.newEntry.path,
+      lazy: () => lazyRoute(() => import("./routes/inventory/new-entry")),
+    },
+    {
+      path: paths.stock.entries.path,
+      lazy: () => lazyRoute(() => import("./routes/inventory/entries")),
+    },
+    {
+      path: paths.stock.entry.path,
+      lazy: () => lazyRoute(() => import("./routes/inventory/entry")),
+    },
+    {
+      path: paths.stock.unit.path,
+      lazy: () => lazyRoute(() => import("./routes/inventory/unit")),
+    },
+    {
+      path: paths.stock.variant.path,
+      lazy: () => lazyRoute(() => import("./routes/inventory/variant-stock")),
+    },
+    {
+      path: paths.stock.writeOff.path,
+      lazy: () => lazyRoute(() => import("./routes/inventory/write-off")),
+    },
+    {
+      path: paths.account.stores.path,
+      lazy: () => lazyRoute(() => import("./routes/account/stores")),
     },
   ]
 }

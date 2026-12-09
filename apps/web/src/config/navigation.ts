@@ -2,6 +2,7 @@ import {
   Home09Icon,
   PackageIcon,
   UserCircleIcon,
+  WarehouseIcon,
 } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 
@@ -21,28 +22,43 @@ export type NavSection = {
   path: string
   /** Hidden (never disabled) for people without it. */
   permission?: PermissionCode
+  /**
+   * Only for people who reach at least one store (or may create one,
+   * `stores.manage`): a seller in Janduís sees Estoque, someone with no
+   * store has nothing there.
+   */
+  needsStore?: boolean
 }
 
 export const NAV_SECTIONS: readonly NavSection[] = [
   { label: "Início", icon: Home09Icon, path: paths.home.path },
+  {
+    label: "Estoque",
+    icon: WarehouseIcon,
+    path: paths.stock.home.path,
+    needsStore: true,
+  },
   // Everyone signed in reads the catalog; writing needs catalog.manage.
   { label: "Produtos", icon: PackageIcon, path: paths.catalog.products.path },
   { label: "Conta", icon: UserCircleIcon, path: paths.account.root.path },
 ]
 
 /**
- * The sections someone with `permissions` sees, in order.
+ * The sections someone with `permissions` sees, in order; `reachesStore`
+ * says whether they reach a store (or may create one).
  *
- * @example visibleSections(NAV_SECTIONS, user.permissions)
+ * @example visibleSections(NAV_SECTIONS, user.permissions, true)
  */
 export function visibleSections(
   sections: readonly NavSection[],
-  permissions: readonly string[]
+  permissions: readonly string[],
+  reachesStore = false
 ): NavSection[] {
   return sections.filter(
     (section) =>
-      section.permission === undefined ||
-      permissions.includes(section.permission)
+      (section.permission === undefined ||
+        permissions.includes(section.permission)) &&
+      (!section.needsStore || reachesStore)
   )
 }
 

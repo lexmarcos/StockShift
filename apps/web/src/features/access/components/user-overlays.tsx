@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type RefObject } from "react"
+import { useCallback, useId, useRef, useState, type RefObject } from "react"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
 import {
@@ -21,6 +21,7 @@ import {
 import { applyAccessError } from "../utils/apply-access-error"
 import { accessErrorMessage } from "../utils/describe-access-error"
 import { TemporaryPassword } from "./temporary-password"
+import type { ExtraSave, UserEditExtra } from "./user-edit-extra"
 import {
   CreateUserForm,
   EditUserForm,
@@ -91,8 +92,29 @@ export function CreateUserOverlay({
 }
 
 /**
- * "Editar": name and roles; sends only what changed (nothing changed =
- * just close).
+ * The extra section's save step (see `UserEditExtra`), run after the
+ * user's own changes; `pending` while it runs.
+ */
+function useExtraSave() {
+  const step = useRef<ExtraSave | null>(null)
+  const [pending, setPending] = useState(false)
+  const register = useCallback((save: ExtraSave | null) => {
+    step.current = save
+  }, [])
+  const run = async (): Promise<"saved" | "unchanged" | "failed"> => {
+    if (!step.current) return "unchanged"
+    setPending(true)
+    const outcome = await step.current()
+    setPending(false)
+    return outcome
+  }
+  return { register, run, pending }
+}
+
+/**
+ * "Editar": name and roles, plus `extra` (another feature's section, such
+ * as the user's stores); sends only what changed (nothing changed = just
+ * close).
  *
  * @example <EditUserOverlay open user={user} isSelf={false} roles={roles} … />
  */
@@ -100,27 +122,35 @@ export function EditUserOverlay({
   user,
   isSelf,
   roles,
+  extra,
   ...overlay
 }: OverlayTaskProps & {
   user: UserView
   isSelf: boolean
   roles: readonly RoleView[]
+  extra?: UserEditExtra
 }) {
   const formId = useId()
   const form = useEditUserForm(user)
   const notify = useShowToast()
+  const extraSave = useExtraSave()
   const close = () => overlay.onOpenChange(false)
+  const finish = async (userChanged: boolean) => {
+    const outcome = await extraSave.run()
+    if (outcome === "failed") return
+    if (userChanged || outcome === "saved")
+      notify({ tone: "success", title: "Alterações salvas" })
+    close()
+  }
   const update = useUpdateUser({
-    mutationConfig: {
-      onSuccess: () => {
-        notify({ tone: "success", title: "Alterações salvas" })
-        close()
-      },
-    },
+    mutationConfig: { onSuccess: () => void finish(true) },
   })
   const submit = (values: UpdateUserInput) => {
     const changes = userChanges(user, values)
-    if (changes === null) return close()
+    if (changes === null) {
+      void finish(false)
+      return
+    }
     update.mutate(
       { id: user.id, changes },
       { onError: (error) => applyAccessError(form, error, ["display_name"]) }
@@ -134,7 +164,7 @@ export function EditUserOverlay({
       footer={
         <PendingButton
           form={formId}
-          pending={update.isPending}
+          pending={update.isPending || extraSave.pending}
           label="Salvar alterações"
           pendingLabel="Salvando alterações"
         />
@@ -147,6 +177,7 @@ export function EditUserOverlay({
         isSelf={isSelf}
         onSubmit={submit}
       />
+      {extra?.render({ user, register: extraSave.register })}
     </ResponsiveOverlay>
   )
 }

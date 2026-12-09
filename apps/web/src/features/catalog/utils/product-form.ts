@@ -11,8 +11,8 @@ import {
   normalizeBarcode,
   type GtinProblem,
 } from "@/utils/gtin"
+import { formatAmount, moneyErrorMessage, parseBrlToCents } from "@/utils/money"
 
-import { formatAmount, moneyErrorMessage, parseBrlToCents } from "./money"
 import { nameKeyOf } from "./name-key"
 
 // The product form's values and rules. Prices and weights stay text while

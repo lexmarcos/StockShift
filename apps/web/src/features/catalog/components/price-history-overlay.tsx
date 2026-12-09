@@ -2,9 +2,9 @@ import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
 import type { OverlayTaskProps } from "@/components/overlay-task/overlay-task"
 import { ResponsiveOverlay } from "@/components/responsive-overlay/responsive-overlay"
 import { Button } from "@/components/ui/button"
+import { formatBrl } from "@/utils/money"
 
 import { useVariantPrices } from "../api/get-variant-prices"
-import { formatBrl } from "../utils/money"
 
 const WHEN = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "short",

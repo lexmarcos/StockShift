@@ -15,6 +15,7 @@ import { createToasts } from "@/lib/toasts"
 import type { FakeAccessApi } from "@/testing/fake-access-api"
 import { FakeAuthApi } from "@/testing/fake-auth-api"
 import type { FakeCatalogApi } from "@/testing/fake-catalog-api"
+import { FakeInventoryApi } from "@/testing/fake-inventory-api"
 import { FakeMediaQueries } from "@/testing/fake-media-queries"
 import { testServer } from "@/testing/test-server"
 
@@ -38,8 +39,10 @@ const loadShellAlreadyImported = () => Promise.resolve({ default: AppShell })
 
 /**
  * Renders the real app (routes, guards, providers) at `url` against a fake
- * API (`access` adds user and role management, `catalog` the catalog; `loadShell` replaces the
- * signed-in shell's chunk loader), on a fresh query client.
+ * API (`access` adds user and role management, `catalog` the catalog,
+ * `inventory` stores and stock — an empty one by default, so screens that
+ * ask for stores get "none"; `loadShell` replaces the signed-in shell's
+ * chunk loader), on a fresh query client.
  *
  * @example const { user, router } = renderApp("/entrar", { api: new FakeAuthApi() })
  */
@@ -49,16 +52,20 @@ export function renderApp(
     api?: FakeAuthApi
     access?: FakeAccessApi
     catalog?: FakeCatalogApi
+    inventory?: FakeInventoryApi
     device?: Device
     loadShell?: RouteOptions["loadShell"]
   } = {}
 ) {
   const api = options.api ?? new FakeAuthApi()
   const media = installDevice(options.device ?? "phone")
+  const inventory =
+    options.inventory ?? new FakeInventoryApi(api, options.catalog)
   testServer.use(
     ...api.handlers(),
     ...(options.access?.handlers() ?? []),
-    ...(options.catalog?.handlers() ?? [])
+    ...(options.catalog?.handlers() ?? []),
+    ...inventory.handlers()
   )
   const queryClient = createQueryClient({ queries: { retry: false } })
   const loadShell = options.loadShell ?? loadShellAlreadyImported
@@ -71,5 +78,5 @@ export function renderApp(
       <RouterProvider router={router} />
     </AppProvider>
   )
-  return { api, router, user, queryClient, media }
+  return { api, router, user, queryClient, media, inventory }
 }

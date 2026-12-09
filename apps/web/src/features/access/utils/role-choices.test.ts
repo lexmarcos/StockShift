@@ -23,6 +23,12 @@ describe("permissionLabel", () => {
   it("names the known codes in pt-BR", () => {
     expect(permissionLabel("users.manage")).toBe("Gerenciar usuários")
     expect(permissionLabel("roles.manage")).toBe("Gerenciar papéis")
+    expect(permissionLabel("stock.manage")).toBe(
+      "Dar entrada e baixa no estoque"
+    )
+    expect(permissionLabel("stores.manage")).toBe(
+      "Gerenciar lojas, equipes e preços por loja"
+    )
   })
 
   it("shows a code it doesn't know yet as the code", () => {

@@ -1,6 +1,6 @@
+import type { Choice } from "@/components/form/choice-list"
 import type { RoleView } from "@/types/api"
 
-import type { Choice } from "../components/choice-list"
 import { permissionLabel } from "./permission-labels"
 import { isOwnerRole } from "./role-kinds"
 

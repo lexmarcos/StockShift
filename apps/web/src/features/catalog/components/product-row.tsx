@@ -2,8 +2,8 @@ import { Link } from "react-router"
 
 import { paths } from "@/config/paths"
 import type { ProductSummary } from "@/types/api"
+import { formatPriceRange } from "@/utils/money"
 
-import { formatPriceRange } from "../utils/money"
 import { ProductThumb } from "./product-thumb"
 
 /** "Natura · Perfumes", whichever of the two the product has. */

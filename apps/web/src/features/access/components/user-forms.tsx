@@ -9,6 +9,7 @@ import {
 } from "react-hook-form"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
+import { ChoiceList } from "@/components/form/choice-list"
 import { FormField } from "@/components/form/form-field"
 import { FieldGroup } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -18,7 +19,6 @@ import { createUserInputSchema, type CreateUserInput } from "../api/create-user"
 import { updateUserInputSchema, type UpdateUserInput } from "../api/update-user"
 import { ACCESS_MESSAGES } from "../utils/describe-access-error"
 import { roleChoices } from "../utils/role-choices"
-import { ChoiceList } from "./choice-list"
 
 type RolesFieldProps<T extends FieldValues> = {
   control: Control<T>

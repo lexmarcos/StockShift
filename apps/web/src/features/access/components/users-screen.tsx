@@ -20,6 +20,7 @@ import { useRoles } from "../api/get-roles"
 import { useUsers } from "../api/get-users"
 import { useToggleAccess } from "../hooks/use-toggle-access"
 import { accessErrorMessage } from "../utils/describe-access-error"
+import type { UserEditExtra } from "./user-edit-extra"
 import {
   CreateUserOverlay,
   EditUserOverlay,
@@ -130,10 +131,14 @@ function UsersList({
 /**
  * The company's users, with create, edit, disable/enable and new temporary
  * password. Needs `users.manage` (the route checks it; the API enforces it).
+ * `userEditExtra` adds another feature's section to "Editar" (composed in
+ * `app/routes`).
  *
- * @example <UsersScreen />
+ * @example <UsersScreen userEditExtra={storesSection} />
  */
-export function UsersScreen() {
+export function UsersScreen({
+  userEditExtra,
+}: { userEditExtra?: UserEditExtra } = {}) {
   const me = useUser()
   const roles = useRoles()
   const { task, key, start, overlay } = useOverlayTask<UserTask>()
@@ -157,6 +162,7 @@ export function UsersScreen() {
           user={task.user}
           isSelf={task.user.id === me.user_id}
           roles={roleList}
+          extra={userEditExtra}
         />
       )}
       {task?.kind === "reset" && (

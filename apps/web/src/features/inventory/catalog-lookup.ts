@@ -1,0 +1,26 @@
+import type { VariantRef } from "@/types/api"
+
+/** A product in the entry's search results. */
+export type ProductChoice = {
+  id: string
+  name: string
+  brand: string | null
+}
+
+/**
+ * What the inventory screens need from the catalog. A feature can't import
+ * another (CLAUDE.md "Import rules"), so `app/routes` builds this from the
+ * catalog's own endpoints and passes it down.
+ *
+ * @example <EntryScreen catalog={catalogLookup} … />
+ */
+export type CatalogLookup = {
+  /** The variant whose barcode is `code`, or null when no product has it. */
+  findBarcode: (code: string) => Promise<VariantRef | null>
+  /** Products (not archived) matching `text`, a short list. */
+  searchProducts: (text: string) => Promise<ProductChoice[]>
+  /** A product's active variants. */
+  productVariants: (productId: string) => Promise<VariantRef[]>
+  /** Where to register a product with `code`; null without `catalog.manage`. */
+  newProductHref: (code: string) => string | null
+}

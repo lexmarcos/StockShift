@@ -1,6 +1,6 @@
-// Prices are integer cents end to end (the API's `sale_price_cents`). Typed
-// text becomes cents by string surgery, never through a float, so "0,29"
-// is 29 and not 28.999….
+// Prices and costs are integer cents end to end (the API's `*_cents`),
+// shared by the catalog and inventory features. Typed text becomes cents by
+// string surgery, never through a float, so "0,29" is 29 and not 28.999….
 
 const BRL = new Intl.NumberFormat("pt-BR", {
   style: "currency",

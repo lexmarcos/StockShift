@@ -1,10 +1,10 @@
 import { screen, within as findInside } from "@testing-library/react"
 import type { UserEvent } from "@testing-library/user-event"
 
-import { formatBrl } from "@/features/catalog/utils/money"
 import { FakeAuthApi } from "@/testing/fake-auth-api"
 import { FakeCatalogApi } from "@/testing/fake-catalog-api"
 import { renderApp, type Device } from "@/testing/render-app"
+import { formatBrl } from "@/utils/money"
 
 export const MANAGER_EMAIL = "ana@acme.com"
 

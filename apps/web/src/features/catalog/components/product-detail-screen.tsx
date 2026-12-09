@@ -5,6 +5,7 @@ import {
   RepeatIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import type { ReactNode } from "react"
 import { Link } from "react-router"
 
 import {
@@ -26,6 +27,15 @@ import { VariantLabel } from "./variant-label"
 
 type HistoryTask = { variantId: string; subject: string }
 type Start = (task: HistoryTask) => void
+
+/**
+ * What another feature shows on each variation's label (the price in each
+ * store), composed in `app/routes`. `subject` names the variation in words.
+ */
+export type RenderVariantExtra = (
+  variant: Variant,
+  subject: string
+) => ReactNode
 
 function ProductFacts({ product }: { product: Product }) {
   const rows: Array<[string, string]> = []
@@ -90,7 +100,15 @@ function variantActions(
  * Price, weight and barcodes. A simple product: one label, no "variação"
  * anywhere. With variations: one label each, and archived ones below.
  */
-function Pricing({ product, start }: { product: Product; start: Start }) {
+function Pricing({
+  product,
+  start,
+  extra,
+}: {
+  product: Product
+  start: Start
+  extra?: RenderVariantExtra
+}) {
   const canManage = useCanManageCatalog()
   const { toggleVariant, pendingVariantId } = useArchiveActions()
   const active = product.variants.filter((v) => !v.archived)
@@ -107,6 +125,7 @@ function Pricing({ product, start }: { product: Product; start: Start }) {
         <VariantLabel
           variant={only}
           title="Preço de venda"
+          footer={extra?.(only, product.name)}
           actions={
             <Button
               variant="ghost"
@@ -135,6 +154,7 @@ function Pricing({ product, start }: { product: Product; start: Start }) {
           variant={variant}
           title={title}
           pending={pendingVariantId === variant.id}
+          footer={variant.archived ? undefined : extra?.(variant, subject)}
           actions={
             <ActionMenu
               label={`Ações de ${title}`}
@@ -197,11 +217,18 @@ function ArchiveSection({ product }: { product: Product }) {
 
 /**
  * One product: photos, facts, prices as shelf labels with their history,
- * and (with `catalog.manage`) edit and archive.
+ * and (with `catalog.manage`) edit and archive. `renderVariantExtra` adds
+ * to each active variation's label (the inventory's price per store).
  *
- * @example <ProductDetailScreen product={product} />
+ * @example <ProductDetailScreen product={product} renderVariantExtra={storePrices} />
  */
-export function ProductDetailScreen({ product }: { product: Product }) {
+export function ProductDetailScreen({
+  product,
+  renderVariantExtra,
+}: {
+  product: Product
+  renderVariantExtra?: RenderVariantExtra
+}) {
   const canManage = useCanManageCatalog()
   const { task, key, start, overlay } = useOverlayTask<HistoryTask>()
   return (
@@ -227,7 +254,7 @@ export function ProductDetailScreen({ product }: { product: Product }) {
     >
       <ProductPhotos photos={product.photos} productName={product.name} />
       <ProductFacts product={product} />
-      <Pricing product={product} start={start} />
+      <Pricing product={product} start={start} extra={renderVariantExtra} />
       {canManage && <ArchiveSection product={product} />}
       {task && <PriceHistoryOverlay key={key} {...overlay} {...task} />}
     </Page>

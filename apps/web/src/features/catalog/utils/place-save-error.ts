@@ -2,6 +2,7 @@ import type { Path, UseFormReturn } from "react-hook-form"
 
 import { ApiError } from "@/lib/api-client"
 import { gtin14, normalizeBarcode } from "@/utils/gtin"
+import { parseBrlToCents } from "@/utils/money"
 
 import { findBarcode } from "../api/find-barcode"
 import {
@@ -10,7 +11,6 @@ import {
   describeCatalogError,
   type CatalogField,
 } from "./describe-catalog-error"
-import { parseBrlToCents } from "./money"
 import { nameKeyOf } from "./name-key"
 import type { ProductFormValues, VariantFormValues } from "./product-form"
 
