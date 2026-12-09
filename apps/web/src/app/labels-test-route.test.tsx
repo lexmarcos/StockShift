@@ -26,7 +26,7 @@ describe("/conta/etiquetas (temporary label test page)", () => {
     expect(
       await screen.findByRole("heading", { name: "Testar etiquetas" })
     ).toBeVisible()
-    expect(screen.getByText("7K3 QX9A")).toBeVisible()
+    expect(screen.getByText("7K3 QX9M")).toBeVisible()
     expect(screen.getByRole("link", { name: "Testar leitor" })).toHaveAttribute(
       "href",
       "/conta/leitor"

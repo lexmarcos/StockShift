@@ -7,7 +7,7 @@ import { renderPdf } from "@/lib/label-pdf"
 import { encodeQr } from "@/lib/qr-code"
 
 const LABEL = {
-  code: "7K3QX9A",
+  code: "7K3QX9M",
   productName: "Loção Hidratante Açaí",
   expiresOn: "2027-03-31",
 }
@@ -81,7 +81,7 @@ describe("renderPdf", () => {
 
     // Two labels: two QR paths, each closed by a single fill.
     expect(page?.match(/ re\n(?:[^\n]* re\n)*[^\n]* re\nf\n/g)).toHaveLength(2)
-    expect(page).toContain("(7K3 QX9A) Tj")
+    expect(page).toContain("(7K3 QX9M) Tj")
     expect(page).toContain("(Val. 03/27) Tj")
   })
 

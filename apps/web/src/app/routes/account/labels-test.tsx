@@ -15,37 +15,37 @@ import { paths } from "@/config/paths"
 /** Made-up codes (valid characters, no real check character): never in stock. */
 const TEST_LABELS: readonly PrintableLabel[] = [
   {
-    code: "7K3QX9A",
+    code: "7K3QX9M",
     productName: "Kaiak Aventura",
     variantLabel: "Desodorante colônia 100 ml",
     expiresOn: "2027-03-31",
     lotCode: "L2201A",
   },
   {
-    code: "ABCDEFG",
+    code: "ABCDEFX",
     productName: "Loção hidratante Ekos Açaí",
     variantLabel: "400 ml",
     expiresOn: "2026-11-30",
   },
   {
-    code: "HJKMNPQ",
+    code: "HJKMNP9",
     productName: "Malbec Gold",
     expiresOn: "2028-01-15",
     lotCode: "MB0925",
   },
   {
-    code: "RSTUVWX",
+    code: "RSTUVWK",
     productName: "Batom matte Rosé Quartzo",
     variantLabel: "3,6 g",
   },
   {
-    code: "2345678",
+    code: "234567Q",
     productName: "Óleo trifásico Ekos Maracujá",
     variantLabel: "200 ml",
     expiresOn: "2027-08-01",
   },
   {
-    code: "YZ9876K",
+    code: "YZ9876W",
     productName: "Perfume Eudora Siàge",
     expiresOn: "2029-12-31",
   },

@@ -22,13 +22,13 @@ beforeAll(preloadLabelChunks)
 
 const LABELS: PrintableLabel[] = [
   {
-    code: "7K3QX9A",
+    code: "7K3QX9M",
     productName: "Kaiak Aventura",
     variantLabel: "100 ml",
     expiresOn: "2027-03-31",
   },
-  { code: "ABCDEFG", productName: "Loção Ekos Açaí" },
-  { code: "HJKMNPQ", productName: "Malbec Gold", lotCode: "MB0925" },
+  { code: "ABCDEFX", productName: "Loção Ekos Açaí" },
+  { code: "HJKMNP9", productName: "Malbec Gold", lotCode: "MB0925" },
 ]
 
 function asDesktop() {

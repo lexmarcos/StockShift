@@ -16,14 +16,17 @@ import {
   planSheets,
   withCopies,
 } from "@/components/labels/sheet-plan"
+import { withCheckCharacter } from "@/components/labels/unit-code"
 import { inkBounds, type DrawnPage, type MmRect } from "@/lib/page-drawing"
 import { encodeQr } from "@/lib/qr-code"
 
-const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+const ALPHABET = "23456789ABCDEFXHJKMNP9RSTUVWKYZ"
 
 function labels(count: number): PrintableLabel[] {
   return Array.from({ length: count }, (_, i) => ({
-    code: `AAA${ALPHABET[Math.floor(i / 31) % 31]}${ALPHABET[i % 31]}22`,
+    code: withCheckCharacter(
+      `AAA${ALPHABET[Math.floor(i / 31) % 31]}${ALPHABET[i % 31]}2`
+    ),
     productName: "Loção Hidratante Tododia Algodão",
     variantLabel: "400 ml",
     expiresOn: "2027-03-31",
@@ -107,11 +110,13 @@ describe("planSheets", () => {
   })
 
   it("refuses a code that can't be one", () => {
-    const bad = [{ code: "7K3QX9O", productName: "x" }]
+    const bad = [{ code: "7K3QX9A", productName: "x" }]
 
     expect(() =>
       planSheets({ labels: bad, layout, skip: 0, copies: 1 }, encodeQr)
-    ).toThrow(/"7K3QX9O" is not 7 characters of/)
+    ).toThrow(
+      /"7K3QX9A" is not 7 characters of .* with a valid check character/
+    )
   })
 
   it("plans no page for no labels", () => {

@@ -22,7 +22,7 @@ export const QR_ERROR_CORRECTION = "Q"
  * Encodes `payload` (alphanumeric mode when it fits: uppercase, digits,
  * `:`) at error correction Q.
  *
- * @example encodeQr("SS1:7K3QX9A").size // 21
+ * @example encodeQr("SS1:7K3QX9M").size // 21
  */
 export function encodeQr(payload: string): QrSymbol {
   const symbol = generate(payload, {

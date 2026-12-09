@@ -23,7 +23,7 @@ import { groupUnitCode } from "./unit-code"
 
 /** What a label shows. Product text and expiry print when there is room. */
 export type PrintableLabel = {
-  /** The unit code, e.g. "7K3QX9A"; the QR carries "SS1:7K3QX9A". */
+  /** The unit code, e.g. "7K3QX9M"; the QR carries "SS1:7K3QX9M". */
   code: string
   productName: string
   variantLabel?: string | null
@@ -87,7 +87,7 @@ export function qrPlacement(
 /**
  * Dark modules as rectangles, one per horizontal run (fewer shapes, same ink).
  *
- * @example qrRects(encodeQr("SS1:7K3QX9A"), { x: 2, y: 2, width: 10.5, height: 10.5 })
+ * @example qrRects(encodeQr("SS1:7K3QX9M"), { x: 2, y: 2, width: 10.5, height: 10.5 })
  */
 export function qrRects(symbol: QrSymbol, box: MmRect): MmRect[] {
   const module = box.width / symbol.size
@@ -209,7 +209,7 @@ function textOp(text: string, x: number, y: number, style: TextStyle): DrawOp {
 /**
  * Everything one label draws, offset to its slot on the page.
  *
- * @example drawLabel(label, layout.design, layout.label, encodeQr("SS1:7K3QX9A"), { x: 8, y: 13.5 })
+ * @example drawLabel(label, layout.design, layout.label, encodeQr("SS1:7K3QX9M"), { x: 8, y: 13.5 })
  */
 export function drawLabel(
   label: PrintableLabel,

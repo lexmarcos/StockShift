@@ -22,9 +22,9 @@ import { preloadLabelChunks } from "@/testing/preload-label-chunks"
 beforeAll(preloadLabelChunks)
 
 const LABELS: PrintableLabel[] = [
-  { code: "7K3QX9A", productName: "Kaiak", expiresOn: "2027-03-31" },
-  { code: "ABCDEFG", productName: "Loção Ekos Açaí" },
-  { code: "HJKMNPQ", productName: "Malbec" },
+  { code: "7K3QX9M", productName: "Kaiak", expiresOn: "2027-03-31" },
+  { code: "ABCDEFX", productName: "Loção Ekos Açaí" },
+  { code: "HJKMNP9", productName: "Malbec" },
 ]
 
 describe("LabelPreview", () => {
@@ -48,7 +48,7 @@ describe("LabelPreview", () => {
       .filter((text) => /^[A-Z0-9]{3,4}$/.test(text ?? ""))
 
     expect(svg.querySelectorAll("path")).toHaveLength(3)
-    expect(codes).toEqual(["7K3", "QX9A", "ABC", "DEFG", "HJK", "MNPQ"])
+    expect(codes).toEqual(["7K3", "QX9M", "ABC", "DEFX", "HJK", "MNP9"])
   })
 
   it("outlines every position and shades the ones already used", () => {
@@ -86,11 +86,15 @@ describe("PrintLabels with labels it can't print", () => {
 
   it.each([
     [
-      { code: "SS1:7K3QX9A", productName: "Kaiak" },
-      "O código “SS1:7K3QX9A” não é um código de etiqueta.",
+      { code: "SS1:7K3QX9M", productName: "Kaiak" },
+      "O código “SS1:7K3QX9M” não é um código de etiqueta válido.",
     ],
     [
-      { code: "7K3QX9A", productName: "Kaiak", expiresOn: "31/03/2027" },
+      { code: "7K3QX9A", productName: "Kaiak" },
+      "O código “7K3QX9A” não é um código de etiqueta válido.",
+    ],
+    [
+      { code: "7K3QX9M", productName: "Kaiak", expiresOn: "31/03/2027" },
       "A validade de Kaiak (“31/03/2027”) não é uma data.",
     ],
   ])("explains instead of crashing (%o)", async (label, message) => {

@@ -7,30 +7,53 @@ import {
 import { browserPdfDelivery } from "@/components/labels/pdf-delivery"
 import {
   groupUnitCode,
-  isUnitCodeShape,
+  isUnitCode,
   unitQrPayload,
+  UNIT_CODE_ALPHABET,
+  withCheckCharacter,
 } from "@/components/labels/unit-code"
 import { parseWholeNumber } from "@/components/labels/use-label-options"
 import unused, { Canvg } from "@/lib/jspdf-unused-modules"
+import { seededRandom } from "@/testing/seeded-random"
 
 describe("unit codes", () => {
-  it("accepts 7 characters of the unambiguous alphabet only", () => {
-    expect(isUnitCodeShape("7K3QX9A")).toBe(true)
-    expect(isUnitCodeShape("7K3QX9")).toBe(false)
-    expect(isUnitCodeShape("7K3QX9O")).toBe(false)
-    expect(isUnitCodeShape("7k3qx9a")).toBe(false)
-    expect(isUnitCodeShape("1K3QX9A")).toBe(false)
+  // The API's own example (crates/inventory/domain/src/code.rs).
+  it("accepts 7 alphabet characters with the right check character", () => {
+    expect(isUnitCode("7K3QX9M")).toBe(true)
+    expect(isUnitCode("7K3QX9A")).toBe(false)
+    expect(isUnitCode("7K3QX9")).toBe(false)
+    expect(isUnitCode("7K3QX9O")).toBe(false)
+    expect(isUnitCode("7k3qx9m")).toBe(false)
   })
 
-  it("prefixes the QR payload so the scanner knows our labels", () => {
-    expect(unitQrPayload("7K3QX9A")).toBe("SS1:7K3QX9A")
-    expect(() => unitQrPayload("SS1:7K3QX9A")).toThrow(
-      /"SS1:7K3QX9A" is not 7 characters/
+  it("completes any 6 characters and catches any one changed character (seeded)", () => {
+    const next = seededRandom(31)
+    const pick = () => UNIT_CODE_ALPHABET.charAt(Math.floor(next() * 31))
+    for (let i = 0; i < 200; i += 1) {
+      const code = withCheckCharacter(Array.from({ length: 6 }, pick).join(""))
+      const at = Math.floor(next() * 7)
+      const shift = 1 + Math.floor(next() * 30)
+      const index = (UNIT_CODE_ALPHABET.indexOf(code.charAt(at)) + shift) % 31
+      const typo = `${code.slice(0, at)}${UNIT_CODE_ALPHABET.charAt(index)}${code.slice(at + 1)}`
+
+      expect(isUnitCode(code)).toBe(true)
+      expect(isUnitCode(typo)).toBe(false)
+    }
+    expect(() => withCheckCharacter("7K3QX")).toThrow(
+      /"7K3QX" is not 6 characters/
     )
   })
 
+  it("prefixes the QR payload so the scanner knows our labels", () => {
+    expect(unitQrPayload("7K3QX9M")).toBe("SS1:7K3QX9M")
+    expect(() => unitQrPayload("SS1:7K3QX9M")).toThrow(
+      /"SS1:7K3QX9M" is not 7 characters/
+    )
+    expect(() => unitQrPayload("7K3QX9A")).toThrow(/valid check character/)
+  })
+
   it("groups 3 + 4 for reading", () => {
-    expect(groupUnitCode("7K3QX9A")).toEqual(["7K3", "QX9A"])
+    expect(groupUnitCode("7K3QX9M")).toEqual(["7K3", "QX9M"])
   })
 })
 

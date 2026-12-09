@@ -16,7 +16,7 @@ export type LabelDesign = {
   quietModules: number
   /** Text and the symbol stay this far inside the label (feed drift, scissors). */
   marginMm: number
-  /** The unit code: one line ("7K3 QX9A") or two ("7K3" over "QX9A"). */
+  /** The unit code: one line ("7K3 QX9M") or two ("7K3" over "QX9M"). */
   code: { sizePt: number; lines: 1 | 2 }
   /** Product + variant, wrapped onto at most this many lines. */
   productLines: number

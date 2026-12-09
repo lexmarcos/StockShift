@@ -46,10 +46,10 @@ function levelOf(symbol: QrSymbol): string {
 
 describe("encodeQr", () => {
   it("fits a unit payload in version 1 (21 × 21 modules)", () => {
-    expect(encodeQr("SS1:7K3QX9A").size).toBe(21)
+    expect(encodeQr("SS1:7K3QX9M").size).toBe(21)
   })
 
-  it.each(["SS1:7K3QX9A", "SS1:2345678", "SS1:ZZZZZZZ"])(
+  it.each(["SS1:7K3QX9M", "SS1:234567Q", "SS1:ZZZZZZ5"])(
     "encodes %s at error correction Q",
     (payload) => {
       expect(levelOf(encodeQr(payload))).toBe("Q")
@@ -58,11 +58,11 @@ describe("encodeQr", () => {
 
   it("reads its own format bits (the check above can tell levels apart)", () => {
     expect(formatWord(LEVEL_BITS.M, 5)).not.toBe(formatWord(LEVEL_BITS.Q, 5))
-    expect(readFormatWord(encodeQr("SS1:7K3QX9A"))).toBeGreaterThan(0)
+    expect(readFormatWord(encodeQr("SS1:7K3QX9M"))).toBeGreaterThan(0)
   })
 
   it("draws the finder pattern's dark corner", () => {
-    const symbol = encodeQr("SS1:7K3QX9A")
+    const symbol = encodeQr("SS1:7K3QX9M")
 
     expect(symbol.isDark(0, 0)).toBe(true)
     expect(symbol.isDark(7, 7)).toBe(false)

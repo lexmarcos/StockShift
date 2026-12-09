@@ -34,7 +34,7 @@ describe("textWidthMm", () => {
   )
 
   it("measures Courier as 0.6 em per character", () => {
-    expect(textWidthMm("7K3 QX9A", "code", 10)).toBeCloseTo(8 * 6 * MM_PER_PT)
+    expect(textWidthMm("7K3 QX9M", "code", 10)).toBeCloseTo(8 * 6 * MM_PER_PT)
   })
 
   it("refuses a character the fonts can't print, naming it", () => {

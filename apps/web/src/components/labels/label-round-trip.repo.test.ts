@@ -18,6 +18,7 @@ import {
   type LabelLayout,
 } from "@/components/labels/label-layouts"
 import { planSheets } from "@/components/labels/sheet-plan"
+import { withCheckCharacter } from "@/components/labels/unit-code"
 import {
   createBarcodeDecoder,
   type BarcodeDecoder,
@@ -105,11 +106,13 @@ beforeAll(async () => {
   decoder = found
 })
 
-const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+const ALPHABET = "23456789ABCDEFXHJKMNP9RSTUVWKYZ"
 
 function labels(count: number): PrintableLabel[] {
   return Array.from({ length: count }, (_, i) => ({
-    code: `7K${ALPHABET[Math.floor(i / 31) % 31]}${ALPHABET[i % 31]}QX9`,
+    code: withCheckCharacter(
+      `7K${ALPHABET[Math.floor(i / 31) % 31]}${ALPHABET[i % 31]}QX`
+    ),
     productName: "Desodorante Colônia Kaiak Aventura",
     variantLabel: "100 ml",
     lotCode: "L2201A",
@@ -174,7 +177,7 @@ describe.each(Object.values(LABEL_LAYOUTS))(
 describe("error correction Q on a tiny label", () => {
   const layout = LABEL_LAYOUTS["pimaco-a4249"]
   const label: PrintableLabel = {
-    code: "7K3QX9A",
+    code: "7K3QX9M",
     productName: "Kaiak",
     expiresOn: "2027-03-31",
   }
@@ -195,7 +198,7 @@ describe("error correction Q on a tiny label", () => {
     [13, 9],
     [15, 15],
   ])(
-    "reads SS1:7K3QX9A through an ink blot at module %i,%i",
+    "reads SS1:7K3QX9M through an ink blot at module %i,%i",
     async (column, row) => {
       const [page] = planSheets(
         { labels: [label], layout, skip: 0, copies: 1 },
@@ -210,7 +213,7 @@ describe("error correction Q on a tiny label", () => {
 
       expect(
         await readPayloads(rasterizePage(page, region, 12, { blots: [blot] }))
-      ).toEqual(["SS1:7K3QX9A"])
+      ).toEqual(["SS1:7K3QX9M"])
     }
   )
 })

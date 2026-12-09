@@ -14,14 +14,14 @@ const ALL = Object.values(LABEL_LAYOUTS)
 
 /** As much text as a label can get: long names, expiry and lot. */
 const WORST: PrintableLabel = {
-  code: "WWWWWWW",
+  code: "WWWWWWE",
   productName: "Desodorante Colônia Kaiak Aventura Masculino Edição Limitada",
   variantLabel: "Refil econômico 100 ml",
   lotCode: "LOTE-2201-ABCDEF",
   expiresOn: "2027-12-31",
 }
 
-const SYMBOL = encodeQr("SS1:WWWWWWW")
+const SYMBOL = encodeQr("SS1:WWWWWWE")
 const EPSILON = 1e-9
 
 function inside(box: MmRect, outer: MmRect): boolean {
@@ -62,7 +62,7 @@ describe.each(ALL)("$id label", (layout) => {
   }
 
   it("prints the whole code, grouped, in the code font", () => {
-    expect(texts(ops, "code").join(" ")).toBe("WWW WWWW")
+    expect(texts(ops, "code").join(" ")).toBe("WWW WWWE")
   })
 
   it("still has room for the product and the expiry", () => {
@@ -149,13 +149,13 @@ describe("short content", () => {
   it("prints only the code and product when there is no expiry or lot", () => {
     const layout = LABEL_LAYOUTS["pimaco-a4251"]
     const ops = drawLabel(
-      { code: "7K3QX9A", productName: "Malbec" },
+      { code: "7K3QX9M", productName: "Malbec" },
       layout.design,
       layout.label,
       SYMBOL,
       { x: 0, y: 0 }
     )
 
-    expect(texts(ops)).toEqual(["7K3 QX9A", "Malbec"])
+    expect(texts(ops)).toEqual(["7K3 QX9M", "Malbec"])
   })
 })

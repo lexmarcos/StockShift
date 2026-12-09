@@ -72,7 +72,7 @@ function advance(character: string, font: PageFont): number {
 /**
  * Width of a printable line in millimetres.
  *
- * @example textWidthMm("7K3 QX9A", "code", 9) // 8 × 0.6 em × 9 pt ≈ 15.2 mm
+ * @example textWidthMm("7K3 QX9M", "code", 9) // 8 × 0.6 em × 9 pt ≈ 15.2 mm
  */
 export function textWidthMm(
   text: string,

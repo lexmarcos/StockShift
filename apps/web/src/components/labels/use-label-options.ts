@@ -11,7 +11,7 @@ import {
 import { isExpiryDate } from "./label-text"
 import { rememberedLayoutId, rememberLayoutId } from "./layout-memory"
 import type { QrEncode, SheetRequest } from "./sheet-plan"
-import { isUnitCodeShape } from "./unit-code"
+import { isUnitCode } from "./unit-code"
 
 // The overlay's choices (sheet, positions already used, copies) and the
 // sheet request they make, or what's wrong with them.
@@ -106,9 +106,9 @@ function labelsProblem(
     const format = new Intl.NumberFormat("pt-BR")
     return `São ${format.format(total)} etiquetas; o máximo por PDF é ${format.format(MAX_LABELS_PER_PDF)}. Diminua as cópias ou imprima em partes.`
   }
-  const badCode = labels.find((label) => !isUnitCodeShape(label.code))
+  const badCode = labels.find((label) => !isUnitCode(label.code))
   if (badCode) {
-    return `O código “${badCode.code}” não é um código de etiqueta. Nenhuma etiqueta foi gerada.`
+    return `O código “${badCode.code}” não é um código de etiqueta válido. Nenhuma etiqueta foi gerada.`
   }
   const badExpiry = labels.find(
     (label) => label.expiresOn && !isExpiryDate(label.expiresOn)
