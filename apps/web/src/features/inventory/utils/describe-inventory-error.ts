@@ -78,7 +78,7 @@ export function inventoryErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return apiErrorMessage(error)
   const conflict = unitConflict(error)
   if (conflict)
-    return `A unidade ${conflict.code} não pode sair (${unitConflictWords(conflict.reason)}). Tire-a da lista e tente de novo.`
+    return `A unidade ${conflict.code} não pode sair (${unitConflictWords(conflict.reason)}).`
   if (error.status === 404) return NOT_FOUND
   if (error.status === 403)
     return "Você não tem permissão para isso. Peça a quem administra a conta."

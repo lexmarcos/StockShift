@@ -17,7 +17,10 @@ import { formatMoment } from "../utils/dates"
 import { companyToday, expiryText, formatDay } from "../utils/expiry"
 import { readUnitLabel } from "../utils/read-unit-label"
 import { variantTitle } from "../utils/variant-words"
-import { unitStatusWords } from "../utils/write-off-reasons"
+import {
+  unitStatusWords,
+  writeOffReasonWords,
+} from "../utils/write-off-reasons"
 import { QueryPage } from "./query-page"
 import { WriteOffOverlay } from "./write-off-overlay"
 
@@ -92,6 +95,8 @@ function History({ history }: { history: readonly Movement[] }) {
             >
               <span className="text-base font-medium">
                 {MOVEMENT_WORDS[movement.kind]}
+                {movement.reason &&
+                  ` (${writeOffReasonWords(movement.reason)})`}
                 {store && ` · ${store.name}`}
               </span>
               <span className="text-sm text-muted-foreground tabular-nums">

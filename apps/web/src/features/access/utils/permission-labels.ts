@@ -5,6 +5,8 @@ const PERMISSION_LABELS: Readonly<Record<string, string>> = {
   "users.manage": "Gerenciar usuários",
   "roles.manage": "Gerenciar papéis",
   "catalog.manage": "Gerenciar produtos, marcas e categorias",
+  "stock.manage": "Dar entrada e baixa no estoque",
+  "stores.manage": "Gerenciar lojas, equipes e preços por loja",
 }
 
 /**

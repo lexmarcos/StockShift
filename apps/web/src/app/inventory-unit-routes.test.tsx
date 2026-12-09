@@ -110,6 +110,7 @@ describe.each(DEVICES)("Dar baixa on one unit (%s)", (device) => {
       reason: "damaged",
       note: null,
     })
+    expect(await screen.findByText("Baixa (Avariado) · Natal")).toBeVisible()
     await waitFor(() =>
       expect(
         within(

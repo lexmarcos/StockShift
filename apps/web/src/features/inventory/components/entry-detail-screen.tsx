@@ -14,7 +14,7 @@ import { entryLabels, labelsFileName } from "../utils/labels"
 import { unitCount, variantTitle } from "../utils/variant-words"
 import { QueryPage } from "./query-page"
 
-const BACK = { to: paths.stock.home.getHref(), label: "Estoque" }
+const BACK = { to: paths.stock.entries.getHref(), label: "Entradas" }
 
 function ItemRow({ item, today }: { item: EntryItemView; today: string }) {
   const lot = [

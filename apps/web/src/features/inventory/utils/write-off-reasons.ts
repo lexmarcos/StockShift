@@ -15,6 +15,15 @@ export const WRITE_OFF_REASONS: ReadonlyArray<{
   { value: "other", label: "Outro" },
 ]
 
+/**
+ * A write-off reason in her words.
+ *
+ * @example writeOffReasonWords("own_use") // "Uso próprio"
+ */
+export function writeOffReasonWords(reason: WriteOffReason): string {
+  return WRITE_OFF_REASONS.find((r) => r.value === reason)?.label ?? reason
+}
+
 const STATUS_WORDS: Record<UnitStatusView, string> = {
   in_stock: "Em estoque",
   in_transit: "Em transferência",
@@ -31,6 +40,9 @@ export function unitStatusWords(status: UnitStatusView): string {
   return STATUS_WORDS[status]
 }
 
+/** The API's `MAX_NOTE_CHARS` for a write-off's (or an entry's) note. */
+export const MAX_NOTE_LENGTH = 500
+
 /**
  * The fields' problems, for the confirm button.
  *
@@ -43,5 +55,7 @@ export function writeOffProblems(value: WriteOffChoice): {
   if (value.reason === null) return { reason: "Escolha o motivo da baixa." }
   if (value.reason === "other" && value.note.trim() === "")
     return { note: "Escreva o motivo da baixa." }
+  if (Array.from(value.note.trim()).length > MAX_NOTE_LENGTH)
+    return { note: `Observação com no máximo ${MAX_NOTE_LENGTH} caracteres.` }
   return {}
 }

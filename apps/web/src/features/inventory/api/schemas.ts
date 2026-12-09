@@ -3,6 +3,7 @@ import { z } from "zod"
 import type {
   Entry,
   EntryItemView,
+  EntryPage,
   Lot,
   Movement,
   UserRef,
@@ -94,6 +95,21 @@ export const entrySchema: z.ZodType<Entry> = z.object({
   created_by: personSchema,
   note: z.string().nullable(),
   items: z.array(entryItemSchema),
+})
+
+export const entryPageSchema: z.ZodType<EntryPage> = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      store: storeRefSchema,
+      created_at: z.string(),
+      created_by: personSchema,
+      note: z.string().nullable(),
+      item_count: z.number().int(),
+      unit_count: z.number().int(),
+    })
+  ),
+  next_cursor: z.string().nullable(),
 })
 
 const movementSchema: z.ZodType<Movement> = z.object({

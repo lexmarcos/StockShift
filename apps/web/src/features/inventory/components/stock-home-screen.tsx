@@ -1,4 +1,5 @@
 import {
+  DeliveryBox01Icon,
   PackageReceiveIcon,
   PackageRemoveIcon,
   Search01Icon,
@@ -120,7 +121,7 @@ function NewEntryLink() {
  * "Estoque": which store (remembered; "Todas as lojas" with two or more),
  * search and "Vence em breve", the variants in stock, and the day's
  * actions — "Dar entrada" (the primary one, at the bottom on phones),
- * "Ler etiqueta" and "Dar baixa em várias".
+ * "Ler etiqueta", "Dar baixa em várias" and "Entradas" (to reprint labels).
  *
  * @example <StockHomeScreen catalog={catalogLookup} />
  */
@@ -166,6 +167,17 @@ export function StockHomeScreen({ catalog }: { catalog: CatalogLookup }) {
               Dar baixa em várias
             </Link>
           )}
+          <Link
+            to={paths.stock.entries.getHref()}
+            className={buttonVariants({ variant: "outline", size: "lg" })}
+          >
+            <HugeiconsIcon
+              icon={DeliveryBox01Icon}
+              data-icon="inline-start"
+              aria-hidden
+            />
+            Entradas
+          </Link>
         </div>
       </div>
       <div className="flex flex-col gap-3">

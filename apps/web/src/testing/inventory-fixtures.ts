@@ -115,6 +115,7 @@ export function openInventory(
 export async function preloadInventoryRoutes(): Promise<void> {
   await Promise.all([
     import("@/app/routes/inventory/new-entry"),
+    import("@/app/routes/inventory/entries"),
     import("@/app/routes/inventory/entry"),
     import("@/app/routes/inventory/unit"),
     import("@/app/routes/inventory/stock-home"),

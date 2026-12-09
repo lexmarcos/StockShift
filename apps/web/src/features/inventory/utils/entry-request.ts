@@ -7,10 +7,7 @@ import {
   type EntryDraft,
 } from "./entry-draft"
 
-/**
- * RECONCILE AT MERGE: the contract doesn't cap the lot code; 60 is the
- * catalog's limit for short names. Follow the API's once it's known.
- */
+/** The API's `MAX_LOT_CODE_CHARS` (inventory domain, same as catalog names). */
 export const MAX_LOT_CODE_LENGTH = 60
 
 export type ItemProblems = Partial<
@@ -42,11 +39,20 @@ export function itemProblems(item: DraftItem): ItemProblems {
     item.quantity > MAX_ITEM_QUANTITY
   )
     problems.quantity = `Quantidade de 1 a ${MAX_ITEM_QUANTITY}.`
-  if (item.lotCode.trim().length > MAX_LOT_CODE_LENGTH)
+  if (Array.from(item.lotCode.trim()).length > MAX_LOT_CODE_LENGTH)
     problems.lotCode = `Lote com no máximo ${MAX_LOT_CODE_LENGTH} caracteres.`
-  if (item.expiresOn !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(item.expiresOn))
+  if (item.expiresOn !== "" && !expiryInRange(item.expiresOn))
     problems.expiresOn = "Data de validade inválida."
   return problems
+}
+
+/** The API's `parse_expiry`: `YYYY-MM-DD`, 2000-01-01..2199-12-31. */
+function expiryInRange(value: string): boolean {
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    value >= "2000-01-01" &&
+    value <= "2199-12-31"
+  )
 }
 
 /** Whether every line is ready to send. */

@@ -121,7 +121,11 @@ function BatchForm({
         {list.notice && <ErrorAlert message={list.notice} />}
         {writeOff.mutation.isError && (
           <ErrorAlert
-            message={inventoryErrorMessage(writeOff.mutation.error)}
+            message={
+              conflict
+                ? `${inventoryErrorMessage(writeOff.mutation.error)} Tire-a da lista e tente de novo.`
+                : inventoryErrorMessage(writeOff.mutation.error)
+            }
           />
         )}
         {blockedCount > 0 && !writeOff.mutation.isError && (

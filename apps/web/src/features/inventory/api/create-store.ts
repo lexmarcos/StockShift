@@ -9,7 +9,7 @@ import {
   type InventoryMutationConfig,
 } from "./use-inventory-mutation"
 
-/** RECONCILE AT MERGE: assumed like catalog names (the contract gives no limit). */
+/** Store names follow the catalog's name rule in the API (`CatalogName`): 1..60. */
 export const MAX_STORE_NAME_LENGTH = 60
 
 export const storeNameInputSchema = z.object({

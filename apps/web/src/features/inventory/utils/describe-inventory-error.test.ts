@@ -84,11 +84,9 @@ describe("inventoryErrorMessage", () => {
       inventoryErrorMessage(
         apiError(409, "unit 7K3QX9M can't be written off: already sold")
       )
-    ).toBe(
-      "A unidade 7K3QX9M não pode sair (já vendida). Tire-a da lista e tente de novo."
-    )
+    ).toBe("A unidade 7K3QX9M não pode sair (já vendida).")
     expect(inventoryErrorMessage(apiError(404, "unit 7K3QX9M not found"))).toBe(
-      "A unidade 7K3QX9M não pode sair (não encontrada). Tire-a da lista e tente de novo."
+      "A unidade 7K3QX9M não pode sair (não encontrada)."
     )
   })
 

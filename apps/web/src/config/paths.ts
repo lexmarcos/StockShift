@@ -70,6 +70,10 @@ export const paths = {
       path: "/estoque/entrada",
       getHref: (): string => "/estoque/entrada",
     },
+    entries: {
+      path: "/estoque/entradas",
+      getHref: (): string => "/estoque/entradas",
+    },
     entry: {
       path: "/estoque/entradas/:entryId",
       /** @example paths.stock.entry.getHref("e-1") // "/estoque/entradas/e-1" */

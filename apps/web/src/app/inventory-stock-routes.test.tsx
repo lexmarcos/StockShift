@@ -168,6 +168,38 @@ async function readCode(code: string) {
   return app
 }
 
+describe("Entradas", () => {
+  it("lists the entries newest first and opens one to print its labels again", async () => {
+    const app = openInventory("/estoque", "phone", stockedSession())
+    await app.user.click(await screen.findByRole("link", { name: "Entradas" }))
+
+    const list = await screen.findByRole("list", { name: "Entradas" })
+    const entries = within(list).getAllByRole("link")
+    expect(entries).toHaveLength(3)
+    expect(within(entries[0]).getByText("5 unidades")).toBeVisible()
+    expect(within(entries[0]).getByText("1 produto")).toBeVisible()
+    expect(within(entries[2]).getByText("3 unidades")).toBeVisible()
+    await app.user.click(entries[1])
+
+    expect(
+      await screen.findByRole("button", { name: "Imprimir etiquetas" })
+    ).toBeVisible()
+    expect(screen.getByRole("link", { name: /Entradas/ })).toBeVisible()
+  })
+
+  it("shows a member only her stores' entries", async () => {
+    openInventory(
+      "/estoque/entradas",
+      "desktop",
+      stockedSession({ owner: false, memberOf: ["Janduís"], permissions: [] })
+    )
+
+    const list = await screen.findByRole("list", { name: "Entradas" })
+    expect(within(list).getAllByRole("link")).toHaveLength(1)
+    expect(within(list).getByText(/^Janduís/)).toBeVisible()
+  })
+})
+
 describe("Ler etiqueta", () => {
   it("opens the unit of one of our labels", async () => {
     const session = stockedSession()

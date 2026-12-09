@@ -8,8 +8,8 @@ import { storePriceSchema } from "./schemas"
 
 /**
  * `GET /stores/{id}/prices?variant_ids=a,b`: the effective price of each
- * variant in the store. RECONCILE AT MERGE: the list goes comma-separated
- * (the contract writes `variant_ids=…`); follow the API's encoding.
+ * variant in the store, in the order asked. At most 200 ids per call (the
+ * API's `MAX_PRICE_VARIANTS`); a product has at most 50 variants.
  */
 export function getStorePrices(
   storeId: string,

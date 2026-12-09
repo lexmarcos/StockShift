@@ -68,4 +68,9 @@ describe("labelsFileName", () => {
   it("names the PDF by day and store, without accents or spaces", () => {
     expect(labelsFileName(ENTRY)).toBe("etiquetas-2026-12-09-janduis-centro")
   })
+
+  it("uses the company's day, not UTC's", () => {
+    const evening = { ...ENTRY, created_at: "2026-12-10T01:30:00Z" }
+    expect(labelsFileName(evening)).toBe("etiquetas-2026-12-09-janduis-centro")
+  })
 })

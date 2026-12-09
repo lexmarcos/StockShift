@@ -43,6 +43,26 @@ describe("itemProblems", () => {
       "Data de validade inválida."
     )
   })
+
+  it("takes the expiries the API takes (2000-01-01 to 2199-12-31)", () => {
+    for (const day of ["1999-12-31", "2200-01-01", "0027-03-31"])
+      expect(itemProblems({ ...ITEM, expiresOn: day }).expiresOn).toBe(
+        "Data de validade inválida."
+      )
+    for (const day of ["2000-01-01", "2199-12-31", "2027-03-31"])
+      expect(itemProblems({ ...ITEM, expiresOn: day }).expiresOn).toBe(
+        undefined
+      )
+  })
+
+  it("counts the lot code's characters, not UTF-16 units", () => {
+    expect(itemProblems({ ...ITEM, lotCode: "😀".repeat(60) }).lotCode).toBe(
+      undefined
+    )
+    expect(itemProblems({ ...ITEM, lotCode: "😀".repeat(61) }).lotCode).toMatch(
+      /60 caracteres/
+    )
+  })
 })
 
 describe("draftIsReady", () => {
