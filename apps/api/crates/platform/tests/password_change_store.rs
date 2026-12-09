@@ -59,7 +59,8 @@ async fn owner(pool: &PgPool, email: &str, password_hash: &PasswordHash) -> Owne
     };
     let now = OffsetDateTime::now_utc();
     store.signup(account, &here, now).await.unwrap();
-    assert!(store.open_session(user_id, &elsewhere, now).await.unwrap());
+    let opened = store.open_session(user_id, password_hash, &elsewhere, now);
+    assert!(opened.await.unwrap());
     Owner {
         store,
         here,

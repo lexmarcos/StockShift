@@ -120,6 +120,21 @@ pub(crate) async fn rename(conn: &mut PgConnection, id: Uuid, name: &str) -> Res
     Ok(done.rows_affected() == 1)
 }
 
+/// The owner role's permissions are refused (SSROL) before any row is
+/// touched: a set that changes no row (an empty one, since the owner role
+/// has no rows) fires no trigger and would "succeed" (migration 0007). Same
+/// SQL function the trigger calls, so one message for both paths.
+async fn assert_permissions_editable(
+    conn: &mut PgConnection,
+    role_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query("SELECT identity_assert_role_permissions_editable($1)")
+        .bind(role_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Makes `permissions` the role's exact set, touching only the difference
 /// (adds first), so the escalation triggers judge only real changes.
 pub(crate) async fn replace_permissions(
@@ -128,6 +143,7 @@ pub(crate) async fn replace_permissions(
     role_id: Uuid,
     permissions: &BTreeSet<Permission>,
 ) -> Result<(), DbError> {
+    assert_permissions_editable(conn, role_id).await?;
     let codes: Vec<&str> = permissions.iter().map(|p| p.code()).collect();
     sqlx::query(
         "INSERT INTO role_permissions (tenant_id, role_id, permission)

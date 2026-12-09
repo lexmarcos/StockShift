@@ -97,8 +97,9 @@ async fn only_owners_grant_revoke_or_manage_owners(pool: PgPool) {
     );
 }
 
-/// Resetting a password hands the actor the target's account, so acting on
-/// someone who holds more is refused for every kind of write.
+/// Acting on someone who holds more is refused for every kind of write.
+/// Peers may be renamed or disabled, but not reset: a reset hands the actor
+/// the account (migration 0007), so it needs strictly more permissions.
 #[sqlx::test(migrations = "../../../migrations")]
 async fn users_who_outrank_the_actor_are_out_of_reach(pool: PgPool) {
     let acme = company(&pool, "ana@acme.test").await;
@@ -106,11 +107,14 @@ async fn users_who_outrank_the_actor_are_out_of_reach(pool: PgPool) {
     let admin = member(&pool, &acme, &[custom_role(&pool, &acme, &CATALOG).await]).await;
     let peer = member(&pool, &acme, &[system_role(&pool, &acme, "manager").await]).await;
     let writes = [
-        "UPDATE users SET display_name = 'X' WHERE id = $1",
-        "UPDATE users SET status = 'disabled' WHERE id = $1",
-        "UPDATE users SET password_hash = $2, must_change_password = true WHERE id = $1",
+        ("UPDATE users SET display_name = 'X' WHERE id = $1", None),
+        ("UPDATE users SET status = 'disabled' WHERE id = $1", None),
+        (
+            "UPDATE users SET password_hash = $2, must_change_password = true WHERE id = $1",
+            ESCALATION,
+        ),
     ];
-    for sql in writes {
+    for (sql, on_a_peer) in writes {
         let above = write_user(&pool, &acme, manager, sql, admin).await;
         assert_eq!(
             sql_state(&above).as_deref(),
@@ -118,7 +122,53 @@ async fn users_who_outrank_the_actor_are_out_of_reach(pool: PgPool) {
             "{sql} on a superior"
         );
         let same = write_user(&pool, &acme, manager, sql, peer).await;
-        assert!(same.is_ok(), "{sql} on a peer: {same:?}");
+        assert_eq!(sql_state(&same).as_deref(), on_a_peer, "{sql} on a peer");
+    }
+}
+
+const RESET: &str =
+    "UPDATE users SET password_hash = $2, must_change_password = true WHERE id = $1";
+
+/// Exhaustive over the catalog: a non-owner holding A resets a user holding
+/// T iff T ⊊ A (strictly fewer permissions).
+#[sqlx::test(migrations = "../../../migrations")]
+async fn resets_reach_only_users_holding_strictly_less(pool: PgPool) {
+    let acme = company(&pool, "ana@acme.test").await;
+    for held in subsets() {
+        let actor = member(&pool, &acme, &[custom_role(&pool, &acme, &held).await]).await;
+        for target_holds in subsets() {
+            let role = custom_role(&pool, &acme, &target_holds).await;
+            let target = member(&pool, &acme, &[role]).await;
+            let strictly_less = target_holds.iter().all(|code| held.contains(code))
+                && target_holds.len() < held.len();
+            let expected = (!strictly_less).then_some("SSESC");
+
+            let reset = write_user(&pool, &acme, actor, RESET, target).await;
+            assert_eq!(
+                sql_state(&reset).as_deref(),
+                expected,
+                "reset {target_holds:?} holding {held:?}"
+            );
+        }
+    }
+}
+
+/// Owners reset anyone but themselves, co-owners and catalog holders
+/// included; nobody resets themselves through the management path.
+#[sqlx::test(migrations = "../../../migrations")]
+async fn owners_reset_anyone_but_themselves(pool: PgPool) {
+    let acme = company(&pool, "ana@acme.test").await;
+    let owner_role = system_role(&pool, &acme, "owner").await;
+    let co_owner = member(&pool, &acme, &[owner_role]).await;
+    let almighty = member(&pool, &acme, &[custom_role(&pool, &acme, &CATALOG).await]).await;
+
+    for target in [co_owner, almighty] {
+        let reset = write_user(&pool, &acme, acme.owner, RESET, target).await;
+        assert!(reset.is_ok(), "owner resetting {target}: {reset:?}");
+    }
+    for actor in [acme.owner, almighty] {
+        let own = write_user(&pool, &acme, actor, RESET, actor).await;
+        assert_eq!(sql_state(&own).as_deref(), ESCALATION, "self reset");
     }
 }
 

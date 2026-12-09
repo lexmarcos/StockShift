@@ -10,6 +10,7 @@
 )]
 
 use kernel::UserId;
+use platform::auth::password::PasswordHash;
 use platform::auth::session_token::SessionToken;
 use platform::auth::store::AuthStore;
 use platform::db::Database;
@@ -380,9 +381,10 @@ async fn a_login_racing_a_disable_gets_no_session(pool: PgPool) {
     let store = AuthStore::new(Database::from_pool(pool.clone()));
     let token = SessionToken::from_bytes_for_tests([7; 32]);
     let now = time::OffsetDateTime::now_utc();
+    let verified = PasswordHash::parse(FAKE_HASH.to_owned()).unwrap();
     let login = tokio::spawn(async move {
         store
-            .open_session(UserId::from_uuid(target), &token.hash(), now)
+            .open_session(UserId::from_uuid(target), &verified, &token.hash(), now)
             .await
     });
     wait_until_blocked_or_done(&pool, &login).await;

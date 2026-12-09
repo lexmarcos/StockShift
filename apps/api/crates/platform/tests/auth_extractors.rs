@@ -15,6 +15,7 @@ use axum::{Router, middleware};
 use platform::auth::AuthContext;
 use platform::auth::cookie::{SESSION_COOKIE, SessionCookie};
 use platform::auth::extract::{AnySession, Authorized};
+use platform::auth::password::PasswordHash;
 use platform::auth::permission::{Permission, require};
 use platform::auth::session_token::SessionToken;
 use platform::auth::store::AuthStore;
@@ -25,6 +26,8 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 const FAKE_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHQ$aGFzaGhhc2hoYXNo";
+/// Another salt: a different, still parseable, hash.
+const OTHER_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$b3RoZXJzYWx0$aGFzaGhhc2hoYXNo";
 const WEB_ORIGIN: &str = "https://app.stockshift.test";
 
 #[derive(Clone)]
@@ -340,10 +343,11 @@ async fn open_session_refuses_a_disabled_user(pool: PgPool) {
     let user_id = kernel::UserId::from_uuid(user_id);
     let store = AuthStore::new(Database::from_pool(pool.clone()));
     let now = time::OffsetDateTime::now_utc();
+    let verified = PasswordHash::parse(FAKE_HASH.to_owned()).unwrap();
 
     assert!(
         store
-            .open_session(user_id, &token(5).hash(), now)
+            .open_session(user_id, &verified, &token(5).hash(), now)
             .await
             .unwrap()
     );
@@ -356,7 +360,7 @@ async fn open_session_refuses_a_disabled_user(pool: PgPool) {
         .unwrap();
     assert!(
         !store
-            .open_session(user_id, &token(6).hash(), now)
+            .open_session(user_id, &verified, &token(6).hash(), now)
             .await
             .unwrap()
     );
@@ -367,4 +371,32 @@ async fn open_session_refuses_a_disabled_user(pool: PgPool) {
             .unwrap()
             .is_none()
     );
+}
+
+/// A password replaced between the check and the insert (a reset, or the
+/// user's own change) opens no session for the old one (migration 0007).
+#[sqlx::test(migrations = "../../migrations")]
+async fn open_session_refuses_a_hash_that_was_replaced(pool: PgPool) {
+    signup(&pool, 1).await;
+    let (user_id,): (Uuid,) = sqlx::query_as("SELECT id FROM users")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let store = AuthStore::new(Database::from_pool(pool.clone()));
+    let now = time::OffsetDateTime::now_utc();
+    let verified = PasswordHash::parse(FAKE_HASH.to_owned()).unwrap();
+    sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
+        .bind(user_id)
+        .bind(OTHER_HASH)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let user_id = kernel::UserId::from_uuid(user_id);
+    let (stale, fresh) = (token(5).hash(), token(6).hash());
+    let opened = store.open_session(user_id, &verified, &stale, now);
+    assert!(!opened.await.unwrap(), "a session opened with a stale hash");
+    let current = PasswordHash::parse(OTHER_HASH.to_owned()).unwrap();
+    let reopened = store.open_session(user_id, &current, &fresh, now);
+    assert!(reopened.await.unwrap());
 }
