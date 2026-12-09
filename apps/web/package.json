@@ -27,6 +27,8 @@
     "barcode-detector": "3.2.5",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "jspdf": "4.2.1",
+    "lean-qr": "2.7.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.93.0",

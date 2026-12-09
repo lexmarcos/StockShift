@@ -1,5 +1,6 @@
 import {
   BarcodeScanIcon,
+  PrinterIcon,
   SquareLock02Icon,
   UserGroupIcon,
   UserShield01Icon,
@@ -38,13 +39,20 @@ function adminItems(user: Pick<MeResponse, "permissions">) {
   return items
 }
 
-// Temporary, until a real screen scans (see paths.account.scannerTest).
+// Temporary, until real screens scan and print (see paths.account.scannerTest
+// and paths.account.labelsTest).
 const TOOLS: readonly NavigationItem[] = [
   {
     label: "Testar leitor",
     description: "Ler códigos de barras e etiquetas com a câmera",
     icon: BarcodeScanIcon,
     to: paths.account.scannerTest.getHref(),
+  },
+  {
+    label: "Testar etiquetas",
+    description: "Imprimir uma folha de etiquetas de teste",
+    icon: PrinterIcon,
+    to: paths.account.labelsTest.getHref(),
   },
 ]
 
