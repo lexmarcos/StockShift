@@ -1,13 +1,13 @@
 import { useNavigate } from "react-router"
 
 import { paths } from "@/config/paths"
+import { outcomeUnknown } from "@/lib/api-error-message"
 import { useShowToast } from "@/lib/toasts"
+import { randomUuid } from "@/utils/random-uuid"
+import { unitCount } from "@/utils/variant-words"
 
 import { useCreateTransfer } from "../api/create-transfer"
-import { outcomeUnknown } from "../utils/describe-inventory-error"
-import { randomUuid } from "../utils/random-uuid"
 import type { TransferDraft } from "../utils/transfer-draft"
-import { unitCount } from "../utils/variant-words"
 
 /**
  * "Transferir": sends the draft with its own idempotency key. On success

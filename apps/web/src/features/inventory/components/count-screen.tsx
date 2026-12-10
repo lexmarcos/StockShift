@@ -2,24 +2,25 @@ import { QrCodeIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useState } from "react"
 
+import { QueryPage } from "@/components/feedback/query-page"
 import { Page } from "@/components/layouts/page"
 import { BarcodeScanner } from "@/components/scanner/barcode-scanner"
+import { ScanTally } from "@/components/scanner/scan-tally"
 import { Button } from "@/components/ui/button"
 import { paths } from "@/config/paths"
 import { useOverlayTask } from "@/hooks/use-overlay-task"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
 import type { Count } from "@/types/api"
+import { formatMoment } from "@/utils/dates"
 
 import { useCount } from "../api/get-count"
 import { useCountScans } from "../hooks/use-count-scans"
-import { formatMoment } from "../utils/dates"
+import { inventoryErrorMessage } from "../utils/describe-inventory-error"
 import { readCount } from "../utils/move-words"
 import { CloseCountOverlay } from "./close-count-overlay"
 import { MissingUnits, UnexpectedUnits } from "./count-units"
-import { QueryPage } from "./query-page"
 import { ReadProblems } from "./read-problems"
-import { ScanTally } from "./scan-tally"
 
 const BACK = { to: paths.stock.counts.getHref(), label: "Contagens" }
 
@@ -191,7 +192,12 @@ function ClosedCount({ count }: { count: Count }) {
  */
 export function CountScreen({ countId }: { countId: string }) {
   return (
-    <QueryPage query={useCount(countId)} title="Contagem" back={BACK}>
+    <QueryPage
+      describe={inventoryErrorMessage}
+      query={useCount(countId)}
+      title="Contagem"
+      back={BACK}
+    >
       {(count) =>
         count.status === "open" ? (
           <OpenCount count={count} />

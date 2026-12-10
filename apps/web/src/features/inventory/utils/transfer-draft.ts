@@ -6,8 +6,7 @@ import {
   writeSaved,
   type KeyValueStorage,
 } from "@/lib/device-storage"
-
-import { randomUuid } from "./random-uuid"
+import { randomUuid } from "@/utils/random-uuid"
 
 // The transfer being prepared ("Nova transferência"), kept on the device
 // after every change like the entry draft: a reload or a call never loses

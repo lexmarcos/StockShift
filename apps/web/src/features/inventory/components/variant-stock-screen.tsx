@@ -1,17 +1,18 @@
 import { Link } from "react-router"
 
+import { QueryPage } from "@/components/feedback/query-page"
 import { Page } from "@/components/layouts/page"
 import { buttonVariants } from "@/components/ui/button"
 import { paths } from "@/config/paths"
 import { useCurrentStore } from "@/lib/current-store"
 import type { VariantStock } from "@/types/api"
+import { companyToday } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
+import { unitCount, variantTitle } from "@/utils/variant-words"
 
 import { useVariantStock } from "../api/get-variant-stock"
-import { companyToday } from "../utils/expiry"
-import { unitCount, variantTitle } from "../utils/variant-words"
+import { inventoryErrorMessage } from "../utils/describe-inventory-error"
 import { ExpiryNote } from "./expiry-note"
-import { QueryPage } from "./query-page"
 
 const BACK = { to: paths.stock.home.getHref(), label: "Estoque" }
 
@@ -123,6 +124,7 @@ function VariantStockContent({ stock }: { stock: VariantStock }) {
 export function VariantStockScreen({ variantId }: { variantId: string }) {
   return (
     <QueryPage
+      describe={inventoryErrorMessage}
       query={useVariantStock(variantId)}
       title="Estoque do produto"
       back={BACK}

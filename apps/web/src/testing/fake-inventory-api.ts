@@ -1,7 +1,6 @@
 import { http, HttpResponse, type HttpHandler } from "msw"
 import { z } from "zod"
 
-import { companyToday } from "@/features/inventory/utils/expiry"
 import { apiUrl } from "@/testing/api-url"
 import type { FakeAuthApi } from "@/testing/fake-auth-api"
 import type { FakeCatalogApi } from "@/testing/fake-catalog-api"
@@ -31,6 +30,7 @@ import type {
   InventoryRoute,
 } from "@/testing/fake-inventory-types"
 import { InventoryWriteOffRoutes } from "@/testing/fake-inventory-write-offs"
+import { companyToday } from "@/utils/expiry"
 
 export type { InventoryCall, InventoryFailure, InventoryRoute }
 

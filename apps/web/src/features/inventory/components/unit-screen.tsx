@@ -2,6 +2,8 @@ import { Alert02Icon, PackageRemoveIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Link } from "react-router"
 
+import { QueryPage } from "@/components/feedback/query-page"
+import { readUnitLabel } from "@/components/labels/read-unit-label"
 import { Page } from "@/components/layouts/page"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -10,18 +12,17 @@ import { useOverlayTask } from "@/hooks/use-overlay-task"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
 import type { Movement, StoreRef, UnitDetail } from "@/types/api"
+import { formatMoment } from "@/utils/dates"
+import { companyToday, expiryText, formatDay } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
+import { variantTitle } from "@/utils/variant-words"
 
 import { useUnit } from "../api/get-unit"
-import { formatMoment } from "../utils/dates"
-import { companyToday, expiryText, formatDay } from "../utils/expiry"
-import { readUnitLabel } from "../utils/read-unit-label"
-import { variantTitle } from "../utils/variant-words"
+import { inventoryErrorMessage } from "../utils/describe-inventory-error"
 import {
   unitStatusWords,
   writeOffReasonWords,
 } from "../utils/write-off-reasons"
-import { QueryPage } from "./query-page"
 import { WriteOffOverlay } from "./write-off-overlay"
 
 const BACK = { to: paths.stock.home.getHref(), label: "Estoque" }
@@ -271,7 +272,12 @@ export function UnitScreen({ code }: { code: string }) {
 
 function LoadedUnit({ code }: { code: string }) {
   return (
-    <QueryPage query={useUnit(code)} title="Unidade" back={BACK}>
+    <QueryPage
+      describe={inventoryErrorMessage}
+      query={useUnit(code)}
+      title="Unidade"
+      back={BACK}
+    >
       {(unit) => <UnitContent unit={unit} />}
     </QueryPage>
   )

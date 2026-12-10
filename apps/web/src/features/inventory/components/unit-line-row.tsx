@@ -1,8 +1,7 @@
 import type { ReactNode } from "react"
 
 import type { UnitLine } from "@/types/api"
-
-import { variantTitle } from "../utils/variant-words"
+import { variantTitle } from "@/utils/variant-words"
 
 /**
  * One unit as a document lists it: its code, the product and the lot,

@@ -1,18 +1,19 @@
 import { Link } from "react-router"
 
+import { QueryPage } from "@/components/feedback/query-page"
 import { PrintLabels } from "@/components/labels/print-labels"
 import { Page } from "@/components/layouts/page"
 import { paths } from "@/config/paths"
 import type { Entry, EntryItemView } from "@/types/api"
+import { formatMoment } from "@/utils/dates"
+import { companyToday, expiryText } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
+import { unitCount, variantTitle } from "@/utils/variant-words"
 
 import { useEntry } from "../api/get-entry"
-import { formatMoment } from "../utils/dates"
+import { inventoryErrorMessage } from "../utils/describe-inventory-error"
 import { draftUnitCount } from "../utils/entry-draft"
-import { companyToday, expiryText } from "../utils/expiry"
 import { entryLabels, labelsFileName } from "../utils/labels"
-import { unitCount, variantTitle } from "../utils/variant-words"
-import { QueryPage } from "./query-page"
 
 const BACK = { to: paths.stock.entries.getHref(), label: "Entradas" }
 
@@ -116,7 +117,12 @@ function EntryContent({ entry }: { entry: Entry }) {
  */
 export function EntryDetailScreen({ entryId }: { entryId: string }) {
   return (
-    <QueryPage query={useEntry(entryId)} title="Entrada" back={BACK}>
+    <QueryPage
+      describe={inventoryErrorMessage}
+      query={useEntry(entryId)}
+      title="Entrada"
+      back={BACK}
+    >
       {(entry) => <EntryContent entry={entry} />}
     </QueryPage>
   )

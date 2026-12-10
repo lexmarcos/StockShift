@@ -2,12 +2,12 @@ import { ErrorAlert } from "@/components/feedback/error-alert"
 import { PendingButton } from "@/components/overlay-task/overlay-buttons"
 import type { OverlayTaskProps } from "@/components/overlay-task/overlay-task"
 import { ResponsiveOverlay } from "@/components/responsive-overlay/responsive-overlay"
+import { outcomeUnknown } from "@/lib/api-error-message"
 import { useShowToast } from "@/lib/toasts"
 
 import { useWriteOff } from "../hooks/use-write-off"
 import {
   inventoryErrorMessage,
-  outcomeUnknown,
   UNCERTAIN_WRITE_OFF,
 } from "../utils/describe-inventory-error"
 import { WriteOffFields } from "./write-off-fields"

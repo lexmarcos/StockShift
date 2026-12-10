@@ -3,8 +3,7 @@ import { useRef } from "react"
 import type { OverlayTaskProps } from "@/components/overlay-task/overlay-task"
 import { ResponsiveOverlay } from "@/components/responsive-overlay/responsive-overlay"
 import { Button } from "@/components/ui/button"
-
-import { unitCount } from "../utils/variant-words"
+import { unitCount } from "@/utils/variant-words"
 
 /**
  * "Descartar entrada": the typed lines can't come back, so it asks, with

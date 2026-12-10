@@ -1,24 +1,24 @@
 import type { ReactNode } from "react"
 import { Link } from "react-router"
 
+import { StoreScope } from "@/components/current-store/store-scope"
+import { useStoreScope } from "@/components/current-store/use-store-scope"
 import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
+import { LoadMoreButton } from "@/components/feedback/load-more-button"
 import { Page } from "@/components/layouts/page"
+import { ROW_LINK_CLASS } from "@/components/row-link"
 import { buttonVariants } from "@/components/ui/button"
 import { paths } from "@/config/paths"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
 import { useCurrentStore } from "@/lib/current-store"
 import type { TransferStatus, TransferSummary } from "@/types/api"
+import { formatMoment } from "@/utils/dates"
 
 import { useTransfers } from "../api/get-transfers"
-import { useStoreScope } from "../hooks/use-store-scope"
-import { formatMoment } from "../utils/dates"
 import { inventoryErrorMessage } from "../utils/describe-inventory-error"
 import { transferProgress, transferStatusWords } from "../utils/move-words"
-import { LoadMoreButton } from "./load-more-button"
 import { NoStores } from "./no-stores"
-import { ROW_LINK_CLASS } from "./row-link"
-import { StoreScope } from "./store-scope"
 
 const BACK = { to: paths.stock.home.getHref(), label: "Estoque" }
 

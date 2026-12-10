@@ -7,8 +7,6 @@ import { Page } from "@/components/layouts/page"
 import { buttonVariants } from "@/components/ui/button"
 import { ApiError } from "@/lib/api-client"
 
-import { inventoryErrorMessage } from "../utils/describe-inventory-error"
-
 type Back = { to: string; label: string }
 
 /**
@@ -39,12 +37,14 @@ function NotFound({ back }: { back: Back }) {
  * A page that shows one thing from the API: a placeholder while it loads,
  * "Não encontrado" for a 404, a retry for anything else, then `children`.
  *
- * @example <QueryPage query={useUnit(code)} title="Unidade" back={back}>{(unit) => <UnitScreen unit={unit} />}</QueryPage>
+ * @example <QueryPage query={useUnit(code)} title="Unidade" back={back} describe={inventoryErrorMessage}>{(unit) => <UnitScreen unit={unit} />}</QueryPage>
  */
 export function QueryPage<T>(props: {
   query: UseQueryResult<T>
   title: string
   back: Back
+  /** The feature's pt-BR words for a failure other than 404. */
+  describe: (error: unknown) => string
   children: (data: T) => ReactNode
 }) {
   const { query } = props
@@ -62,7 +62,7 @@ export function QueryPage<T>(props: {
         <ListFailure
           error={query.error}
           onRetry={() => void query.refetch()}
-          describe={inventoryErrorMessage}
+          describe={props.describe}
         />
       </Page>
     )

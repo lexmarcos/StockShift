@@ -18,11 +18,11 @@ import { Spinner } from "@/components/ui/spinner"
 import { paths } from "@/config/paths"
 import { useOverlayTask } from "@/hooks/use-overlay-task"
 import type { Store } from "@/types/api"
+import { unitCount } from "@/utils/variant-words"
 
 import { useStores } from "../api/get-stores"
 import { useToggleStoreArchived } from "../hooks/use-toggle-store-archived"
 import { inventoryErrorMessage } from "../utils/describe-inventory-error"
-import { unitCount } from "../utils/variant-words"
 import { StoreMembersOverlay, type StorePeople } from "./store-members-overlay"
 import { StoreNameOverlay } from "./store-name-overlay"
 

@@ -1,6 +1,5 @@
 import type { UnitLine, VariantRef } from "@/types/api"
-
-import { variantTitle } from "./variant-words"
+import { variantTitle } from "@/utils/variant-words"
 
 export type UnitGroup = { variant: VariantRef; units: UnitLine[] }
 

@@ -1,7 +1,6 @@
 import type { PrintableLabel } from "@/components/labels/print-labels"
 import type { Entry } from "@/types/api"
-
-import { companyToday } from "./expiry"
+import { companyToday } from "@/utils/expiry"
 
 /**
  * Every unit of an entry as a label for `PrintLabels`, in the entry's order
