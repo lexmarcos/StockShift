@@ -49,11 +49,11 @@ function tallyLine(tally: Tally): string {
   return parts.join(" · ")
 }
 
-function TallyFacts({ tally }: { tally: Tally }) {
+function TallyFacts({ tally, closed }: { tally: Tally; closed?: boolean }) {
   const facts: Array<[string, number]> = [
     ["Lidas", tally.scanned],
     ["Esperadas na loja", tally.expected],
-    ["Faltando", tally.missing],
+    [closed ? "Faltaram" : "Faltando", tally.missing],
     ["Não esperadas", tally.unexpected],
   ]
   return (
@@ -172,7 +172,7 @@ function ClosedCount({ count }: { count: Count }) {
       description={closed}
       back={BACK}
     >
-      <TallyFacts tally={countTally(count)} />
+      <TallyFacts tally={countTally(count)} closed />
       <ClosingFacts count={count} />
       <MissingUnits title="Faltaram" units={count.missing} />
       <UnexpectedUnits units={count.unexpected} />

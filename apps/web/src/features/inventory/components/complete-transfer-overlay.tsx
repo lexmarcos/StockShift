@@ -111,7 +111,11 @@ export function CompleteTransferOverlay({
         )}
         {left > 0 && (
           <ChoiceButtons
-            legend="O que aconteceu com elas?"
+            legend={
+              left === 1
+                ? "O que aconteceu com ela?"
+                : "O que aconteceu com elas?"
+            }
             choices={missingChoices(transfer.from_store.name)}
             value={missing}
             onChange={setMissing}
