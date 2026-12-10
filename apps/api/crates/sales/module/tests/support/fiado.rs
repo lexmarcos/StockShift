@@ -142,11 +142,16 @@ pub fn line_sql(sale: Uuid, code: &str) -> String {
 
 /// The statement the API runs to record a customer payment in Natal.
 pub fn customer_payment_sql(shop: &FiadoShop, id: Uuid, cents: i64) -> String {
+    customer_payment_in_sql(shop, shop.natal, id, cents)
+}
+
+/// The same, received in `store`.
+pub fn customer_payment_in_sql(shop: &FiadoShop, store: Uuid, id: Uuid, cents: i64) -> String {
     format!(
         "INSERT INTO customer_payments (id, tenant_id, store_id, customer_id, idempotency_key,
                                         method, amount_cents, received_at)
-         VALUES ('{id}', current_tenant_id(), '{}', '{}', uuidv7(), 'pix', {cents}, now())",
-        shop.natal, shop.customer
+         VALUES ('{id}', current_tenant_id(), '{store}', '{}', uuidv7(), 'pix', {cents}, now())",
+        shop.customer
     )
 }
 
@@ -157,9 +162,19 @@ pub async fn pay(
     actor: Uuid,
     cents: i64,
 ) -> Result<Uuid, sqlx::Error> {
+    pay_in(pool, shop, (actor, shop.natal), cents).await
+}
+
+/// The customer pays `cents` in `store`, received by `actor`; committed.
+pub async fn pay_in(
+    pool: &PgPool,
+    shop: &FiadoShop,
+    (actor, store): (Uuid, Uuid),
+    cents: i64,
+) -> Result<Uuid, sqlx::Error> {
     let id = Uuid::now_v7();
     let mut tx = as_actor(pool, &shop.acme, actor).await;
-    run(&mut tx, &customer_payment_sql(shop, id, cents)).await?;
+    run(&mut tx, &customer_payment_in_sql(shop, store, id, cents)).await?;
     tx.commit().await?;
     Ok(id)
 }

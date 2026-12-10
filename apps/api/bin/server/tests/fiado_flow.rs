@@ -427,3 +427,62 @@ async fn accounts_stay_in_the_callers_stores(pool: PgPool) {
         StatusCode::NOT_FOUND
     );
 }
+
+/// The late list pages by (oldest unpaid due date, customer id); a cursor
+/// the server didn't hand out is a 422.
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_late_list_pages_by_oldest_due_date(pool: PgPool) {
+    let app = app_at(pool.clone(), utc(2026, Month::December, 10, (15, 0, 0)));
+    let later = app_at(pool, utc(2027, Month::January, 30, (15, 0, 0)));
+    let shop = sales_shop(&app, "acme", 2).await;
+    let s = &shop.x.s;
+    let maria = customer_id(&app, &s.shop.seller, "Maria").await;
+    let ana = customer_id(&app, &s.shop.seller, "Ana").await;
+    let (first, second) = (shop.natal_codes[0].as_str(), shop.natal_codes[1].as_str());
+    let terms = |due| (15990, 1, due);
+    sell_on_fiado(
+        &app,
+        &s.shop.seller,
+        (&s.natal, &[first]),
+        &ana,
+        terms("2026-12-25"),
+    )
+    .await;
+    sell_on_fiado(
+        &app,
+        &s.shop.seller,
+        (&s.natal, &[second]),
+        &maria,
+        terms("2026-12-20"),
+    )
+    .await;
+
+    let page = expect(&late_list(&later, &s.shop.seller).await, StatusCode::OK);
+    let ids: Vec<&Value> = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| &i["customer"]["id"])
+        .collect();
+    assert_eq!(ids, [&json!(maria), &json!(ana)], "Dec 20 before Dec 25");
+    assert_eq!(page["next_cursor"], Value::Null);
+    let dec_20 = time::Date::from_calendar_date(2026, Month::December, 20).unwrap();
+    let maria_id = uuid::Uuid::parse_str(&maria).unwrap();
+    let after_maria = platform::cursor::encode(&(dec_20, maria_id));
+    let path = format!("/receivables/late?cursor={after_maria}");
+    let rest = expect(&get(&later, &path, &s.shop.seller).await, StatusCode::OK);
+    assert_eq!(rest["items"].as_array().unwrap().len(), 1);
+    assert_eq!(rest["items"][0]["customer"]["id"], json!(ana));
+    let garbage = get(
+        &later,
+        "/receivables/late?cursor=not-a-cursor",
+        &s.shop.seller,
+    )
+    .await;
+    assert_eq!(
+        garbage.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        garbage.body
+    );
+}

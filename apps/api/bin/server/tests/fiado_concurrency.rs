@@ -163,3 +163,47 @@ async fn a_payment_and_the_sales_cancellation_queue_and_one_wins(pool: PgPool) {
     let owed = if paid_first { 7000 } else { 0 };
     assert_eq!(mine["balance_cents"], owed);
 }
+
+/// The same payment sent twice at once (a retry while the first is still
+/// in flight): the second waits on the first's key, then replays it. The
+/// balance goes down once.
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_same_payment_twice_at_once_is_received_once(pool: PgPool) {
+    let app = app_at(pool.clone(), utc(2026, Month::December, 10, (15, 0, 0)));
+    let shop = sales_shop(&app, "acme", 1).await;
+    let s = &shop.x.s;
+    let maria = customer_id(&app, &s.shop.seller, "Maria").await;
+    let code = shop.natal_codes[0].as_str();
+    sell_on_fiado(
+        &app,
+        &s.shop.seller,
+        (&s.natal, &[code]),
+        &maria,
+        (10000, 1, "2027-01-10"),
+    )
+    .await;
+    let body = payment_body(&s.natal, "pix", 3000);
+    let (a, b, seller) = (app.clone(), app.clone(), s.shop.seller.clone());
+    let (first, second) = (body.clone(), body);
+    let (m1, m2, c2) = (maria.clone(), maria.clone(), seller.clone());
+    let replies = held_race(&pool, &app, (&s.shop.seller, &maria), || {
+        [
+            tokio::spawn(async move { pay_customer(&a, &seller, &m1, first).await }),
+            tokio::spawn(async move { pay_customer(&b, &c2, &m2, second).await }),
+        ]
+    })
+    .await;
+    let mut statuses: Vec<StatusCode> = replies.iter().map(|r| r.status).collect();
+    statuses.sort();
+    assert_eq!(
+        statuses,
+        [StatusCode::OK, StatusCode::CREATED],
+        "{} / {}",
+        replies[0].body,
+        replies[1].body
+    );
+    assert_eq!(replies[0].json()["id"], replies[1].json()["id"]);
+    let mine = expect(&account(&app, &s.shop.seller, &maria).await, StatusCode::OK);
+    assert_eq!(mine["balance_cents"], 7000);
+    assert_eq!(mine["payments"].as_array().unwrap().len(), 1);
+}
