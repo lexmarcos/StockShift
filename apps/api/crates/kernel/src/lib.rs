@@ -1,6 +1,7 @@
 //! Base types shared by every module. No I/O dependencies allowed here:
 //! anything in this crate must be usable from a `*-domain` crate.
 
+pub mod calendar_date;
 mod clock;
 mod ids;
 mod money;

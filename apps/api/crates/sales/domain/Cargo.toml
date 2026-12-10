@@ -12,6 +12,8 @@ publish.workspace = true
 catalog-domain.workspace = true
 kernel.workspace = true
 thiserror.workspace = true
+# Installment due dates (calendar dates, month arithmetic).
+time.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

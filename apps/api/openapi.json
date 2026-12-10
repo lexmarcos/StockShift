@@ -2453,6 +2453,65 @@
         }
       }
     },
+    "/customers/{id}/account": {
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "The customer's fiado in the caller's stores: balance, what is late,\nevery installment with its state, and the payments with what they\nsettled.",
+        "operationId": "customer_account",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerAccount"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs sales.create or sales.cancel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/customers/{id}/archive": {
       "post": {
         "tags": [
@@ -2501,6 +2560,107 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/{id}/payments": {
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Records what the customer paid. It settles their open installments in\nthe caller's stores, oldest due date first (then the older sale, then\nthe installment number), the last one partially when short.",
+        "operationId": "receive_payment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerPaymentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "This idempotency key's payment, received before",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivedPayment"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Received",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivedPayment"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown customer, or a store the caller can't access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The key belongs to another payment (another customer's, or one the caller can't see)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Bad input, or more than the customer owes (names both)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2650,6 +2810,65 @@
           },
           "403": {
             "description": "Missing roles.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/receivables/late": {
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Customers with installments past due in the caller's stores, the\nlongest overdue first, 30 per page.",
+        "operationId": "late_receivables",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` from the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs sales.create or sales.cancel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -3008,7 +3227,7 @@
         "tags": [
           "sales"
         ],
-        "summary": "Sells units in stock in one store. The server prices them (the store's\neffective price now), applies the discount and checks the payments.",
+        "summary": "Sells units in stock in one store. The server prices them (the store's\neffective price now), applies the discount and checks the payments; a\nfiado payment becomes the customer's installments.",
         "operationId": "create_sale",
         "requestBody": {
           "content": {
@@ -3081,7 +3300,7 @@
             }
           },
           "422": {
-            "description": "Bad input, fiado, a discount over the subtotal, or payments not summing to the total",
+            "description": "Bad input, a discount over the subtotal, payments not summing to the total, or fiado without a customer, with bad installments or a first due date out of range",
             "content": {
               "application/json": {
                 "schema": {
@@ -3236,7 +3455,7 @@
         "tags": [
           "sales"
         ],
-        "summary": "Cancels the whole sale: its units go back in stock in its store and the\nmoney received is refunded (the refunds must sum to it).",
+        "summary": "Cancels the whole sale: its units go back in stock in its store, its\ninstallments are voided and the money received is refunded (the refunds\nmust sum to it: payments but fiado, plus what customers paid of its\ninstallments).",
         "operationId": "cancel_sale",
         "parameters": [
           {
@@ -5889,6 +6108,67 @@
   },
   "components": {
     "schemas": {
+      "AccountInstallment": {
+        "type": "object",
+        "description": "One installment in a customer's account.",
+        "required": [
+          "sale_id",
+          "store",
+          "sold_at",
+          "installment_count",
+          "installment"
+        ],
+        "properties": {
+          "installment": {
+            "$ref": "#/components/schemas/InstallmentView"
+          },
+          "installment_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many installments the sale's fiado has."
+          },
+          "sale_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sold_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreRef"
+          }
+        }
+      },
+      "AllocationView": {
+        "type": "object",
+        "description": "How much of a customer payment went to one installment.",
+        "required": [
+          "sale_id",
+          "number",
+          "due_on",
+          "amount_cents"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "due_on": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-01-10"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sale_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "BarcodeMatch": {
         "type": "object",
         "description": "What a scanned barcode identifies.",
@@ -6524,7 +6804,7 @@
             "items": {
               "$ref": "#/components/schemas/MoneyRowRequest"
             },
-            "description": "0..10 rows summing exactly to the total the server computes (none\nonly for a total of 0). `fiado` is refused for now."
+            "description": "0..10 rows summing exactly to the total the server computes (none\nonly for a total of 0); at most one `fiado` row, with its\n`installments` and a `customer_id` on the sale."
           },
           "store_id": {
             "type": "string",
@@ -6686,6 +6966,46 @@
           }
         }
       },
+      "CustomerAccount": {
+        "type": "object",
+        "description": "A customer's fiado, limited to the stores the caller accesses.",
+        "required": [
+          "customer",
+          "balance_cents",
+          "late_cents",
+          "installments",
+          "payments"
+        ],
+        "properties": {
+          "balance_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Still owed over every open or late installment."
+          },
+          "customer": {
+            "$ref": "#/components/schemas/Customer"
+          },
+          "installments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountInstallment"
+            },
+            "description": "In the order payments settle them: due date, older sale, number."
+          },
+          "late_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The part of the balance already past due."
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivedPayment"
+            },
+            "description": "Newest first."
+          }
+        }
+      },
       "CustomerPage": {
         "type": "object",
         "required": [
@@ -6705,6 +7025,42 @@
               "null"
             ],
             "description": "Pass as `cursor` for the next page; `null` on the last page."
+          }
+        }
+      },
+      "CustomerPaymentRequest": {
+        "type": "object",
+        "required": [
+          "store_id",
+          "idempotency_key",
+          "method",
+          "amount_cents"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "> 0, at most what the customer owes in the caller's stores."
+          },
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A fresh UUID per payment, reused on retries: the same key again\nreturns the same receipt (200), never a second payment."
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethodView",
+            "description": "cash, pix, debit_card or credit_card."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "store_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Where the money is received: the web's current store (one the\ncaller accesses)."
           }
         }
       },
@@ -6928,6 +7284,62 @@
           }
         }
       },
+      "FiadoSummary": {
+        "type": "object",
+        "description": "The fiado part of a sale, in a listing.",
+        "required": [
+          "amount_cents",
+          "paid_cents",
+          "installment_count"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "installment_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "paid_cents": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "FiadoView": {
+        "type": "object",
+        "description": "The fiado part of a sale.",
+        "required": [
+          "amount_cents",
+          "paid_cents",
+          "open_cents",
+          "installments"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The fiado payment row's amount."
+          },
+          "installments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstallmentView"
+            },
+            "description": "By number."
+          },
+          "open_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Still owed (0 once the sale is cancelled)."
+          },
+          "paid_cents": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "HealthStatus": {
         "type": "object",
         "required": [
@@ -6936,6 +7348,145 @@
         "properties": {
           "status": {
             "type": "string"
+          }
+        }
+      },
+      "InstallmentState": {
+        "type": "string",
+        "description": "Where an installment stands today (America/Fortaleza, the API's clock).",
+        "enum": [
+          "open",
+          "late",
+          "paid",
+          "voided"
+        ]
+      },
+      "InstallmentView": {
+        "type": "object",
+        "required": [
+          "number",
+          "due_on",
+          "amount_cents",
+          "paid_cents",
+          "state",
+          "days_late"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "days_late": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Days past the due date while late; 0 otherwise."
+          },
+          "due_on": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-01-10"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1-based."
+          },
+          "paid_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What customer payments settled of it."
+          },
+          "state": {
+            "$ref": "#/components/schemas/InstallmentState"
+          }
+        }
+      },
+      "InstallmentsRequest": {
+        "type": "object",
+        "description": "How a fiado amount is split: `count` monthly installments (1..12) from\n`first_due_on` (the sale's date up to a year later); the next ones fall\non the same day of the following months, or the month's last day when\nshorter. Equal amounts, the leftover cents on the last.",
+        "required": [
+          "count",
+          "first_due_on"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "first_due_on": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-01-10"
+          }
+        }
+      },
+      "LateCustomer": {
+        "type": "object",
+        "description": "A customer with installments past due.",
+        "required": [
+          "customer",
+          "balance_cents",
+          "late_cents",
+          "late_installments",
+          "oldest_due_on",
+          "days_late"
+        ],
+        "properties": {
+          "balance_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Everything still owed, late or not."
+          },
+          "customer": {
+            "$ref": "#/components/schemas/CustomerRef"
+          },
+          "days_late": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Days since that date."
+          },
+          "late_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Still owed on installments past due."
+          },
+          "late_installments": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "oldest_due_on": {
+            "type": "string",
+            "format": "date",
+            "description": "The oldest unpaid due date.",
+            "example": "2026-11-10"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "LatePage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LateCustomer"
+            },
+            "description": "Longest overdue first (oldest unpaid due date), then by customer id."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; `null` on the last page."
           }
         }
       },
@@ -7061,7 +7612,7 @@
       },
       "MoneyRowRequest": {
         "type": "object",
-        "description": "A payment or a refund: method and amount (> 0).",
+        "description": "A payment or a refund: method and amount (> 0). A fiado payment\ncarries its `installments` (and needs the sale's customer); no other\nrow does.",
         "required": [
           "method",
           "amount_cents"
@@ -7070,6 +7621,16 @@
           "amount_cents": {
             "type": "integer",
             "format": "int64"
+          },
+          "installments": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/InstallmentsRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "method": {
             "$ref": "#/components/schemas/PaymentMethodView"
@@ -7760,6 +8321,61 @@
           }
         }
       },
+      "ReceivedPayment": {
+        "type": "object",
+        "description": "A payment a customer made towards their fiado, and what it settled.",
+        "required": [
+          "id",
+          "customer_id",
+          "store",
+          "method",
+          "amount_cents",
+          "received_at",
+          "received_by",
+          "allocations"
+        ],
+        "properties": {
+          "allocations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AllocationView"
+            },
+            "description": "Oldest due date first; those in stores the reader can't access are\nleft out."
+          },
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "customer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethodView"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "received_by": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreRef",
+            "description": "Where it was received."
+          }
+        }
+      },
       "ReferenceKind": {
         "type": "string",
         "enum": [
@@ -7888,6 +8504,17 @@
             "type": "integer",
             "format": "int64",
             "description": "On the total only, in cents (a percent asked for was resolved)."
+          },
+          "fiado": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FiadoView",
+                "description": "The fiado payment's installments and what was paid; `null` without\nfiado."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "string",
@@ -8021,6 +8648,17 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/CustomerRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fiado": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FiadoSummary",
+                "description": "`null` without fiado."
               },
               {
                 "type": "null"

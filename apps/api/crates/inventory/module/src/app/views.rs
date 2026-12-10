@@ -7,21 +7,18 @@ use time::{Date, OffsetDateTime};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-/// `YYYY-MM-DD` for calendar dates (expiry), in and out of JSON.
+/// `YYYY-MM-DD` for calendar dates (expiry), in and out of JSON: the
+/// shared `kernel::calendar_date`, wrapped for the optional expiry.
 pub(crate) mod calendar_date {
     use serde::Serializer;
     use time::Date;
 
     pub(crate) fn serialize<S: Serializer>(date: &Option<Date>, out: S) -> Result<S::Ok, S::Error> {
-        match date {
-            Some(date) => out.serialize_str(&format(*date)),
-            None => out.serialize_none(),
-        }
+        kernel::calendar_date::serialize_option(date, out)
     }
 
     pub(crate) fn format(date: Date) -> String {
-        let month = u8::from(date.month());
-        format!("{:04}-{month:02}-{:02}", date.year(), date.day())
+        kernel::calendar_date::format(date)
     }
 }
 

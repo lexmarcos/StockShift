@@ -3,7 +3,7 @@
 //! only into a live sale of its store and not expired on the sale's date,
 //! goes back only once its sale is cancelled, is in at most one live sale;
 //! a sale adds up at commit; cancelling happens once, with refunds summing
-//! to what was received; fiado waits for installments.
+//! to what was received; fiado needs a customer (0024).
 
 #![allow(
     clippy::unwrap_used,
@@ -315,21 +315,21 @@ async fn a_live_sale_takes_no_refund(pool: PgPool) {
     assert_eq!(code_of(&refused.unwrap_err()), "SSSAL");
 }
 
+/// Fiado (0024) needs the sale's customer; archived customers don't buy.
 #[sqlx::test(migrations = "../../../migrations")]
-async fn fiado_waits_for_installments_and_archived_customers_dont_buy(pool: PgPool) {
+async fn fiado_needs_a_customer_and_archived_customers_dont_buy(pool: PgPool) {
     let shop = shop(&pool, &[code(1)]).await;
     let mut tx = seller_tx(&pool, &shop).await;
     let sale = sale_in(&mut tx, shop.natal).await.unwrap();
     let fiado = format!(
-        "INSERT INTO sale_payments (id, tenant_id, sale_id, store_id, position, method, amount_cents)
-         VALUES (uuidv7(), current_tenant_id(), '{sale}', '{}', 0, 'fiado', 1000)",
+        "INSERT INTO sale_payments (id, tenant_id, sale_id, store_id, position, method, amount_cents,
+                                    installment_count, first_due_on)
+         VALUES (uuidv7(), current_tenant_id(), '{sale}', '{}', 0, 'fiado', 1000, 2,
+                 inventory_local_date(now()))",
         shop.natal
     );
     let refused = run(&mut tx, &fiado).await.unwrap_err();
-    assert_eq!(
-        refused.as_database_error().unwrap().constraint(),
-        Some("sale_payments_no_fiado_yet")
-    );
+    assert_eq!(code_of(&refused), "SSFIA", "{refused}");
 
     let customer = Uuid::now_v7();
     let mut tx = seller_tx(&pool, &shop).await;

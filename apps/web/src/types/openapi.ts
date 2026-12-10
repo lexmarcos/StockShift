@@ -514,6 +514,27 @@ export interface paths {
     patch: operations["update_customer"]
     trace?: never
   }
+  "/customers/{id}/account": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The customer's fiado in the caller's stores: balance, what is late,
+     *     every installment with its state, and the payments with what they
+     *     settled.
+     */
+    get: operations["customer_account"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/customers/{id}/archive": {
     parameters: {
       query?: never
@@ -525,6 +546,27 @@ export interface paths {
     put?: never
     /** Archived customers can't be named on new sales; their sales stay. */
     post: operations["archive_customer"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/customers/{id}/payments": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Records what the customer paid. It settles their open installments in
+     *     the caller's stores, oldest due date first (then the older sale, then
+     *     the installment number), the last one partially when short.
+     */
+    post: operations["receive_payment"]
     delete?: never
     options?: never
     head?: never
@@ -598,6 +640,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/receivables/late": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Customers with installments past due in the caller's stores, the
+     *     longest overdue first, 30 per page.
+     */
+    get: operations["late_receivables"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/roles": {
     parameters: {
       query?: never
@@ -646,7 +708,8 @@ export interface paths {
     put?: never
     /**
      * Sells units in stock in one store. The server prices them (the store's
-     *     effective price now), applies the discount and checks the payments.
+     *     effective price now), applies the discount and checks the payments; a
+     *     fiado payment becomes the customer's installments.
      */
     post: operations["create_sale"]
     delete?: never
@@ -701,8 +764,10 @@ export interface paths {
     get?: never
     put?: never
     /**
-     * Cancels the whole sale: its units go back in stock in its store and the
-     *     money received is refunded (the refunds must sum to it).
+     * Cancels the whole sale: its units go back in stock in its store, its
+     *     installments are voided and the money received is refunded (the refunds
+     *     must sum to it: payments but fiado, plus what customers paid of its
+     *     installments).
      */
     post: operations["cancel_sale"]
     delete?: never
@@ -1237,6 +1302,34 @@ export interface paths {
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
+    /** @description One installment in a customer's account. */
+    AccountInstallment: {
+      installment: components["schemas"]["InstallmentView"]
+      /**
+       * Format: int32
+       * @description How many installments the sale's fiado has.
+       */
+      installment_count: number
+      /** Format: uuid */
+      sale_id: string
+      /** Format: date-time */
+      sold_at: string
+      store: components["schemas"]["StoreRef"]
+    }
+    /** @description How much of a customer payment went to one installment. */
+    AllocationView: {
+      /** Format: int64 */
+      amount_cents: number
+      /**
+       * Format: date
+       * @example 2027-01-10
+       */
+      due_on: string
+      /** Format: int32 */
+      number: number
+      /** Format: uuid */
+      sale_id: string
+    }
     /** @description What a scanned barcode identifies. */
     BarcodeMatch: {
       product: components["schemas"]["ProductSummary"]
@@ -1445,7 +1538,8 @@ export interface components {
       note?: string | null
       /**
        * @description 0..10 rows summing exactly to the total the server computes (none
-       *     only for a total of 0). `fiado` is refused for now.
+       *     only for a total of 0); at most one `fiado` row, with its
+       *     `installments` and a `customer_id` on the sale.
        */
       payments: components["schemas"]["MoneyRowRequest"][]
       /** Format: uuid */
@@ -1512,11 +1606,51 @@ export interface components {
       /** @description Digits only: area code + number, no country code (`84998765432`). */
       phone?: string | null
     }
+    /** @description A customer's fiado, limited to the stores the caller accesses. */
+    CustomerAccount: {
+      /**
+       * Format: int64
+       * @description Still owed over every open or late installment.
+       */
+      balance_cents: number
+      customer: components["schemas"]["Customer"]
+      /** @description In the order payments settle them: due date, older sale, number. */
+      installments: components["schemas"]["AccountInstallment"][]
+      /**
+       * Format: int64
+       * @description The part of the balance already past due.
+       */
+      late_cents: number
+      /** @description Newest first. */
+      payments: components["schemas"]["ReceivedPayment"][]
+    }
     CustomerPage: {
       /** @description By name (case- and accent-insensitive), then id. */
       items: components["schemas"]["Customer"][]
       /** @description Pass as `cursor` for the next page; `null` on the last page. */
       next_cursor?: string | null
+    }
+    CustomerPaymentRequest: {
+      /**
+       * Format: int64
+       * @description > 0, at most what the customer owes in the caller's stores.
+       */
+      amount_cents: number
+      /**
+       * Format: uuid
+       * @description A fresh UUID per payment, reused on retries: the same key again
+       *     returns the same receipt (200), never a second payment.
+       */
+      idempotency_key: string
+      /** @description cash, pix, debit_card or credit_card. */
+      method: components["schemas"]["PaymentMethodView"]
+      note?: string | null
+      /**
+       * Format: uuid
+       * @description Where the money is received: the web's current store (one the
+       *     caller accesses).
+       */
+      store_id: string
     }
     /** @description `{ id, name }` of a sale's customer. */
     CustomerRef: {
@@ -1598,8 +1732,113 @@ export interface components {
       /** Format: int64 */
       unit_count: number
     }
+    /** @description The fiado part of a sale, in a listing. */
+    FiadoSummary: {
+      /** Format: int64 */
+      amount_cents: number
+      /** Format: int32 */
+      installment_count: number
+      /** Format: int64 */
+      paid_cents: number
+    }
+    /** @description The fiado part of a sale. */
+    FiadoView: {
+      /**
+       * Format: int64
+       * @description The fiado payment row's amount.
+       */
+      amount_cents: number
+      /** @description By number. */
+      installments: components["schemas"]["InstallmentView"][]
+      /**
+       * Format: int64
+       * @description Still owed (0 once the sale is cancelled).
+       */
+      open_cents: number
+      /** Format: int64 */
+      paid_cents: number
+    }
     HealthStatus: {
       status: string
+    }
+    /**
+     * @description Where an installment stands today (America/Fortaleza, the API's clock).
+     * @enum {string}
+     */
+    InstallmentState: "open" | "late" | "paid" | "voided"
+    InstallmentView: {
+      /** Format: int64 */
+      amount_cents: number
+      /**
+       * Format: int64
+       * @description Days past the due date while late; 0 otherwise.
+       */
+      days_late: number
+      /**
+       * Format: date
+       * @example 2027-01-10
+       */
+      due_on: string
+      /**
+       * Format: int32
+       * @description 1-based.
+       */
+      number: number
+      /**
+       * Format: int64
+       * @description What customer payments settled of it.
+       */
+      paid_cents: number
+      state: components["schemas"]["InstallmentState"]
+    }
+    /**
+     * @description How a fiado amount is split: `count` monthly installments (1..12) from
+     *     `first_due_on` (the sale's date up to a year later); the next ones fall
+     *     on the same day of the following months, or the month's last day when
+     *     shorter. Equal amounts, the leftover cents on the last.
+     */
+    InstallmentsRequest: {
+      /** Format: int64 */
+      count: number
+      /**
+       * Format: date
+       * @example 2027-01-10
+       */
+      first_due_on: string
+    }
+    /** @description A customer with installments past due. */
+    LateCustomer: {
+      /**
+       * Format: int64
+       * @description Everything still owed, late or not.
+       */
+      balance_cents: number
+      customer: components["schemas"]["CustomerRef"]
+      /**
+       * Format: int64
+       * @description Days since that date.
+       */
+      days_late: number
+      /**
+       * Format: int64
+       * @description Still owed on installments past due.
+       */
+      late_cents: number
+      /** Format: int64 */
+      late_installments: number
+      /**
+       * Format: date
+       * @description The oldest unpaid due date.
+       * @example 2026-11-10
+       */
+      oldest_due_on: string
+      phone?: string | null
+    }
+    LatePage: {
+      /** @description Longest overdue first (oldest unpaid due date), then by customer id. */
+      items: components["schemas"]["LateCustomer"][]
+      /** @description Pass as `cursor` for the next page; `null` on the last page. */
+      next_cursor?: string | null
     }
     LoginRequest: {
       email: string
@@ -1642,10 +1881,15 @@ export interface components {
        */
       user_ids: string[]
     }
-    /** @description A payment or a refund: method and amount (> 0). */
+    /**
+     * @description A payment or a refund: method and amount (> 0). A fiado payment
+     *     carries its `installments` (and needs the sale's customer); no other
+     *     row does.
+     */
     MoneyRowRequest: {
       /** Format: int64 */
       amount_cents: number
+      installments?: components["schemas"]["InstallmentsRequest"] | null
       method: components["schemas"]["PaymentMethodView"]
     }
     Movement: {
@@ -1879,6 +2123,27 @@ export interface components {
       /** @description 1..200 codes of this transfer; codes already received are ignored. */
       unit_codes: string[]
     }
+    /** @description A payment a customer made towards their fiado, and what it settled. */
+    ReceivedPayment: {
+      /**
+       * @description Oldest due date first; those in stores the reader can't access are
+       *     left out.
+       */
+      allocations: components["schemas"]["AllocationView"][]
+      /** Format: int64 */
+      amount_cents: number
+      /** Format: uuid */
+      customer_id: string
+      /** Format: uuid */
+      id: string
+      method: components["schemas"]["PaymentMethodView"]
+      note?: string | null
+      /** Format: date-time */
+      received_at: string
+      received_by: components["schemas"]["UserRef"]
+      /** @description Where it was received. */
+      store: components["schemas"]["StoreRef"]
+    }
     /** @enum {string} */
     ReferenceKind: "entry" | "write_off" | "transfer" | "sale" | "count"
     /**
@@ -1921,6 +2186,7 @@ export interface components {
        * @description On the total only, in cents (a percent asked for was resolved).
        */
       discount_cents: number
+      fiado?: components["schemas"]["FiadoView"] | null
       /** Format: uuid */
       id: string
       /** @description In code order. */
@@ -1969,6 +2235,7 @@ export interface components {
     SaleStatusView: "completed" | "cancelled"
     SaleSummary: {
       customer?: components["schemas"]["CustomerRef"] | null
+      fiado?: components["schemas"]["FiadoSummary"] | null
       /** Format: uuid */
       id: string
       seller: components["schemas"]["UserRef"]
@@ -4305,6 +4572,52 @@ export interface operations {
       }
     }
   }
+  customer_account: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["CustomerAccount"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Needs sales.create or sales.cancel */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
   archive_customer: {
     parameters: {
       query?: never
@@ -4342,6 +4655,85 @@ export interface operations {
         }
       }
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  receive_payment: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CustomerPaymentRequest"]
+      }
+    }
+    responses: {
+      /** @description This idempotency key's payment, received before */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ReceivedPayment"]
+        }
+      }
+      /** @description Received */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ReceivedPayment"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown customer, or a store the caller can't access */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description The key belongs to another payment (another customer's, or one the caller can't see) */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Bad input, or more than the customer owes (names both) */
+      422: {
         headers: {
           [name: string]: unknown
         }
@@ -4470,6 +4862,53 @@ export interface operations {
       }
       /** @description Missing roles.manage */
       403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  late_receivables: {
+    parameters: {
+      query?: {
+        /** @description `next_cursor` from the previous page. */
+        cursor?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["LatePage"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Needs sales.create or sales.cancel */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
         headers: {
           [name: string]: unknown
         }
@@ -4811,7 +5250,7 @@ export interface operations {
           "application/json": components["schemas"]["ProblemDetails"]
         }
       }
-      /** @description Bad input, fiado, a discount over the subtotal, or payments not summing to the total */
+      /** @description Bad input, a discount over the subtotal, payments not summing to the total, or fiado without a customer, with bad installments or a first due date out of range */
       422: {
         headers: {
           [name: string]: unknown

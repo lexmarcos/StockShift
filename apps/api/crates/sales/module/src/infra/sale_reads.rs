@@ -1,6 +1,7 @@
-//! Reading sales (migration 0021). Store names from the company's directory
-//! (`inventory_store_directory()`), people's names from `users` (the app
-//! role's column grant), customers from `customers`.
+//! Reading sales (migration 0021; the fiado row and what was paid, 0024).
+//! Store names from the company's directory (`inventory_store_directory()`),
+//! people's names from `users` (the app role's column grant), customers from
+//! `customers`.
 
 use platform::auth::cost::CostCents;
 use sqlx::PgConnection;
@@ -29,6 +30,11 @@ pub(crate) struct HeaderRow {
     pub cancelled_at: Option<OffsetDateTime>,
     pub cancel_reason: Option<String>,
     pub unit_count: i64,
+    /// The fiado row's amount and installment count, if any (0024).
+    pub fiado_cents: Option<i64>,
+    pub fiado_installments: Option<i16>,
+    /// What customer payments settled of its installments.
+    pub fiado_paid_cents: i64,
 }
 
 const HEADER: &str = "
@@ -36,12 +42,17 @@ const HEADER: &str = "
            seller.display_name AS seller_name, s.customer_id, c.name AS customer_name, s.note,
            s.subtotal_cents, s.discount_cents, s.total_cents, s.cancelled_by,
            canceller.display_name AS canceller_name, s.cancelled_at, s.cancel_reason,
-           (SELECT count(*) FROM sale_lines l WHERE l.sale_id = s.id) AS unit_count
+           (SELECT count(*) FROM sale_lines l WHERE l.sale_id = s.id) AS unit_count,
+           f.amount_cents AS fiado_cents, f.installment_count AS fiado_installments,
+           (SELECT coalesce(sum(a.amount_cents), 0) FROM customer_payment_allocations a
+            WHERE a.tenant_id = s.tenant_id AND a.sale_id = s.id)::bigint AS fiado_paid_cents
     FROM sales s
     JOIN inventory_store_directory() d ON d.id = s.store_id
     JOIN users seller ON seller.tenant_id = s.tenant_id AND seller.id = s.created_by
     LEFT JOIN users canceller ON canceller.tenant_id = s.tenant_id AND canceller.id = s.cancelled_by
-    LEFT JOIN customers c ON c.tenant_id = s.tenant_id AND c.id = s.customer_id";
+    LEFT JOIN customers c ON c.tenant_id = s.tenant_id AND c.id = s.customer_id
+    LEFT JOIN sale_payments f ON f.tenant_id = s.tenant_id AND f.sale_id = s.id
+                             AND f.method = 'fiado'";
 
 pub(crate) async fn header(conn: &mut PgConnection, id: Uuid) -> Sales<Option<HeaderRow>> {
     let sql = format!("{HEADER} WHERE s.id = $1");

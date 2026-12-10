@@ -10,10 +10,12 @@ use platform::auth::cost::{CostCents, CostSight};
 use platform::cursor;
 use platform::db::{DbError, TenantTx};
 use sales_domain::{PaymentMethod, SaleStatus, profit_cents};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::customer_views::CustomerRef;
 use super::error::{Sales, SalesError};
+use super::fiado_read::{fiado_summary, sale_fiado};
 use super::views::{
     Cancellation, PaymentView, Sale, SaleLine, SalePage, SaleStatusView, SaleSummary,
 };
@@ -22,16 +24,18 @@ use crate::infra::sale_reads::{self, HeaderRow, LineRow, SaleFilter};
 
 pub(crate) async fn show_sale(deps: &SalesDeps, proof: &ReadProof, id: Uuid) -> Sales<Sale> {
     let mut tx = begin(deps, proof.context()).await?;
-    let sale = sale_view(&mut tx, id).await?;
+    let sale = sale_view(&mut tx, id, deps.clock.now()).await?;
     tx.commit().await?;
     Ok(sale)
 }
 
-/// The sale as the transaction's user sees it (costs only with costs.view).
-pub(crate) async fn sale_view(tx: &mut TenantTx, id: Uuid) -> Sales<Sale> {
+/// The sale as the transaction's user sees it (costs only with costs.view;
+/// installments' state on the date of `at`).
+pub(crate) async fn sale_view(tx: &mut TenantTx, id: Uuid, at: OffsetDateTime) -> Sales<Sale> {
     let header = sale_reads::header(tx.conn(), id)
         .await?
         .ok_or_else(|| SalesError::not_found("sale", id))?;
+    let fiado = sale_fiado(tx, (id, header.fiado_cents), at).await?;
     let rows = sale_reads::lines(tx.conn(), id).await?;
     let payments = money_views(sale_reads::money_rows(tx.conn(), id, false).await?)?;
     let refunds = money_views(sale_reads::money_rows(tx.conn(), id, true).await?)?;
@@ -55,6 +59,7 @@ pub(crate) async fn sale_view(tx: &mut TenantTx, id: Uuid) -> Sales<Sale> {
         profit_cents: sight.show(cost.derive(|cost| profit_cents(total, cost))),
         cancellation: cancellation(&rest, refunds),
         note: rest.note,
+        fiado,
     })
 }
 
@@ -114,6 +119,7 @@ struct HeaderRest {
 }
 
 fn summary(row: HeaderRow) -> Sales<(SaleSummary, HeaderRest)> {
+    let fiado = fiado_summary(&row);
     let status =
         SaleStatus::parse(&row.status).ok_or_else(|| corrupt("sale status", &row.status))?;
     let cancelled = match (row.cancelled_by, row.canceller_name, row.cancelled_at) {
@@ -146,6 +152,7 @@ fn summary(row: HeaderRow) -> Sales<(SaleSummary, HeaderRest)> {
         customer,
         unit_count: row.unit_count,
         total_cents: row.total_cents,
+        fiado,
     };
     Ok((summary, rest))
 }
@@ -178,7 +185,7 @@ fn money(cents: i64) -> Sales<kernel::Money> {
 }
 
 /// A stored value outside its CHECK: the database and this code disagree.
-fn corrupt(what: &str, value: &str) -> SalesError {
+pub(crate) fn corrupt(what: &str, value: &str) -> SalesError {
     SalesError::Db(DbError::Corrupt(format!(
         "unknown {what} {value:?} in the database"
     )))

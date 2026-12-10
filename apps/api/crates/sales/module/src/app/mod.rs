@@ -1,13 +1,19 @@
-//! Use cases. Writes take a permission proof (`sales.create`, `sales.cancel`);
-//! reads take `sales.create` or `sales.cancel`. Store scope is never checked
+//! Use cases. Writes take a permission proof (`sales.create`, `sales.cancel`;
+//! recording what a customer pays towards fiado is `sales.create`); reads
+//! (sales, customers, accounts, the late list) take `sales.create` or
+//! `sales.cancel`. Store scope is never checked
 //! here: the database's store policy limits every statement to the caller's
 //! stores, and Rust only turns "not visible" into a 404. Costs and profit
 //! reach a response only through `platform::auth::cost::CostSight`.
 
+pub(crate) mod accounts;
 pub(crate) mod cancel;
 pub(crate) mod customer_views;
 pub(crate) mod customers;
 pub(crate) mod error;
+pub(crate) mod fiado_read;
+pub(crate) mod fiado_views;
+pub(crate) mod receiving;
 pub(crate) mod sale_read;
 pub(crate) mod scan;
 pub(crate) mod selling;
@@ -36,7 +42,9 @@ pub(crate) const PAGE_SIZE: usize = 30;
 #[derive(Clone)]
 pub struct SalesDeps {
     pub db: Database,
-    /// The sale's instant (`sold_at`): the date expiry is judged on.
+    /// The sale's instant (`sold_at`): the date expiry is judged on; also
+    /// when a customer payment is received and the date installments are
+    /// judged late on.
     pub clock: Arc<dyn Clock>,
 }
 

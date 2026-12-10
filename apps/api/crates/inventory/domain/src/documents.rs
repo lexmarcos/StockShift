@@ -110,26 +110,8 @@ fn parse_item(index: usize, raw: &RawEntryItem<'_>) -> Result<EntryItem, Invento
 pub fn parse_expiry(raw: &str) -> Result<Date, String> {
     let invalid =
         || format!("{raw:?} is not a date in YYYY-MM-DD form between 2000-01-01 and 2199-12-31");
-    let mut parts = raw.split('-');
-    let (Some(year), Some(month), Some(day), None) =
-        (parts.next(), parts.next(), parts.next(), parts.next())
-    else {
-        return Err(invalid());
-    };
-    let digits =
-        |part: &str, len: usize| part.len() == len && part.bytes().all(|b| b.is_ascii_digit());
-    if !(digits(year, 4) && digits(month, 2) && digits(day, 2)) {
-        return Err(invalid());
-    }
-    let (Ok(year), Ok(month), Ok(day)) =
-        (year.parse::<i32>(), month.parse::<u8>(), day.parse::<u8>())
-    else {
-        return Err(invalid());
-    };
-    let date = Month::try_from(month)
-        .ok()
-        .and_then(|month| Date::from_calendar_date(year, month, day).ok());
-    date.filter(|date| (bound(EARLIEST_EXPIRY)..=bound(LATEST_EXPIRY)).contains(date))
+    kernel::calendar_date::parse(raw)
+        .filter(|date| (bound(EARLIEST_EXPIRY)..=bound(LATEST_EXPIRY)).contains(date))
         .ok_or_else(invalid)
 }
 

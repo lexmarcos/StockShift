@@ -100,6 +100,9 @@ export class SaleViews {
         ...sale.cancellation,
         refunds: sale.cancellation.refunds.map(asPayment),
       },
+      // The fake sells no fiado yet; a sale's fiado (installments) differs
+      // from the summary's, so it can't come from the spread above.
+      fiado: null,
     }
   }
 

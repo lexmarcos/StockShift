@@ -21,6 +21,8 @@ use stockshift_server::app::{AppState, HttpSecurity, router};
 pub mod catalog;
 /// HTTP helpers (requests, replies, signup/login/me) shared by the test binaries.
 pub mod client;
+/// Fiado sales, customer payments, accounts and the late list through the API.
+pub mod fiado;
 /// Stores, entries and write-offs through the API; inventory fakes.
 pub mod inventory;
 /// Transfers and counts through the API; one operator per store.
