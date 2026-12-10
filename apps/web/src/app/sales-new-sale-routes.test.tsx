@@ -300,6 +300,11 @@ describe("Nova venda: the draft", () => {
 
   it("says what's missing before sending an empty sale", async () => {
     const app = openSales("/vendas/nova", "phone", stocked().session)
+    expect(
+      await screen.findByText(
+        "Nada a receber ainda: leia as etiquetas dos itens."
+      )
+    ).toBeVisible()
 
     await finish(app)
 

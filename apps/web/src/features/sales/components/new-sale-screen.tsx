@@ -45,6 +45,12 @@ const PAYMENT_ROWS_WORDS: PaymentRowsWords = {
   nothing: "Nada a receber: o desconto cobre a venda toda.",
 }
 
+/** Before the first label, there's nothing to pay, and no discount to blame. */
+const EMPTY_SALE_ROWS_WORDS: PaymentRowsWords = {
+  ...PAYMENT_ROWS_WORDS,
+  nothing: "Nada a receber ainda: leia as etiquetas dos itens.",
+}
+
 /** A sale with no answer: it may have been made; the retry is safe. */
 export const UNCERTAIN_SALE =
   "Não deu para confirmar se a venda foi registrada. Toque em “Tentar de novo”: se ela já foi registrada, não se repete."
@@ -229,7 +235,9 @@ function SaleForm() {
         />
         <SaleTotals subtotal={money.subtotal} discount={money.discountCents} />
         <PaymentRowsField
-          words={PAYMENT_ROWS_WORDS}
+          words={
+            money.subtotal === 0 ? EMPTY_SALE_ROWS_WORDS : PAYMENT_ROWS_WORDS
+          }
           rows={draft.payments}
           targetCents={money.total}
           problem={money.paymentProblem}
