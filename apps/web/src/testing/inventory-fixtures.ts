@@ -22,7 +22,13 @@ export const BARCODE = {
 
 export const STORE = { natal: "store-natal", janduis: "store-janduis" } as const
 
-const STOCK_PERMISSIONS = ["stock.manage", "stores.manage", "catalog.manage"]
+// `costs.view`: the owner sees costs (sellers don't; see `shownCost`).
+const STOCK_PERMISSIONS = [
+  "stock.manage",
+  "stores.manage",
+  "catalog.manage",
+  "costs.view",
+]
 
 /**
  * Ana's company: Natura's Kaiak (25 ml with a barcode, 100 ml without) and

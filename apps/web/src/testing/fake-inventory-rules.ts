@@ -185,3 +185,16 @@ export function addDays(iso: string, days: number): string {
   )
   return date.toISOString().slice(0, 10)
 }
+
+/**
+ * The API's `CostSight`: a cost (or a profit) leaves the server only for
+ * callers holding `costs.view`; everyone else gets `null`.
+ *
+ * @example shownCost({ permissions: ["sales.create"] }, 3500) // null
+ */
+export function shownCost(
+  me: { permissions: readonly string[] },
+  cents: number
+): number | null {
+  return me.permissions.includes("costs.view") ? cents : null
+}

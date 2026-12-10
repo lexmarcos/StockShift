@@ -8,6 +8,7 @@ import {
   foldText,
   noteOf,
   parseUnitCode,
+  shownCost,
   textProblem,
 } from "@/testing/fake-inventory-rules"
 import type { InventoryStore, StoredUnit } from "@/testing/fake-inventory-store"
@@ -16,6 +17,20 @@ import { STOCK_MANAGE_MISSING } from "@/testing/fake-inventory-write-offs"
 import type { Entry, EntryItemView, Movement } from "@/types/api"
 
 // Entries, units and stock views of FakeInventoryApi.
+
+/**
+ * An entry as `call.me` sees it: unit costs only with `costs.view` (the
+ * API's `CostSight`; created and replayed entries included).
+ */
+function costSeenBy(call: InventoryCall, entry: Entry): Entry {
+  return {
+    ...entry,
+    items: entry.items.map((item) => ({
+      ...item,
+      unit_cost_cents: shownCost(call.me, item.unit_cost_cents ?? 0),
+    })),
+  }
+}
 
 /** Units for a test: received in `store` through an entry like any other. */
 export type StockFixture = {
@@ -107,7 +122,7 @@ export class InventoryStockRoutes {
     if (repeated) {
       const entry = this.store.entries.find((e) => e.id === repeated)
       if (entry && this.store.canAccess(call.me.user_id, entry.store.id))
-        return HttpResponse.json(entry, { status: 200 })
+        return HttpResponse.json(costSeenBy(call, entry), { status: 200 })
       return problem(409, keyReused(input.idempotency_key))
     }
     if (store.archived)
@@ -120,7 +135,7 @@ export class InventoryStockRoutes {
       { id: call.me.user_id, display_name: call.me.display_name },
       `${call.today}T15:00:00Z`
     )
-    return HttpResponse.json(entry, { status: 201 })
+    return HttpResponse.json(costSeenBy(call, entry), { status: 201 })
   }
 
   private record(
@@ -213,7 +228,7 @@ export class InventoryStockRoutes {
   private entry(call: InventoryCall): Response {
     const entry = this.visibleEntry(call)
     if (!entry) return problem(404, `entry ${call.params.id} not found`)
-    return HttpResponse.json(entry)
+    return HttpResponse.json(costSeenBy(call, entry))
   }
 
   // --- units and views
@@ -225,7 +240,11 @@ export class InventoryStockRoutes {
     const unit = this.store.units.find((u) => u.code === parsed.code)
     if (!unit || !this.store.unitVisible(call.me.user_id, unit))
       return problem(404, `unit ${parsed.code} not found`)
-    return HttpResponse.json(this.store.unitView(unit, call.today))
+    const view = this.store.unitView(unit, call.today)
+    return HttpResponse.json({
+      ...view,
+      cost_cents: shownCost(call.me, view.cost_cents ?? 0),
+    })
   }
 
   private variantStock(call: InventoryCall): Response {
