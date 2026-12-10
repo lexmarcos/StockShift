@@ -5,7 +5,7 @@ import {
   labelReadNotice,
   readUnitLabel,
 } from "@/components/labels/read-unit-label"
-import { outcomeUnknown } from "@/lib/api-error-message"
+import { outcomeUnknown } from "@/lib/outcome-unknown"
 import type { Transfer } from "@/types/api"
 import { variantTitle } from "@/utils/variant-words"
 

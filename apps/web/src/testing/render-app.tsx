@@ -17,6 +17,7 @@ import { FakeAuthApi } from "@/testing/fake-auth-api"
 import type { FakeCatalogApi } from "@/testing/fake-catalog-api"
 import { FakeInventoryApi } from "@/testing/fake-inventory-api"
 import { FakeMediaQueries } from "@/testing/fake-media-queries"
+import { FakeSalesApi } from "@/testing/fake-sales-api"
 import { testServer } from "@/testing/test-server"
 
 export type Device = "phone" | "desktop"
@@ -41,8 +42,9 @@ const loadShellAlreadyImported = () => Promise.resolve({ default: AppShell })
  * Renders the real app (routes, guards, providers) at `url` against a fake
  * API (`access` adds user and role management, `catalog` the catalog,
  * `inventory` stores and stock — an empty one by default, so screens that
- * ask for stores get "none"; `loadShell` replaces the signed-in shell's
- * chunk loader), on a fresh query client.
+ * ask for stores get "none"; `sales` sales and customers on that stock,
+ * empty by default; `loadShell` replaces the signed-in shell's chunk
+ * loader), on a fresh query client.
  *
  * @example const { user, router } = renderApp("/entrar", { api: new FakeAuthApi() })
  */
@@ -53,6 +55,7 @@ export function renderApp(
     access?: FakeAccessApi
     catalog?: FakeCatalogApi
     inventory?: FakeInventoryApi
+    sales?: FakeSalesApi
     device?: Device
     loadShell?: RouteOptions["loadShell"]
   } = {}
@@ -61,11 +64,13 @@ export function renderApp(
   const media = installDevice(options.device ?? "phone")
   const inventory =
     options.inventory ?? new FakeInventoryApi(api, options.catalog)
+  const sales = options.sales ?? new FakeSalesApi(api, inventory)
   testServer.use(
     ...api.handlers(),
     ...(options.access?.handlers() ?? []),
     ...(options.catalog?.handlers() ?? []),
-    ...inventory.handlers()
+    ...inventory.handlers(),
+    ...sales.handlers()
   )
   const queryClient = createQueryClient({ queries: { retry: false } })
   const loadShell = options.loadShell ?? loadShellAlreadyImported
@@ -78,5 +83,5 @@ export function renderApp(
       <RouterProvider router={router} />
     </AppProvider>
   )
-  return { api, router, user, queryClient, media, inventory }
+  return { api, router, user, queryClient, media, inventory, sales }
 }

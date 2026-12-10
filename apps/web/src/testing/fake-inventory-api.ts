@@ -88,6 +88,11 @@ export class FakeInventoryApi {
     return this
   }
 
+  /** The day this fake judges expiry on (sales share it, like the API's one clock). */
+  currentDay(): string {
+    return this.today
+  }
+
   /** `GET /stock/overview` pages of `size` (30 by default), to reach "Carregar mais". */
   withOverviewPageSize(size: number): this {
     this.stock.pageSize = size

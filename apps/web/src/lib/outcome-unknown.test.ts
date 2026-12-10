@@ -6,7 +6,7 @@ import {
   NetworkError,
   UnexpectedResponseError,
 } from "@/lib/api-client"
-import { outcomeUnknown } from "@/lib/api-error-message"
+import { outcomeUnknown } from "@/lib/outcome-unknown"
 
 function unreadableBody(): UnexpectedResponseError {
   const parsed = z.object({ id: z.string() }).safeParse({})

@@ -6,7 +6,7 @@ import {
   readUnitLabel,
 } from "@/components/labels/read-unit-label"
 import { ApiError } from "@/lib/api-client"
-import { outcomeUnknown } from "@/lib/api-error-message"
+import { outcomeUnknown } from "@/lib/outcome-unknown"
 import type { CountProgress, ScannedUnit } from "@/types/api"
 import { variantTitle } from "@/utils/variant-words"
 

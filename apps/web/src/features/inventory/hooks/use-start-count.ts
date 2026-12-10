@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useNavigate } from "react-router"
 
 import { paths } from "@/config/paths"
-import { outcomeUnknown } from "@/lib/api-error-message"
+import { outcomeUnknown } from "@/lib/outcome-unknown"
 import { useShowToast } from "@/lib/toasts"
 import { randomUuid } from "@/utils/random-uuid"
 

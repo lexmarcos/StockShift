@@ -121,6 +121,44 @@ export const paths = {
         `/estoque/contagens/${encodeURIComponent(countId)}`,
     },
   },
+  // "Vendas": selling in the current store, the sales of her stores and the
+  // company's customers. "nova" and "clientes" outrank `:saleId`, "novo"
+  // outranks `:customerId` (static segments win).
+  sales: {
+    list: {
+      path: "/vendas",
+      getHref: (): string => "/vendas",
+    },
+    newSale: {
+      path: "/vendas/nova",
+      getHref: (): string => "/vendas/nova",
+    },
+    sale: {
+      path: "/vendas/:saleId",
+      /** @example paths.sales.sale.getHref("s-1") // "/vendas/s-1" */
+      getHref: (saleId: string): string =>
+        `/vendas/${encodeURIComponent(saleId)}`,
+    },
+    customers: {
+      path: "/vendas/clientes",
+      getHref: (): string => "/vendas/clientes",
+    },
+    newCustomer: {
+      path: "/vendas/clientes/novo",
+      getHref: (): string => "/vendas/clientes/novo",
+    },
+    customer: {
+      path: "/vendas/clientes/:customerId",
+      /** @example paths.sales.customer.getHref("c-1") // "/vendas/clientes/c-1" */
+      getHref: (customerId: string): string =>
+        `/vendas/clientes/${encodeURIComponent(customerId)}`,
+    },
+    editCustomer: {
+      path: "/vendas/clientes/:customerId/editar",
+      getHref: (customerId: string): string =>
+        `/vendas/clientes/${encodeURIComponent(customerId)}/editar`,
+    },
+  },
   // "Conta": the user's profile and the company's administration (users,
   // roles, password), reached from the "Conta" tab.
   account: {

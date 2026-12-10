@@ -1,0 +1,144 @@
+import { http, HttpResponse, type HttpHandler } from "msw"
+
+import { apiUrl } from "@/testing/api-url"
+import type { FakeAuthApi } from "@/testing/fake-auth-api"
+import { createHold, problem, type Hold } from "@/testing/fake-http"
+import type {
+  FakeInventoryApi,
+  InventoryFailure,
+} from "@/testing/fake-inventory-api"
+import {
+  SalesCustomerRoutes,
+  type SalesCall,
+  type SalesOn,
+  type SalesRoute,
+  type StoredCustomer,
+} from "@/testing/fake-sales-customers"
+import { SalesSaleRoutes, type SaleFixture } from "@/testing/fake-sales-sales"
+
+export type { SalesRoute }
+
+type Answer = (call: SalesCall) => Response
+
+/**
+ * In-memory stand-in for the sales API (`/sales/*`, `/customers/*`), on
+ * the session of a `FakeAuthApi` and the stock of a `FakeInventoryApi`:
+ * selling moves the fake units to `sold` (and a cancellation back to
+ * `in_stock`), with the API's movements, so inventory screens agree. It
+ * keeps the contract's check order and exact English details: permission
+ * first (sales.create sells and edits customers, sales.cancel cancels,
+ * either reads), then the input, then store and unit visibility, then the
+ * money ("payments add up to…"), then the units' refusals; idempotent by
+ * key; costs and profit only with costs.view.
+ *
+ * @example
+ * const sales = new FakeSalesApi(auth, inventory).withCustomer({ name: "Maria" })
+ * renderApp("/vendas/nova", { api: auth, catalog, inventory, sales })
+ */
+export class FakeSalesApi {
+  readonly requests: Array<{
+    route: SalesRoute
+    params: Record<string, string>
+    query: URLSearchParams
+    body: unknown
+  }> = []
+  readonly customers = new SalesCustomerRoutes()
+  readonly sales: SalesSaleRoutes
+  private readonly failures = new Map<SalesRoute, InventoryFailure>()
+  private readonly holds = new Map<SalesRoute, Hold>()
+  private readonly auth: FakeAuthApi
+  private readonly inventory: FakeInventoryApi
+
+  constructor(auth: FakeAuthApi, inventory: FakeInventoryApi) {
+    this.auth = auth
+    this.inventory = inventory
+    this.sales = new SalesSaleRoutes(inventory.store, this.customers)
+  }
+
+  withCustomer(input: {
+    id?: string
+    name: string
+    phone?: string | null
+    archived?: boolean
+  }): this {
+    this.customers.add(input)
+    return this
+  }
+
+  /** A sale someone already made (its units must be in stock in `store`). */
+  withSale(fixture: SaleFixture): this {
+    this.sales.seed(fixture, this.inventory.currentDay())
+    return this
+  }
+
+  /** `GET /sales` pages of `size` (30 by default), to reach "Carregar mais". */
+  withPageSize(size: number): this {
+    this.sales.pageSize = size
+    return this
+  }
+
+  customer(name: string): StoredCustomer {
+    const found = this.customers.customers.find((c) => c.name === name)
+    if (!found) throw new Error(`FakeSalesApi has no customer "${name}"`)
+    return found
+  }
+
+  failWith(route: SalesRoute, failure: InventoryFailure): this {
+    this.failures.set(route, failure)
+    return this
+  }
+
+  recover(route: SalesRoute): this {
+    this.failures.delete(route)
+    return this
+  }
+
+  hold(route: SalesRoute): () => void {
+    const hold = createHold()
+    this.holds.set(route, hold)
+    return hold.release
+  }
+
+  requestsTo(route: SalesRoute) {
+    return this.requests.filter((request) => request.route === route)
+  }
+
+  handlers(): HttpHandler[] {
+    const on: SalesOn = (method, path, route, answer) =>
+      http[method](apiUrl(path), ({ request, params }) =>
+        this.handle(route, request, params, answer)
+      )
+    return [...this.sales.handlers(on), ...this.customers.handlers(on)]
+  }
+
+  private async handle(
+    route: SalesRoute,
+    request: Request,
+    raw: Record<string, string | readonly string[] | undefined>,
+    answer: Answer
+  ): Promise<Response> {
+    const params: Record<string, string> = {}
+    for (const [key, value] of Object.entries(raw)) params[key] = String(value)
+    const text = await request.text()
+    const body: unknown = text === "" ? undefined : JSON.parse(text)
+    const query = new URL(request.url).searchParams
+    this.requests.push({ route, params, query, body })
+    const hold = this.holds.get(route)
+    this.holds.delete(route)
+    await hold?.promise
+    const me = this.auth.sessionUser()
+    if (me === null) return problem(401, "authentication required")
+    const failure = this.failures.get(route)
+    if (failure === "network") return HttpResponse.error()
+    if (failure && failure !== "lost-response")
+      return problem(failure.status, failure.detail ?? "scripted failure")
+    const today = this.inventory.currentDay()
+    const response = answer({ body, params, query, me, today })
+    if (failure === "lost-response") {
+      // Answered once, then works normally: the retry gets through.
+      this.failures.delete(route)
+      return HttpResponse.error()
+    }
+    return response
+  }
+}

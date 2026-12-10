@@ -1,0 +1,125 @@
+// The sales API's input rules as FakeSalesApi applies them, with its exact
+// English details (apps/api/crates/sales/domain: lib.rs SalesRuleError,
+// customer.rs, money.rs, payment.rs). Written apart from the app's
+// `features/sales/utils` (phone, percent), so a bug there can't hide
+// behind the same bug here.
+
+const PAYMENT_METHODS = ["cash", "pix", "debit_card", "credit_card", "fiado"]
+const PAYMENT_EXPECTED = "cash, pix, debit_card, credit_card or fiado"
+const REFUND_EXPECTED = "cash, pix, debit_card or credit_card"
+const MAX_ROWS = 10
+
+export type MoneyRow = { method: string; amount_cents: number }
+
+/** Rust's `{:?}` of a string, close enough: JSON quoting. */
+function debugQuoted(raw: string): string {
+  return JSON.stringify(raw)
+}
+
+/**
+ * The API's `Phone::parse_optional`: digits only (area code + number), or
+ * null when blank, or the 422 detail.
+ *
+ * @example phoneOf("+55 (84) 99876-5432") // { digits: "84998765432" }
+ */
+export function phoneOf(
+  raw: string | null | undefined
+): { digits: string | null } | { problem: string } {
+  if (raw == null || raw.trim() === "") return { digits: null }
+  const refused = {
+    problem: `phone ${debugQuoted(raw)} is invalid: expected a Brazilian number, area code + 8 digits (landline starting 2-5) or 9 digits (mobile starting with 9), optionally with +55`,
+  }
+  if (/[^0-9 ()\-.+]/.test(raw)) return refused
+  let digits = raw.replace(/[^0-9]/g, "")
+  if (digits.startsWith("55") && [12, 13].includes(digits.length))
+    digits = digits.slice(2)
+  if (digits.startsWith("0") && [11, 12].includes(digits.length))
+    digits = digits.slice(1)
+  const area = /^[1-9][1-9]/.test(digits)
+  const mobile = digits.charAt(2) === "9" && digits.length === 11
+  const landline = "2345".includes(digits.charAt(2)) && digits.length === 10
+  return area && (mobile || landline) ? { digits } : refused
+}
+
+/** The API's search for a phone fragment: digits and `()-.+ `, at least 2 digits. */
+export function phoneFragment(search: string): string | null {
+  if (/[^0-9 ()\-.+]/.test(search)) return null
+  const digits = search.replace(/[^0-9]/g, "")
+  return digits.length >= 2 ? digits : null
+}
+
+function parseRows(
+  field: "payments" | "refunds",
+  rows: readonly MoneyRow[],
+  expected: string
+): string | null {
+  if (rows.length > MAX_ROWS)
+    return `${field} must have at most ${MAX_ROWS} entries, got ${rows.length}`
+  for (const [index, row] of rows.entries()) {
+    if (!PAYMENT_METHODS.includes(row.method))
+      return `${field}[${index}].method ${debugQuoted(row.method)} is unknown, expected ${expected}`
+    if (row.amount_cents <= 0)
+      return `${field}[${index}].amount_cents must be > 0, got ${row.amount_cents}`
+  }
+  return null
+}
+
+/** The API's `parse_payments`: the rows, then fiado (refused for now). */
+export function paymentsProblem(rows: readonly MoneyRow[]): string | null {
+  const invalid = parseRows("payments", rows, PAYMENT_EXPECTED)
+  if (invalid) return invalid
+  if (rows.some((row) => row.method === "fiado"))
+    return "fiado is not available yet: pay with cash, pix, debit_card or credit_card"
+  return null
+}
+
+/** The API's `parse_refunds`: like payments, but fiado is an unknown method. */
+export function refundsProblem(rows: readonly MoneyRow[]): string | null {
+  const invalid = parseRows("refunds", rows, REFUND_EXPECTED)
+  if (invalid) return invalid
+  const fiado = rows.findIndex((row) => row.method === "fiado")
+  if (fiado === -1) return null
+  return `refunds[${fiado}].method "fiado" is unknown, expected ${REFUND_EXPECTED}`
+}
+
+export type FakeDiscount =
+  | { kind: "none" }
+  | { kind: "cents"; cents: number }
+  | { kind: "percent"; basisPoints: number }
+
+/**
+ * The API's `Discount` from the request: `{cents}` or `{percent}`, or the
+ * 422 detail.
+ */
+export function discountOf(
+  raw: { cents: number } | { percent: number } | null | undefined
+): FakeDiscount | { problem: string } {
+  if (raw == null) return { kind: "none" }
+  if ("cents" in raw) {
+    if (raw.cents < 0)
+      return { problem: `discount.cents must be >= 0, got ${raw.cents}` }
+    return { kind: "cents", cents: raw.cents }
+  }
+  const scaled = raw.percent * 100
+  const rounded = Math.round(scaled)
+  const valid =
+    Number.isFinite(raw.percent) &&
+    raw.percent >= 0 &&
+    raw.percent <= 100 &&
+    Math.abs(scaled - rounded) <= 1e-6
+  if (!valid)
+    return {
+      problem: `discount.percent must be between 0 and 100 with at most 2 decimals, got ${raw.percent}`,
+    }
+  return { kind: "percent", basisPoints: rounded }
+}
+
+/** The discount's cents on `subtotal` (percent rounds half up), before the "over the subtotal" check. */
+export function discountCents(
+  discount: FakeDiscount,
+  subtotal: number
+): number {
+  if (discount.kind === "none") return 0
+  if (discount.kind === "cents") return discount.cents
+  return Math.floor((subtotal * discount.basisPoints + 5000) / 10_000)
+}

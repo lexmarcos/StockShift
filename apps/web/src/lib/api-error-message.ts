@@ -1,8 +1,4 @@
-import {
-  ApiError,
-  NetworkError,
-  UnexpectedResponseError,
-} from "@/lib/api-client"
+import { ApiError, NetworkError } from "@/lib/api-client"
 
 // pt-BR copy for failures any screen can hit. Feature code maps its own
 // statuses first (401 on login, 409 on signup) and falls back to this.
@@ -41,17 +37,4 @@ export function apiErrorMessage(error: unknown): string {
     return tooManyAttemptsMessage(error.retryAfterSeconds)
   if (error.status === 503) return BUSY
   return BROKEN
-}
-
-/**
- * Whether a failed write may still have been recorded: no answer, a server
- * error, or an answer we couldn't read. Then a retry must reuse the
- * idempotency key; a 4xx recorded nothing.
- *
- * @example outcomeUnknown(new NetworkError("/sales", cause)) // true
- */
-export function outcomeUnknown(error: unknown): boolean {
-  if (error instanceof NetworkError) return true
-  if (error instanceof UnexpectedResponseError) return true
-  return error instanceof ApiError && error.status >= 500
 }

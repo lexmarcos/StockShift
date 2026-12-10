@@ -1,6 +1,6 @@
 import { useState } from "react"
 
-import { outcomeUnknown } from "@/lib/api-error-message"
+import { outcomeUnknown } from "@/lib/outcome-unknown"
 import type { WriteOff } from "@/types/api"
 import { randomUuid } from "@/utils/random-uuid"
 

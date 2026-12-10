@@ -287,6 +287,24 @@ export class InventoryStore {
     codes: readonly string[],
     take: { storeId: string; action: string }
   ): StoredUnit[] | Response {
+    const units = this.lockUnits(userId, codes, take)
+    if (units instanceof Response) return units
+    const refused = units
+      .toSorted((a, b) => a.code.localeCompare(b.code))
+      .find((unit) => whyUnavailable(unit, take.storeId) !== null)
+    return refused ? problem(409, unavailable(refused, take)) : units
+  }
+
+  /**
+   * The API's `lock_units` alone, in request order: a unit she can't see
+   * is a 404, one she sees but can't lock is explained (409). Sales explain
+   * the other refusals later, when they sell (`unitRefusal`).
+   */
+  lockUnits(
+    userId: string,
+    codes: readonly string[],
+    take: { storeId: string; action: string }
+  ): StoredUnit[] | Response {
     const units: StoredUnit[] = []
     for (const code of codes) {
       const unit = this.units.find((u) => u.code === code)
@@ -296,10 +314,7 @@ export class InventoryStore {
         return problem(409, unavailable(unit, take))
       units.push(unit)
     }
-    const refused = units
-      .toSorted((a, b) => a.code.localeCompare(b.code))
-      .find((unit) => whyUnavailable(unit, take.storeId) !== null)
-    return refused ? problem(409, unavailable(refused, take)) : units
+    return units
   }
 
   /** Appends a movement to the unit's history (the API's trigger). */
@@ -335,7 +350,11 @@ export class InventoryStore {
   }
 }
 
-function whyUnavailable(unit: StoredUnit, storeId: string): string | null {
+/** Why `unit` can't leave `storeId` by its status and store ("already sold", "in another store"). */
+export function whyUnavailable(
+  unit: StoredUnit,
+  storeId: string
+): string | null {
   return (
     UNAVAILABLE[unit.status] ??
     (unit.storeId === storeId ? null : "in another store")
