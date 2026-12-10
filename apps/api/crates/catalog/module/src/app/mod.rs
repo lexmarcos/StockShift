@@ -4,8 +4,10 @@
 pub(crate) mod brands;
 pub(crate) mod categories;
 pub(crate) mod error;
+pub(crate) mod photo_readings;
 pub(crate) mod photos;
 pub(crate) mod products;
+pub(crate) mod reading_check;
 pub(crate) mod refs;
 pub(crate) mod search;
 pub(crate) mod tags;
@@ -23,6 +25,7 @@ use uuid::Uuid;
 
 use self::error::{Catalog, CatalogError};
 use crate::infra::{Deletion, delete_unused};
+use crate::reading::ProductPhotoReader;
 use crate::storage::PhotoStorage;
 
 /// Proof that the caller holds `catalog.manage`.
@@ -33,6 +36,8 @@ pub(crate) type ManageProof = Authorized<CatalogManage>;
 pub struct CatalogDeps {
     pub db: Database,
     pub photos: Arc<dyn PhotoStorage>,
+    /// `None` when no model is configured: readings answer 503.
+    pub photo_reader: Option<Arc<dyn ProductPhotoReader>>,
 }
 
 impl fmt::Debug for CatalogDeps {

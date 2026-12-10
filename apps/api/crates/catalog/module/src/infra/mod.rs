@@ -1,13 +1,17 @@
 //! sqlx repositories, always inside a TenantTx (RLS: own company only).
 //! Crate-private: other modules never reach the catalog's tables. The
-//! storage adapter is public only so the server can build it.
+//! storage and reader adapters are public only so the server can build them.
 
 pub(crate) mod barcodes;
 pub(crate) mod brands;
 pub(crate) mod categories;
 pub mod local_storage;
+pub mod openai_reader;
+pub(crate) mod openai_request;
+pub(crate) mod photo_readings;
 pub(crate) mod photos;
 pub(crate) mod products;
+pub mod r2_storage;
 pub(crate) mod refs;
 pub(crate) mod search;
 pub(crate) mod tags;

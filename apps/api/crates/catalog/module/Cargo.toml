@@ -13,6 +13,9 @@ platform.workspace = true
 axum = { workspace = true, features = ["multipart"] }
 base64.workspace = true
 getrandom.workspace = true
+# OpenAI (photo readings) and R2 (photo storage) adapters.
+reqwest.workspace = true
+rusty-s3.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
@@ -25,6 +28,8 @@ tracing.workspace = true
 utoipa.workspace = true
 utoipa-axum.workspace = true
 uuid.workspace = true
+# The R2 endpoint, as rusty-s3 takes it (already in the tree through sqlx).
+url.workspace = true
 
 [dev-dependencies]
 platform = { path = "../../platform", features = ["test-support"] }

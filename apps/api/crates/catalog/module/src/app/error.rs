@@ -9,7 +9,14 @@ use platform::db::DbError;
 use platform::http::AppError;
 use uuid::Uuid;
 
+use super::photo_readings::PHOTO_READING_WINDOW;
+use crate::reading::ReadingError;
 use crate::storage::StorageError;
+
+/// 503 detail when no OpenAI key is configured. The web recognizes this
+/// exact text and hides the feature instead of showing an error.
+pub const READING_NOT_CONFIGURED: &str = "photo reading is not configured";
+const PHOTO_NOT_AN_IMAGE: &str = "photo must be a JPEG, PNG or WebP image";
 
 /// A product would be left without an active variant.
 const NO_ACTIVE_VARIANT: &str = "SSVAR";
@@ -63,6 +70,14 @@ pub(crate) enum CatalogError {
     FileTooLarge(String),
     #[error("{0}")]
     Upload(String),
+    #[error("{PHOTO_NOT_AN_IMAGE}")]
+    UnsupportedPhoto,
+    #[error("{READING_NOT_CONFIGURED}")]
+    ReadingNotConfigured,
+    #[error("too many photo readings")]
+    TooManyReadings,
+    #[error(transparent)]
+    Reading(#[from] ReadingError),
     #[error(transparent)]
     Storage(#[from] StorageError),
     #[error(transparent)]
@@ -156,6 +171,12 @@ impl From<CatalogError> for AppError {
             | CatalogError::LabelTaken
             | CatalogError::TooManyPhotos => Self::Conflict(error.to_string()),
             CatalogError::FileTooLarge(_) => Self::PayloadTooLarge(error.to_string()),
+            CatalogError::UnsupportedPhoto => Self::UnsupportedMediaType(PHOTO_NOT_AN_IMAGE),
+            CatalogError::ReadingNotConfigured => Self::ServiceUnavailable(READING_NOT_CONFIGURED),
+            CatalogError::TooManyReadings => Self::TooManyRequests {
+                retry_after_secs: PHOTO_READING_WINDOW.as_secs(),
+            },
+            CatalogError::Reading(reading) => Self::BadGateway(reading.to_string()),
             CatalogError::Storage(storage) => Self::Internal(storage.to_string()),
             CatalogError::Db(db) => Self::Internal(db.to_string()),
         }

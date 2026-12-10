@@ -1,6 +1,8 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
+use crate::photo_config::{PhotoReadingConfig, PhotoStorageChoice, photo_reading, photo_storage};
+
 /// Where product photos go when `MEDIA_DIR` is unset (gitignored).
 pub const DEFAULT_MEDIA_DIR: &str = "var/media";
 
@@ -14,6 +16,8 @@ pub enum ConfigError {
         value: String,
         expected: &'static str,
     },
+    #[error("PHOTO_STORAGE=r2 needs {0}")]
+    MissingForR2(String),
 }
 
 /// Runtime configuration, read once at startup and passed down explicitly.
@@ -29,11 +33,18 @@ pub struct Config {
     pub trust_x_forwarded_for: bool,
     /// `MEDIA_DIR`: directory of the local photo storage.
     pub media_dir: PathBuf,
+    /// `PHOTO_STORAGE` (+ `R2_*`): where photo files live.
+    pub photo_storage: PhotoStorageChoice,
+    /// `OPENAI_*`: reading product photos; `None` without a key.
+    pub photo_reading: Option<PhotoReadingConfig>,
 }
 
 impl Config {
     pub fn from_env() -> Result<Self, ConfigError> {
+        let lookup = |name: &str| std::env::var(name).ok();
         Ok(Self {
+            photo_storage: photo_storage(&lookup)?,
+            photo_reading: photo_reading(&lookup)?,
             database_url: required("DATABASE_URL")?,
             bind_addr: parse_bind_addr(required("BIND_ADDR")?)?,
             cookie_secure: parse_cookie_secure(std::env::var("COOKIE_SECURE").ok())?,

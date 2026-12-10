@@ -3,4 +3,5 @@
 pub mod app;
 pub mod config;
 mod health;
+pub mod photo_config;
 pub mod workers;

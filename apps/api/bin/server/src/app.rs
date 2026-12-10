@@ -26,6 +26,7 @@ use crate::health;
 pub struct AppState {
     pub db: Database,
     pub identity: IdentityDeps,
+    /// Public fields: tests swap the photo storage or the photo reader.
     pub catalog: CatalogDeps,
     /// Public fields: tests swap the clock (expiry) or the code source.
     pub inventory: InventoryDeps,
@@ -53,9 +54,12 @@ impl AppState {
             db: db.clone(),
             clock: Arc::new(SystemClock),
         };
+        // No reader until `serve` configures one (OPENAI_API_KEY): readings
+        // answer 503. Tests set a fake on `state.catalog.photo_reader`.
         let catalog = CatalogDeps {
             db: db.clone(),
             photos,
+            photo_reader: None,
         };
         let inventory = InventoryDeps {
             db: db.clone(),

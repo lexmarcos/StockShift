@@ -54,13 +54,19 @@ pub(crate) async fn upload_photo(
 
 /// Over 5 MiB is a 413 (the client should shrink it), anything else wrong a 422.
 fn inspect(bytes: &[u8]) -> Catalog<PhotoFacts> {
+    check_photo_size(bytes)?;
+    Ok(PhotoFacts::inspect(bytes)?)
+}
+
+/// Over 5 MiB → 413, for uploads and readings alike.
+pub(crate) fn check_photo_size(bytes: &[u8]) -> Catalog<()> {
     if bytes.len() > MAX_PHOTO_BYTES {
         return Err(CatalogError::FileTooLarge(format!(
             "expected at most {MAX_PHOTO_BYTES} bytes (5 MB), got {}",
             bytes.len()
         )));
     }
-    Ok(PhotoFacts::inspect(bytes)?)
+    Ok(())
 }
 
 /// Locks the product (serializing uploads to it) and picks its lowest free

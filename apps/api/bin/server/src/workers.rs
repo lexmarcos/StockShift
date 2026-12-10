@@ -109,6 +109,9 @@ pub async fn prune_attempts_loop(
     runs
 }
 
+/// Also prunes the catalog's photo-reading rows (its hourly limit): same
+/// housekeeping, same schedule, so one task. The identity deps carry the
+/// database and the clock both need.
 async fn prune_once(deps: &IdentityDeps) {
     match identity::prune_attempts(deps).await {
         Ok(pruned) => tracing::info!(
@@ -117,5 +120,9 @@ async fn prune_once(deps: &IdentityDeps) {
             "pruned old auth attempts"
         ),
         Err(error) => tracing::error!(%error, "pruning auth attempts failed"),
+    }
+    match catalog::prune_photo_readings(&deps.db, deps.clock.now()).await {
+        Ok(deleted) => tracing::info!(deleted, "pruned old photo readings"),
+        Err(error) => tracing::error!(%error, "pruning photo readings failed"),
     }
 }

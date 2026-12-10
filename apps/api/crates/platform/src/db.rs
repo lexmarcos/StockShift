@@ -150,3 +150,35 @@ impl TenantTx {
         Ok(())
     }
 }
+
+/// Transaction for housekeeping that belongs to no company (pruning old
+/// rows): the app role with no `app.tenant_id`, so RLS hides every tenant
+/// row. Only SECURITY DEFINER functions (owned by `stockshift_auth`) reach
+/// across companies from here, and the definer-rules test covers those.
+///
+/// ```ignore
+/// let mut tx = NoTenantTx::begin(&db).await?;
+/// sqlx::query("SELECT catalog_prune_photo_readings($1)").bind(before).execute(tx.conn()).await?;
+/// tx.commit().await?;
+/// ```
+#[derive(Debug)]
+pub struct NoTenantTx {
+    tx: Transaction<'static, Postgres>,
+}
+
+impl NoTenantTx {
+    pub async fn begin(db: &Database) -> Result<Self, DbError> {
+        let mut tx = db.pool.begin().await?;
+        sqlx::query(SET_APP_ROLE).execute(&mut *tx).await?;
+        Ok(Self { tx })
+    }
+
+    pub fn conn(&mut self) -> &mut PgConnection {
+        &mut self.tx
+    }
+
+    pub async fn commit(self) -> Result<(), DbError> {
+        self.tx.commit().await?;
+        Ok(())
+    }
+}

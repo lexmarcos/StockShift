@@ -1,10 +1,12 @@
 //! `/catalog/*` routes. Reads need a session (`AuthContext`); writes need
 //! `catalog.manage` (`Authorized<CatalogManage>`).
 
+mod photo_readings;
 mod photos;
 mod products;
 mod taxonomy;
 
+pub use photo_readings::PhotoReadingUpload;
 pub use photos::{PhotoOrderRequest, PhotoUpload};
 pub use products::{
     CreateProductRequest, NewVariantRequest, ProductListQuery, UpdateProductRequest,
@@ -30,9 +32,10 @@ where
     CatalogDeps: FromRef<S>,
     AuthStore: FromRef<S>,
 {
-    // Only the upload route gets the larger body limit.
+    // Only the routes that take a photo get the larger body limit.
     let uploads = OpenApiRouter::new()
         .routes(routes!(photos::upload_photo))
+        .routes(routes!(photo_readings::read_photo))
         .layer(DefaultBodyLimit::max(UPLOAD_BODY_LIMIT));
     OpenApiRouter::new()
         .routes(routes!(taxonomy::list_brands, taxonomy::create_brand))
