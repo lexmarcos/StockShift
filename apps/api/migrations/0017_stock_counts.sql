@@ -262,7 +262,7 @@ CREATE TRIGGER stock_count_scans_guard BEFORE INSERT ON stock_count_scans
   FOR EACH ROW EXECUTE FUNCTION inventory_guard_count_scan();
 
 -- ---------------------------------------------------------------------------
--- The unit guard's count rules (replaces 0015's refusal): a count-made
+-- The unit guard's count rules (replaces 0016's refusal): a count-made
 -- write-off takes only that count's missing units, after it closed with
 -- "write_off"; a count moves only its other_store units into its store,
 -- after it closed with bring_here, once.

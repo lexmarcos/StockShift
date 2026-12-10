@@ -1,6 +1,6 @@
 //! Locking the units a document takes (write-off, transfer) and explaining
 //! the database's refusal unit by unit. The unit guard (migrations
-//! 0014–0016) is the rule; this only names which unit and why.
+//! 0014–0017) is the rule; this only names which unit and why.
 
 use inventory_domain::{UnitChange, UnitCode, UnitStatus};
 use platform::db::TenantTx;

@@ -20,7 +20,7 @@ mod support;
 
 use support::catalog::expect;
 use support::client::Reply;
-use support::inventory::{product_variant, receive};
+use support::inventory::{product_variant, receive, write_off, write_off_body};
 use support::moves::{
     close, codes_in, complete, count, receive_units, scan, show_transfer, sides, transfer,
     unit_states, where_is,
@@ -230,4 +230,50 @@ async fn a_scan_waits_for_a_close_in_flight_and_is_refused(pool: PgPool) {
         (shown["scanned_count"].clone(), shown["status"].clone()),
         (0.into(), "closed".into())
     );
+}
+
+/// A write-off attempt on a unit in transit, while a receipt holds the
+/// transfer: refused at once (409), never left waiting on the transfer while
+/// holding the unit the receipt needs (that order would deadlock).
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refused_write_off_never_waits_on_a_transfer_being_received(pool: PgPool) {
+    let app = support::app(pool.clone());
+    let x = sides(&app, "acme").await;
+    let variant = product_variant(&app, &x.s.shop.owner, "Kaiak", 15990).await;
+    let code = receive(&app, &x.natal_op, &x.s.natal, &variant, 1)
+        .await
+        .remove(0);
+    let id = transfer(&app, &x.natal_op, (&x.s.natal, &x.s.jandu), &[&code]).await;
+
+    let mut held = as_api(&pool, &app, &x.jandu_op).await;
+    exec(
+        &mut held,
+        format!("SELECT 1 FROM transfers WHERE id = '{id}' FOR UPDATE"),
+    )
+    .await;
+    let (app2, cookie) = (app.clone(), x.jandu_op.clone());
+    let body = write_off_body(&x.s.jandu, &[&code], "damaged");
+    let attempt = tokio::spawn(async move { write_off(&app2, &cookie, body).await });
+    let settled = async {
+        while !attempt.is_finished() && !waiting_on_a_lock(&pool).await {
+            tokio::task::yield_now().await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), settled)
+        .await
+        .unwrap();
+    assert!(
+        attempt.is_finished(),
+        "the write-off waited on the transfer"
+    );
+    assert_eq!(attempt.await.unwrap().status, StatusCode::CONFLICT);
+    exec(
+        &mut held,
+        format!(
+            "UPDATE units SET status = 'in_stock', store_id = '{}' WHERE code = '{code}'",
+            x.s.jandu
+        ),
+    )
+    .await;
+    held.commit().await.unwrap();
 }

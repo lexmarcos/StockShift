@@ -1,5 +1,5 @@
 //! Input rules for transfers and stock counts, at least as strict as their
-//! table CHECKs (migrations 0015–0016).
+//! table CHECKs (migrations 0015, 0017).
 
 use catalog_domain::FreeText;
 use uuid::Uuid;

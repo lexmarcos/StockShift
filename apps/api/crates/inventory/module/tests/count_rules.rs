@@ -1,4 +1,4 @@
-//! Stock counts (migration 0016) hold for direct SQL as the app role: each
+//! Stock counts (migration 0017) hold for direct SQL as the app role: each
 //! test tries to break one rule.
 
 #![allow(
@@ -119,6 +119,29 @@ async fn one_open_count_per_store_and_closed_counts_are_read_only(pool: PgPool) 
             "{sql}"
         );
     }
+    // A store with an open count stays active; an archived one takes none.
+    let empty = store(&pool, &s.acme, "Vazia", &[]).await;
+    let mut tx = as_actor(&pool, &s.acme, s.acme.owner).await;
+    count_in(&mut tx, empty).await.unwrap();
+    let archive = format!("UPDATE stores SET archived = true WHERE id = '{empty}'");
+    let refused = run(&mut tx, &archive).await.unwrap_err();
+    assert_eq!(code_of(&refused), "SSSTA");
+    assert!(refused.to_string().contains("open count"), "{refused}");
+    drop(tx); // the test's pool is small: end each transaction once used
+    let closed = store(&pool, &s.acme, "Fechada", &[]).await;
+    let mut tx = as_actor(&pool, &s.acme, s.acme.owner).await;
+    run(
+        &mut tx,
+        &format!("UPDATE stores SET archived = true WHERE id = '{closed}'"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        code_of(&count_in(&mut tx, closed).await.unwrap_err()),
+        "SSSTA"
+    );
+    drop(tx);
+
     // Another store's member can't see or scan into an open count: the scan
     // guard finds no open count it can see.
     let open = counted(&pool, &s, s.natal_op, &[]).await;

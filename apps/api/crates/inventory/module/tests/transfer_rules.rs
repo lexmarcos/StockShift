@@ -100,6 +100,62 @@ async fn both_sides_see_a_unit_in_transit_and_nobody_else(pool: PgPool) {
     }
 }
 
+/// The definer helpers filter the tenant by hand: another company's owner
+/// gets nothing from them.
+#[sqlx::test(migrations = "../../../migrations")]
+async fn the_definer_helpers_stay_inside_the_company(pool: PgPool) {
+    let r = route(&pool).await;
+    let id = sent(&pool, &r, r.jandu, &[1]).await;
+    let other = company(&pool, "bia@other.test").await;
+    let mut tx = as_actor(&pool, &other, other.owner).await;
+    let locked = format!("SELECT count(*) FROM inventory_lock_transfer('{id}')");
+    assert_eq!(count(&mut tx, &locked).await, 0);
+    let names = "SELECT count(*) FROM inventory_store_directory()";
+    assert_eq!(count(&mut tx, names).await, 0);
+    let active = format!("SELECT inventory_assert_store_active('{}')", r.natal);
+    assert_eq!(code_of(&run(&mut tx, &active).await.unwrap_err()), "SSSTA");
+    let mut own = as_actor(&pool, &r.acme, r.caico_op).await;
+    assert_eq!(
+        count(&mut own, names).await,
+        3,
+        "every store name of the company"
+    );
+}
+
+/// A unit's transfer and count references change only with the change that
+/// sets them (sending, a count's move).
+#[sqlx::test(migrations = "../../../migrations")]
+async fn a_unit_keeps_its_transfer_and_count_references(pool: PgPool) {
+    let r = route(&pool).await;
+    let id = sent(&pool, &r, r.jandu, &[1]).await;
+    let mut setup = as_actor(&pool, &r.acme, r.natal_op).await;
+    let counted = count_in(&mut setup, r.natal).await.unwrap();
+    setup.commit().await.unwrap();
+    let attempts = [
+        format!(
+            "UPDATE units SET status = 'sold', transfer_id = '{id}' WHERE code = '{}'",
+            code(2)
+        ),
+        format!(
+            "UPDATE units SET status = 'sold', count_id = '{counted}' WHERE code = '{}'",
+            code(2)
+        ),
+        format!(
+            "UPDATE units SET transfer_id = NULL, status = 'in_stock', store_id = '{}' WHERE code = '{}'",
+            r.jandu,
+            code(1)
+        ),
+    ];
+    for sql in attempts {
+        let mut tx = as_actor(&pool, &r.acme, r.acme.owner).await;
+        assert_eq!(
+            code_of(&run(&mut tx, &sql).await.unwrap_err()),
+            "SSUNT",
+            "{sql}"
+        );
+    }
+}
+
 /// Only the destination receives, and only into the destination.
 #[sqlx::test(migrations = "../../../migrations")]
 async fn a_unit_arrives_only_at_its_destination_by_its_people(pool: PgPool) {

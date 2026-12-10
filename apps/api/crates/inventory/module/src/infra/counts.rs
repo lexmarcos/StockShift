@@ -1,4 +1,4 @@
-//! stock_counts, scans and lines (migration 0016), under the store policy:
+//! stock_counts, scans and lines (migration 0017), under the store policy:
 //! a count belongs to its store. Lines come from inventory_count_lines(),
 //! which reads scanned units in any store of the company.
 

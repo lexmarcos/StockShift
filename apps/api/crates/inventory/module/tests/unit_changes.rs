@@ -1,4 +1,4 @@
-//! The unit guard (migrations 0015–0016) agrees with
+//! The unit guard (migrations 0016–0017) agrees with
 //! `inventory_domain::UnitChange`: every named change, tried from every
 //! status with its context in place (transfer open or completed that way, a
 //! write-off, a closed count), is accepted exactly when `UnitStatus::apply`
@@ -59,6 +59,39 @@ async fn the_guard_and_the_domain_agree_on_every_change(pool: PgPool) {
             assert_eq!(as_change, from.apply(change).is_ok(), "{from} {change:?}");
         }
     }
+}
+
+/// Lost in transit = written off by its own transfer's write-off: a write-off
+/// of the origin that doesn't name the transfer is refused, even once the
+/// transfer was completed with "lost".
+#[sqlx::test(migrations = "../../../migrations")]
+async fn a_unit_lost_in_transit_is_written_off_by_its_transfer(pool: PgPool) {
+    let acme = company(&pool, "ana@acme.test").await;
+    let natal = store(&pool, &acme, "Natal", &[]).await;
+    let jandu = store(&pool, &acme, "Janduís", &[]).await;
+    let kaiak = variant(&pool, &acme, "Kaiak").await;
+    receive(&pool, &acme, acme.owner, (natal, kaiak), &[code(1)]).await;
+    let mut tx = as_superuser(&pool, &acme).await;
+    settle_by_hand(&mut tx).await;
+    let transfer = transfer_in(&mut tx, natal, jandu).await.unwrap();
+    reach(
+        &mut tx,
+        UnitStatus::InTransit,
+        Place {
+            natal,
+            jandu,
+            transfer,
+        },
+    )
+    .await;
+    complete_without_settling(&mut tx, transfer, "lost")
+        .await
+        .unwrap();
+    let manual = write_off_in(&mut tx, natal).await.unwrap();
+    let sql = unit_update(&format!(
+        "status = 'written_off', store_id = '{natal}', write_off_id = '{manual}'"
+    ));
+    assert_eq!(code_of(&run(&mut tx, &sql).await.unwrap_err()), "SSUNT");
 }
 
 fn unit_update(set: &str) -> String {

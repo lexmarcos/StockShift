@@ -1,6 +1,6 @@
 //! The named changes a unit can go through. Mirrors the unit guard
 //! (`inventory_unit_change` and `inventory_assert_unit_change`, migrations
-//! 0015–0016): a test makes every change from every status in the database
+//! 0016–0017): a test makes every change from every status in the database
 //! and requires the same answer as `UnitStatus::apply`, and the movement kind
 //! the trigger records to be `movement_kind`. The database is the guard;
 //! Rust uses this to explain a refusal and to name what a write path does.

@@ -1,4 +1,4 @@
-//! Stock counts (migration 0016): open one per store, scan what is there,
+//! Stock counts (migration 0017): open one per store, scan what is there,
 //! close with a decision. The database records the outcome and applies the
 //! decision when the count closes; Rust maps its refusals.
 
