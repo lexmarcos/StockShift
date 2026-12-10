@@ -2,7 +2,9 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it } from "vitest"
 
-import { copyText, TemporaryPassword } from "./temporary-password"
+import { copyText } from "@/lib/clipboard"
+
+import { TemporaryPassword } from "./temporary-password"
 
 /** A clipboard that refuses, like Safari over plain HTTP on a LAN address. */
 class RefusingClipboard {

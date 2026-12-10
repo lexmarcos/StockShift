@@ -2,7 +2,9 @@ import type { UseQueryResult } from "@tanstack/react-query"
 import { Link } from "react-router"
 
 import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
+import { Button } from "@/components/ui/button"
 import { paths } from "@/config/paths"
+import { useOverlayTask } from "@/hooks/use-overlay-task"
 import type {
   AccountInstallment,
   CustomerAccount,
@@ -17,6 +19,7 @@ import { salesErrorMessage } from "../utils/describe-sales-error"
 import { installmentName } from "../utils/installment-words"
 import { paymentMethodLabel } from "../utils/payment-methods"
 import { InstallmentItem } from "./installment-item"
+import { PaymentReceiptOverlay } from "./receipt-payment-overlay"
 
 const OWING = new Set(["open", "late"])
 
@@ -132,6 +135,7 @@ function SaleLink({ line }: { line: AccountInstallment }) {
 }
 
 function Payments({ account }: { account: CustomerAccount }) {
+  const { task, key, start, overlay } = useOverlayTask<ReceivedPayment>()
   if (account.payments.length === 0) return null
   return (
     <div className="flex flex-col gap-2">
@@ -141,9 +145,22 @@ function Payments({ account }: { account: CustomerAccount }) {
         className="flex flex-col overflow-hidden rounded-2xl border"
       >
         {account.payments.map((payment) => (
-          <PaymentItem key={payment.id} payment={payment} account={account} />
+          <PaymentItem
+            key={payment.id}
+            payment={payment}
+            account={account}
+            onReceipt={() => start(payment)}
+          />
         ))}
       </ul>
+      {task && (
+        <PaymentReceiptOverlay
+          key={key}
+          {...overlay}
+          payment={task}
+          account={account}
+        />
+      )}
     </div>
   )
 }
@@ -151,6 +168,7 @@ function Payments({ account }: { account: CustomerAccount }) {
 function PaymentItem(props: {
   payment: ReceivedPayment
   account: CustomerAccount
+  onReceipt: () => void
 }) {
   const { payment } = props
   return (
@@ -177,6 +195,14 @@ function PaymentItem(props: {
           </li>
         ))}
       </ul>
+      <Button
+        variant="outline"
+        className="self-start"
+        aria-label={`Recibo do pagamento de ${formatBrl(payment.amount_cents)} em ${formatMoment(payment.received_at)}`}
+        onClick={props.onReceipt}
+      >
+        Recibo
+      </Button>
     </li>
   )
 }

@@ -14,11 +14,13 @@ import type { LabelLayout } from "./label-layouts"
 import type { PdfDelivery } from "./pdf-delivery"
 
 // After "Gerar PDF": the ways to get it printed (see pdf-delivery.ts for
-// what each does on iPhone, Android and computers).
+// what each does on iPhone, Android and computers). The actions take any
+// PDF (labels, receipts); the notes are the labels'.
 
-export type ReadyPdf = {
-  file: File
-  url: string
+/** A generated PDF and the object URL it is open/downloaded from. */
+export type PdfFile = { file: File; url: string }
+
+export type ReadyPdf = PdfFile & {
   labels: number
   sheets: number
   layout: LabelLayout
@@ -58,9 +60,11 @@ export function PdfReadyNotes({
 /**
  * Phones: share sheet first (iPhone prints from it), download second.
  * Computers: open in the browser's viewer, download second.
+ *
+ * @example <PdfReadyActions pdf={{ file, url }} delivery={browserPdfDelivery} onShareError={setShareError} />
  */
 export function PdfReadyActions(props: {
-  pdf: ReadyPdf
+  pdf: PdfFile
   delivery: PdfDelivery
   onShareError: (message: string | null) => void
 }) {
@@ -94,7 +98,7 @@ export function PdfReadyActions(props: {
 }
 
 function ShareButton(props: {
-  pdf: ReadyPdf
+  pdf: PdfFile
   delivery: PdfDelivery
   onShareError: (message: string | null) => void
 }) {
@@ -105,7 +109,7 @@ function ShareButton(props: {
     try {
       await props.delivery.share(props.pdf.file)
     } catch (error) {
-      console.warn("label PDF share failed", error)
+      console.warn("PDF share failed", error)
       props.onShareError(
         "Não deu para compartilhar. Use “Baixar PDF” e abra o arquivo para imprimir."
       )
