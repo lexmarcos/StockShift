@@ -1,4 +1,5 @@
 import type { FakeCatalogApi } from "@/testing/fake-catalog-api"
+import { problem } from "@/testing/fake-http"
 import { fakeUnitCode, foldText } from "@/testing/fake-inventory-rules"
 import { seededRandom } from "@/testing/seeded-random"
 import type {
@@ -7,15 +8,20 @@ import type {
   Movement,
   Store,
   StoreRef,
+  TransferUnitState,
+  UnexpectedWhy,
   UnitDetail,
+  UnitLine,
   UnitStatusView,
+  UserRef,
   VariantRef,
 } from "@/types/api"
 import type { NamedRef } from "@/types/api"
 
 // The in-memory state behind FakeInventoryApi and the views the API builds
-// from it. HTTP lives in fake-inventory-api.ts (stores, prices) and
-// fake-inventory-stock.ts (entries, units, views, write-offs).
+// from it. HTTP lives in fake-inventory-api.ts (stores, prices),
+// fake-inventory-stock.ts (entries, units, views), fake-inventory-write-offs.ts,
+// fake-inventory-transfers.ts and fake-inventory-counts.ts.
 
 export type StoredStore = {
   id: string
@@ -33,6 +39,52 @@ export type StoredUnit = {
   costCents: number
   receivedAt: string
   history: Movement[]
+  /** The unit's last transfer (kept after it arrived, like the API's). */
+  transferId?: string | null
+}
+
+export type StoredTransfer = {
+  id: string
+  key: string
+  status: "in_transit" | "completed"
+  fromStoreId: string
+  toStoreId: string
+  note: string | null
+  createdAt: string
+  createdBy: UserRef
+  completedAt: string | null
+  completedBy: UserRef | null
+  missing: "return" | "lost" | null
+  /** One line per unit sent, by code. */
+  lines: Array<{ code: string; state: TransferUnitState }>
+}
+
+/** found, missing, or why a scanned unit isn't one the store should hold. */
+export type CountPlace = "found" | "missing" | UnexpectedWhy
+
+export type StoredCount = {
+  id: string
+  key: string
+  storeId: string
+  status: "open" | "closed"
+  note: string | null
+  createdAt: string
+  createdBy: UserRef
+  closedAt: string | null
+  closedBy: UserRef | null
+  closing: { missing: "write_off" | "keep"; bring_here: boolean } | null
+  /** Codes scanned, in order, once each. */
+  scans: string[]
+  /** Recorded when the count closed (a closed count reads as it closed). */
+  lines: Array<{ code: string; place: CountPlace }> | null
+}
+
+// Why a unit can't be taken by a document (apps/api inventory domain
+// status.rs); in stock elsewhere is "in another store".
+const UNAVAILABLE: Partial<Record<UnitStatusView, string>> = {
+  sold: "already sold",
+  written_off: "already written off",
+  in_transit: "in transit between stores",
 }
 
 export type Person = { id: string; display_name: string; email: string }
@@ -49,6 +101,8 @@ export class InventoryStore {
   readonly entries: Entry[] = []
   readonly entryKeys = new Map<string, string>()
   readonly writeOffKeys = new Map<string, unknown>()
+  readonly transfers: StoredTransfer[] = []
+  readonly counts: StoredCount[] = []
   /** `${storeId}:${variantId}` → override in cents. */
   readonly prices = new Map<string, number>()
   readonly priceHistory: Array<{
@@ -181,6 +235,82 @@ export class InventoryStore {
     }
   }
 
+  /** The open transfer a unit in transit travels in. */
+  openTransferOf(unit: StoredUnit): StoredTransfer | null {
+    if (unit.status !== "in_transit") return null
+    const transfer = this.transfers.find((t) => t.id === unit.transferId)
+    return transfer?.status === "in_transit" ? transfer : null
+  }
+
+  /**
+   * The API's unit policies: a unit in a store she reaches; in transit,
+   * when she reaches either side of its open transfer.
+   */
+  unitVisible(userId: string, unit: StoredUnit): boolean {
+    const transfer = this.openTransferOf(unit)
+    if (transfer)
+      return (
+        this.canAccess(userId, transfer.fromStoreId) ||
+        this.canAccess(userId, transfer.toStoreId)
+      )
+    return unit.storeId !== null && this.canAccess(userId, unit.storeId)
+  }
+
+  /** What `FOR UPDATE` locks: her stores' units, in transit only for the destination. */
+  private unitLockable(userId: string, unit: StoredUnit): boolean {
+    const transfer = this.openTransferOf(unit)
+    if (transfer) return this.canAccess(userId, transfer.toStoreId)
+    return unit.storeId !== null && this.canAccess(userId, unit.storeId)
+  }
+
+  /**
+   * The API's `lock_units` + `explain` for a document taking units from
+   * `storeId` ("written off", "transferred"): in request order, a unit she
+   * can't see is a 404 and one she sees but can't lock is explained; then,
+   * in code order, the first that can't leave is a 409 saying why.
+   */
+  takeUnits(
+    userId: string,
+    codes: readonly string[],
+    take: { storeId: string; action: string }
+  ): StoredUnit[] | Response {
+    const units: StoredUnit[] = []
+    for (const code of codes) {
+      const unit = this.units.find((u) => u.code === code)
+      if (!unit || !this.unitVisible(userId, unit))
+        return problem(404, `unit ${code} not found`)
+      if (!this.unitLockable(userId, unit))
+        return problem(409, unavailable(unit, take))
+      units.push(unit)
+    }
+    const refused = units
+      .toSorted((a, b) => a.code.localeCompare(b.code))
+      .find((unit) => whyUnavailable(unit, take.storeId) !== null)
+    return refused ? problem(409, unavailable(refused, take)) : units
+  }
+
+  /** Appends a movement to the unit's history (the API's trigger). */
+  record(
+    unit: StoredUnit,
+    movement: Omit<Movement, "reason" | "note"> &
+      Partial<Pick<Movement, "reason" | "note">>
+  ): void {
+    unit.history.push({ reason: null, note: null, ...movement })
+  }
+
+  unitLine(unit: StoredUnit): UnitLine {
+    const variant = this.variant(unit.variantId)
+    if (!variant)
+      throw new Error(`FakeInventoryApi has no variant ${unit.variantId}`)
+    return { code: unit.code, variant: variant.ref, lot: this.lot(unit.lotId) }
+  }
+
+  unitByCode(code: string): StoredUnit {
+    const unit = this.units.find((u) => u.code === code)
+    if (!unit) throw new Error(`FakeInventoryApi has no unit ${code}`)
+    return unit
+  }
+
   person(id: string, fallback: NamedRef): Person {
     return (
       this.people.get(id) ?? {
@@ -190,4 +320,19 @@ export class InventoryStore {
       }
     )
   }
+}
+
+function whyUnavailable(unit: StoredUnit, storeId: string): string | null {
+  return (
+    UNAVAILABLE[unit.status] ??
+    (unit.storeId === storeId ? null : "in another store")
+  )
+}
+
+function unavailable(
+  unit: StoredUnit,
+  take: { storeId: string; action: string }
+): string {
+  const why = whyUnavailable(unit, take.storeId) ?? "in another store"
+  return `unit ${unit.code} can't be ${take.action}: ${why}`
 }

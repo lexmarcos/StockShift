@@ -75,7 +75,7 @@ export const lotSchema: z.ZodType<Lot> = z.object({
   expires_on: isoDate.nullable(),
 })
 
-const personSchema: z.ZodType<UserRef> = z.object({
+export const personSchema: z.ZodType<UserRef> = z.object({
   id: z.string(),
   display_name: z.string(),
 })

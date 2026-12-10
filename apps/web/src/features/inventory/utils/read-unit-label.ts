@@ -36,3 +36,16 @@ export function readUnitLabel(raw: string): LabelRead {
     return prefixed ? { kind: "mistyped", code } : { kind: "foreign" }
   return isUnitCode(code) ? { kind: "unit", code } : { kind: "mistyped", code }
 }
+
+/**
+ * What a list that collects labels (write-off, transfer, receipt, count)
+ * says about a read it won't send; null for one of our codes.
+ *
+ * @example labelReadNotice({ kind: "foreign" }) // "Esta etiqueta não é do StockShift."
+ */
+export function labelReadNotice(read: LabelRead): string | null {
+  if (read.kind === "foreign") return "Esta etiqueta não é do StockShift."
+  if (read.kind === "mistyped")
+    return `Código de etiqueta inválido: ${read.code}. Leia de novo.`
+  return null
+}

@@ -1,6 +1,6 @@
 import { QrCodeIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { useCallback, useState } from "react"
+import { useState } from "react"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
 import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
@@ -14,6 +14,7 @@ import { useShowToast } from "@/lib/toasts"
 import type { Store } from "@/types/api"
 
 import { activeStores, useStores } from "../api/get-stores"
+import { useBlockedCodes } from "../hooks/use-blocked-codes"
 import { useStoreChoice } from "../hooks/use-store-choice"
 import { useWriteOff } from "../hooks/use-write-off"
 import {
@@ -22,7 +23,7 @@ import {
   UNCERTAIN_WRITE_OFF,
   unitConflict,
 } from "../utils/describe-inventory-error"
-import { readUnitLabel } from "../utils/read-unit-label"
+import { labelReadNotice, readUnitLabel } from "../utils/read-unit-label"
 import { ALL_STORES } from "../utils/store-choice"
 import { unitCount } from "../utils/variant-words"
 import { BatchUnitRow } from "./batch-unit-row"
@@ -35,35 +36,29 @@ const BACK = { to: paths.stock.home.getHref(), label: "Estoque" }
 /** The scanned codes, in order, without repeats, and which are blocked. */
 function useCodeList() {
   const [codes, setCodes] = useState<string[]>([])
-  const [blocked, setBlocked] = useState<ReadonlySet<string>>(new Set())
+  const blocked = useBlockedCodes()
   const [notice, setNotice] = useState<string | null>(null)
   const add = (raw: string) => {
     const label = readUnitLabel(raw)
-    if (label.kind === "foreign")
-      return setNotice("Esta etiqueta não é do StockShift.")
-    if (label.kind === "mistyped")
-      return setNotice(
-        `Código de etiqueta inválido: ${label.code}. Leia de novo.`
-      )
-    setNotice(null)
+    setNotice(labelReadNotice(label))
+    if (label.kind !== "unit") return
     setCodes((list) =>
       list.includes(label.code) ? list : [...list, label.code]
     )
   }
   const remove = (code: string) => {
     setCodes((list) => list.filter((c) => c !== code))
-    setBlocked((set) => new Set([...set].filter((c) => c !== code)))
+    blocked.forget(code)
   }
-  const markBlocked = useCallback((code: string, isBlocked: boolean) => {
-    setBlocked((set) => {
-      if (set.has(code) === isBlocked) return set
-      const next = new Set(set)
-      if (isBlocked) next.add(code)
-      else next.delete(code)
-      return next
-    })
-  }, [])
-  return { codes, setCodes, blocked, notice, add, remove, markBlocked }
+  return {
+    codes,
+    setCodes,
+    blockedCount: blocked.countIn(codes),
+    notice,
+    add,
+    remove,
+    markBlocked: blocked.mark,
+  }
 }
 
 function BatchForm({
@@ -90,7 +85,7 @@ function BatchForm({
     },
   })
   const conflict = unitConflict(writeOff.mutation.error)
-  const blockedCount = list.codes.filter((c) => list.blocked.has(c)).length
+  const { blockedCount } = list
   // No answer: the units may already be out (and now show "já baixada").
   // Sending again with the same key gets the write-off made, never a second.
   const uncertain =

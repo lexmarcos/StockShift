@@ -59,8 +59,8 @@ export const paths = {
       getHref: (): string => "/produtos/categorias",
     },
   },
-  // "Estoque": stock per store, entries, units (each label's code) and
-  // write-offs.
+  // "Estoque": stock per store, entries, units (each label's code),
+  // write-offs, transfers between stores and stock counts.
   stock: {
     home: {
       path: "/estoque",
@@ -94,6 +94,31 @@ export const paths = {
     writeOff: {
       path: "/estoque/baixa",
       getHref: (): string => "/estoque/baixa",
+    },
+    // "nova" outranks `:transferId` (static segments win), like "novo" in Produtos.
+    transfers: {
+      path: "/estoque/transferencias",
+      getHref: (): string => "/estoque/transferencias",
+    },
+    newTransfer: {
+      path: "/estoque/transferencias/nova",
+      getHref: (): string => "/estoque/transferencias/nova",
+    },
+    transfer: {
+      path: "/estoque/transferencias/:transferId",
+      /** @example paths.stock.transfer.getHref("t-1") // "/estoque/transferencias/t-1" */
+      getHref: (transferId: string): string =>
+        `/estoque/transferencias/${encodeURIComponent(transferId)}`,
+    },
+    counts: {
+      path: "/estoque/contagens",
+      getHref: (): string => "/estoque/contagens",
+    },
+    count: {
+      path: "/estoque/contagens/:countId",
+      /** @example paths.stock.count.getHref("c-1") // "/estoque/contagens/c-1" */
+      getHref: (countId: string): string =>
+        `/estoque/contagens/${encodeURIComponent(countId)}`,
     },
   },
   // "Conta": the user's profile and the company's administration (users,

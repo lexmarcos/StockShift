@@ -1,4 +1,6 @@
 import {
+  ArrowDataTransferHorizontalIcon,
+  CheckListIcon,
   DeliveryBox01Icon,
   PackageReceiveIcon,
   PackageRemoveIcon,
@@ -121,7 +123,8 @@ function NewEntryLink() {
  * "Estoque": which store (remembered; "Todas as lojas" with two or more),
  * search and "Vence em breve", the variants in stock, and the day's
  * actions — "Dar entrada" (the primary one, at the bottom on phones),
- * "Ler etiqueta", "Dar baixa em várias" and "Entradas" (to reprint labels).
+ * "Ler etiqueta", "Dar baixa em várias", "Entradas" (to reprint labels),
+ * "Transferências" and "Contagens".
  *
  * @example <StockHomeScreen catalog={catalogLookup} />
  */
@@ -177,6 +180,28 @@ export function StockHomeScreen({ catalog }: { catalog: CatalogLookup }) {
               aria-hidden
             />
             Entradas
+          </Link>
+          <Link
+            to={paths.stock.transfers.getHref()}
+            className={buttonVariants({ variant: "outline", size: "lg" })}
+          >
+            <HugeiconsIcon
+              icon={ArrowDataTransferHorizontalIcon}
+              data-icon="inline-start"
+              aria-hidden
+            />
+            Transferências
+          </Link>
+          <Link
+            to={paths.stock.counts.getHref()}
+            className={buttonVariants({ variant: "outline", size: "lg" })}
+          >
+            <HugeiconsIcon
+              icon={CheckListIcon}
+              data-icon="inline-start"
+              aria-hidden
+            />
+            Contagens
           </Link>
         </div>
       </div>

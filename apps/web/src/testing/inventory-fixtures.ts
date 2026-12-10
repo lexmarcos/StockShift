@@ -121,6 +121,11 @@ export async function preloadInventoryRoutes(): Promise<void> {
     import("@/app/routes/inventory/stock-home"),
     import("@/app/routes/inventory/variant-stock"),
     import("@/app/routes/inventory/write-off"),
+    import("@/app/routes/inventory/transfers"),
+    import("@/app/routes/inventory/new-transfer"),
+    import("@/app/routes/inventory/transfer"),
+    import("@/app/routes/inventory/counts"),
+    import("@/app/routes/inventory/count"),
     import("@/app/routes/account/stores"),
     import("@/components/scanner/scanner-overlay"),
   ])
@@ -160,7 +165,7 @@ const keyed = z.object({ idempotency_key: z.string() })
  */
 export function sentKeys(
   inventory: FakeInventoryApi,
-  route: "createEntry" | "writeOff"
+  route: "createEntry" | "writeOff" | "createTransfer" | "createCount"
 ): string[] {
   return inventory
     .requestsTo(route)
