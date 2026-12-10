@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest"
 import { z } from "zod"
 
 import { pickOption, shownBrl } from "@/testing/catalog-fixtures"
+import { addDays } from "@/testing/fake-inventory-rules"
 import { addMonths, lateDays } from "@/testing/fake-sales-fiado-rules"
 import { findToast } from "@/testing/find-toast"
 import { dayFromToday } from "@/testing/inventory-fixtures"
@@ -73,6 +74,17 @@ function withFiado(session: SalesSession = salesSession()) {
       ],
     })
   return { session, free }
+}
+
+/** All of a sale on fiado, one installment from 45 days ago. */
+function fiadoOf(cents: number) {
+  return [
+    {
+      method: "fiado",
+      amount_cents: cents,
+      installments: { count: 1, first_due_on: LATE_FIRST },
+    },
+  ]
 }
 
 type App = ReturnType<typeof openSales>
@@ -198,6 +210,10 @@ describe.each(DEVICES)("Fiado do cliente (%s)", (device) => {
     ).toBeVisible()
 
     await typeAmount(app, overlay, "59,90")
+    // The refusal was about the amount sent: another one clears it.
+    expect(
+      within(overlay).queryByText(/passa do que o cliente deve/)
+    ).toBeNull()
     await app.user.click(
       within(overlay).getByRole("button", { name: "Receber pagamento" })
     )
@@ -224,6 +240,14 @@ describe.each(DEVICES)("Fiado do cliente (%s)", (device) => {
       )
     ).toBeVisible()
     expect(within(overlay).getByLabelText("Valor recebido")).toBeDisabled()
+    // The payment went through: the account behind now says R$ 40,00, and
+    // the same R$ 69,90 must not read as "too big" while it's uncertain.
+    expect(
+      await screen.findByText(`Deve ${shownBrl(4000)}`)
+    ).toBeInTheDocument()
+    expect(
+      within(overlay).queryByText(/passa do que o cliente deve/)
+    ).toBeNull()
     await app.user.click(
       within(overlay).getByRole("button", { name: "Tentar de novo" })
     )
@@ -235,6 +259,72 @@ describe.each(DEVICES)("Fiado do cliente (%s)", (device) => {
     const [first, retry] = paymentKeys(session)
     expect(retry).toBe(first)
     expect(session.sales.fiado.payments).toHaveLength(1)
+  })
+
+  it("counts and settles only the installments of the stores she reaches", async () => {
+    const session = salesSession({ seller: true })
+    session.inventory
+      .withStock({ store: "Natal", variantId: "v-kaiak-25", quantity: 1 })
+      .withStock({ store: "Janduís", variantId: "v-kaiak-25", quantity: 1 })
+    session.sales
+      .withCustomer({ id: "c-maria", name: "Maria Souza" })
+      // Janduís's is older: a payment would settle it first if she reached it.
+      .withSale({
+        id: "sale-janduis",
+        store: "Janduís",
+        codes: session.inventory.unitCodes("Janduís"),
+        customerId: "c-maria",
+        day: dayFromToday(-60),
+        payments: fiadoOf(6990),
+      })
+      .withSale({
+        id: "sale-natal",
+        store: "Natal",
+        codes: session.inventory.unitCodes("Natal"),
+        customerId: "c-maria",
+        day: dayFromToday(-50),
+        payments: fiadoOf(6990),
+      })
+    const app = openSales("/vendas/clientes/c-maria", device, session)
+
+    const fiado = await screen.findByRole("region", { name: "Fiado" })
+    expect(within(fiado).getByText(`Deve ${shownBrl(6990)}`)).toBeVisible()
+    expect(
+      within(within(fiado).getByRole("list", { name: "A pagar" })).getAllByRole(
+        "listitem"
+      )
+    ).toHaveLength(1)
+    const overlay = await openReceive(app)
+    await app.user.click(
+      within(overlay).getByRole("button", { name: "Receber pagamento" })
+    )
+
+    const receipt = await screen.findByRole("dialog", {
+      name: "Pagamento recebido",
+    })
+    expect(within(receipt).getAllByRole("listitem")).toHaveLength(1)
+    expect(
+      session.sales.fiado.allocations.map((a) => [a.saleId, a.amount])
+    ).toEqual([["sale-natal", 6990]])
+  })
+
+  it("judges 'late' on the API's day", async () => {
+    const { session } = withFiado()
+    // A day after sale-b's second installment was due.
+    const later = addDays(addMonths(OPEN_FIRST, 1), 1)
+    session.inventory.onDay(later)
+    openSales("/vendas/clientes/c-maria", device, session)
+
+    const fiado = await screen.findByRole("region", { name: "Fiado" })
+    const owing = within(fiado).getByRole("list", { name: "A pagar" })
+    expect(within(owing).queryByText("Em aberto")).toBeNull()
+    expect(
+      within(owing).getByText(`Atrasada há ${lateDays(OPEN_FIRST, later)} dias`)
+    ).toBeVisible()
+    expect(within(owing).getByText("Atrasada há 1 dia")).toBeVisible()
+    expect(
+      within(fiado).getByText(`${shownBrl(10_990)} atrasado`)
+    ).toBeVisible()
   })
 
   it("lists who is late, longest overdue first, page by page, each opening the customer", async () => {
