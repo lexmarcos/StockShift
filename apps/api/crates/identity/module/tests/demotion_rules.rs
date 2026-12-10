@@ -16,9 +16,9 @@ mod support;
 use support::*;
 
 fn subsets() -> Vec<Vec<&'static str>> {
-    (0..1_usize << CATALOG.len())
+    (0..1_usize << SUBSET_BASIS.len())
         .map(|mask| {
-            CATALOG
+            SUBSET_BASIS
                 .iter()
                 .enumerate()
                 .filter(|(bit, _)| mask & (1 << bit) != 0)

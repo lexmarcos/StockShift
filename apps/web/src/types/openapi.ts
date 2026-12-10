@@ -481,6 +481,72 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/customers": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Customers by name, 30 per page. */
+    get: operations["list_customers"]
+    put?: never
+    post: operations["create_customer"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/customers/{id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations["show_customer"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch: operations["update_customer"]
+    trace?: never
+  }
+  "/customers/{id}/archive": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Archived customers can't be named on new sales; their sales stay. */
+    post: operations["archive_customer"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/customers/{id}/unarchive": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post: operations["unarchive_customer"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/health/live": {
     parameters: {
       query?: never
@@ -566,6 +632,83 @@ export interface paths {
     head?: never
     /** Renames a role and/or replaces its permissions. The owner role is immutable. */
     patch: operations["update_role"]
+    trace?: never
+  }
+  "/sales": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Sales of the caller's stores, newest first, 30 per page. */
+    get: operations["list_sales"]
+    put?: never
+    /**
+     * Sells units in stock in one store. The server prices them (the store's
+     *     effective price now), applies the discount and checks the payments.
+     */
+    post: operations["create_sale"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/sales/units/{code}": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * A scanned unit as the selling screen shows it: product, variant, brand,
+     *     photo, lot, expiry, the store's price, and whether it can be sold here.
+     */
+    get: operations["unit_for_sale"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/sales/{id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations["show_sale"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/sales/{id}/cancel": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Cancels the whole sale: its units go back in stock in its store and the
+     *     money received is refunded (the refunds must sum to it).
+     */
+    post: operations["cancel_sale"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
     trace?: never
   }
   "/stock/counts": {
@@ -1110,6 +1253,22 @@ export interface components {
        */
       product_count: number
     }
+    CancelSaleRequest: {
+      reason?: string | null
+      /**
+       * @description 0..10 rows (cash, pix, debit_card, credit_card) summing exactly to
+       *     what was received.
+       */
+      refunds: components["schemas"]["MoneyRowRequest"][]
+    }
+    Cancellation: {
+      /** Format: date-time */
+      at: string
+      by: components["schemas"]["UserRef"]
+      reason?: string | null
+      /** @description What was given back, by method; sums to what was received. */
+      refunds: components["schemas"]["PaymentView"][]
+    }
     CategoryNode: {
       /** @description Subcategories sorted by name; always empty on a subcategory. */
       children: components["schemas"]["CategoryNode"][]
@@ -1234,6 +1393,15 @@ export interface components {
       /** Format: uuid */
       store_id: string
     }
+    CreateCustomerRequest: {
+      /** @description 1..120 characters. */
+      name: string
+      /**
+       * @description Brazilian: area code + number, with or without +55, punctuation
+       *     ignored; stored as digits. Blank = none.
+       */
+      phone?: string | null
+    }
     CreateEntryRequest: {
       /**
        * Format: uuid
@@ -1263,6 +1431,27 @@ export interface components {
       name: string
       /** @description Permission codes from `GET /permissions`. */
       permissions?: string[]
+    }
+    CreateSaleRequest: {
+      /** Format: uuid */
+      customer_id?: string | null
+      discount?: components["schemas"]["DiscountRequest"] | null
+      /**
+       * Format: uuid
+       * @description A fresh UUID per sale, reused on retries: the same key again returns
+       *     the sale it made (200), never a second one.
+       */
+      idempotency_key: string
+      note?: string | null
+      /**
+       * @description 0..10 rows summing exactly to the total the server computes (none
+       *     only for a total of 0). `fiado` is refused for now.
+       */
+      payments: components["schemas"]["MoneyRowRequest"][]
+      /** Format: uuid */
+      store_id: string
+      /** @description 1..200 codes, bare or `SS1:`-prefixed, each in stock in the store. */
+      unit_codes: string[]
     }
     CreateTransferRequest: {
       /**
@@ -1313,6 +1502,41 @@ export interface components {
       temporary_password: components["schemas"]["RevealedPassword"]
       user: components["schemas"]["UserView"]
     }
+    Customer: {
+      archived: boolean
+      /** Format: date-time */
+      created_at: string
+      /** Format: uuid */
+      id: string
+      name: string
+      /** @description Digits only: area code + number, no country code (`84998765432`). */
+      phone?: string | null
+    }
+    CustomerPage: {
+      /** @description By name (case- and accent-insensitive), then id. */
+      items: components["schemas"]["Customer"][]
+      /** @description Pass as `cursor` for the next page; `null` on the last page. */
+      next_cursor?: string | null
+    }
+    /** @description `{ id, name }` of a sale's customer. */
+    CustomerRef: {
+      /** Format: uuid */
+      id: string
+      name: string
+    }
+    /**
+     * @description The discount on the total: cents, or a percent (0..100, at most 2
+     *     decimals) resolved to cents rounding half up.
+     */
+    DiscountRequest:
+      | {
+          /** Format: int64 */
+          cents: number
+        }
+      | {
+          /** Format: double */
+          percent: number
+        }
     Entry: {
       /** Format: date-time */
       created_at: string
@@ -1351,8 +1575,8 @@ export interface components {
       quantity: number
       /** @description The codes printed on this item's labels (QR payload: `SS1:` + code). */
       unit_codes: string[]
-      /** Format: int64 */
-      unit_cost_cents: number
+      /** @description What one unit cost. */
+      unit_cost_cents: components["schemas"]["ShownCost"]
       variant: components["schemas"]["VariantRef"]
     }
     EntryPage: {
@@ -1417,6 +1641,12 @@ export interface components {
        *     they access every store.
        */
       user_ids: string[]
+    }
+    /** @description A payment or a refund: method and amount (> 0). */
+    MoneyRowRequest: {
+      /** Format: int64 */
+      amount_cents: number
+      method: components["schemas"]["PaymentMethodView"]
     }
     Movement: {
       /** Format: date-time */
@@ -1484,6 +1714,14 @@ export interface components {
     OverviewPage: {
       items: components["schemas"]["OverviewItem"][]
       next_cursor?: string | null
+    }
+    /** @enum {string} */
+    PaymentMethodView: "cash" | "pix" | "debit_card" | "credit_card" | "fiado"
+    /** @description A payment, or a refund of a cancelled sale. */
+    PaymentView: {
+      /** Format: int64 */
+      amount_cents: number
+      method: components["schemas"]["PaymentMethodView"]
     }
     Photo: {
       content_type: string
@@ -1673,6 +1911,76 @@ export interface components {
        */
       user_count: number
     }
+    Sale: {
+      cancellation?: components["schemas"]["Cancellation"] | null
+      /** @description Sum of the lines' costs. */
+      cost_cents: components["schemas"]["ShownCost"]
+      customer?: components["schemas"]["CustomerRef"] | null
+      /**
+       * Format: int64
+       * @description On the total only, in cents (a percent asked for was resolved).
+       */
+      discount_cents: number
+      /** Format: uuid */
+      id: string
+      /** @description In code order. */
+      lines: components["schemas"]["SaleLine"][]
+      note?: string | null
+      payments: components["schemas"]["PaymentView"][]
+      /** @description Total minus cost. */
+      profit_cents: components["schemas"]["ShownCost"]
+      seller: components["schemas"]["UserRef"]
+      /** Format: date-time */
+      sold_at: string
+      status: components["schemas"]["SaleStatusView"]
+      store: components["schemas"]["StoreRef"]
+      /**
+       * Format: int64
+       * @description Sum of the lines' prices.
+       */
+      subtotal_cents: number
+      /**
+       * Format: int64
+       * @description Subtotal minus discount; the payments sum to it.
+       */
+      total_cents: number
+    }
+    SaleLine: {
+      code: string
+      lot: components["schemas"]["Lot"]
+      /** @description Back in stock (the sale was cancelled). */
+      returned: boolean
+      /** @description What the unit cost. */
+      unit_cost_cents: components["schemas"]["ShownCost"]
+      /**
+       * Format: int64
+       * @description The store's effective price when it was sold.
+       */
+      unit_price_cents: number
+      variant: components["schemas"]["VariantRef"]
+    }
+    SalePage: {
+      /** @description Newest first. */
+      items: components["schemas"]["SaleSummary"][]
+      /** @description Pass as `cursor` for the next page; `null` on the last page. */
+      next_cursor?: string | null
+    }
+    /** @enum {string} */
+    SaleStatusView: "completed" | "cancelled"
+    SaleSummary: {
+      customer?: components["schemas"]["CustomerRef"] | null
+      /** Format: uuid */
+      id: string
+      seller: components["schemas"]["UserRef"]
+      /** Format: date-time */
+      sold_at: string
+      status: components["schemas"]["SaleStatusView"]
+      store: components["schemas"]["StoreRef"]
+      /** Format: int64 */
+      total_cents: number
+      /** Format: int64 */
+      unit_count: number
+    }
     ScanUnitsRequest: {
       /** @description 1..200 codes, bare or `SS1:`-prefixed; a code scanned before is ignored. */
       unit_codes: string[]
@@ -1684,6 +1992,11 @@ export interface components {
       unit: components["schemas"]["UnitLine"]
       why?: components["schemas"]["UnexpectedWhy"] | null
     }
+    /**
+     * Format: int64
+     * @description Cents, only for callers holding `costs.view`; `null` for everyone else.
+     */
+    ShownCost: number | null
     SignupRequest: {
       company_name: string
       display_name: string
@@ -1851,8 +2164,8 @@ export interface components {
     UnexpectedWhy: "other_store" | "in_transit" | "sold" | "written_off"
     UnitDetail: {
       code: string
-      /** Format: int64 */
-      cost_cents: number
+      /** @description What the unit cost (its entry line). */
+      cost_cents: components["schemas"]["ShownCost"]
       /** @description The lot's expiry is before today (America/Fortaleza). */
       expired: boolean
       /** @description Oldest first. */
@@ -1869,6 +2182,29 @@ export interface components {
       store?: components["schemas"]["StoreRef"] | null
       variant: components["schemas"]["VariantRef"]
     }
+    /** @description A scanned unit as the selling screen shows it. */
+    UnitForSale: {
+      code: string
+      cost_cents: components["schemas"]["ShownCost"]
+      lot: components["schemas"]["Lot"]
+      /** @description The product's cover photo (`/catalog/photos/{id}`), if it has one. */
+      photo_url?: string | null
+      /**
+       * Format: int64
+       * @description The store's effective price now (its override, or the catalog's).
+       */
+      price_cents: number
+      /**
+       * @description Why not ("already sold", "in another store", "in transit between
+       *     stores", "already written off", "expired on 2026-12-01"); `null`
+       *     when sellable.
+       */
+      refusal?: string | null
+      /** @description Whether it can be sold in this store now. */
+      sellable: boolean
+      /** @description Product name, brand and variant label. */
+      variant: components["schemas"]["VariantRef"]
+    }
     /**
      * @description A unit as a document lists it: code, variant and lot, readable even when
      *     the unit itself is in a store the caller can't access.
@@ -1880,6 +2216,12 @@ export interface components {
     }
     /** @enum {string} */
     UnitStatusView: "in_stock" | "in_transit" | "sold" | "written_off"
+    UpdateCustomerRequest: {
+      /** @description Absent = unchanged. */
+      name?: string | null
+      /** @description Absent = unchanged; blank = remove the phone. */
+      phone?: string | null
+    }
     /** @description Absent fields are kept; `null` clears the nullable ones. */
     UpdateProductRequest: {
       /** Format: uuid */
@@ -3743,6 +4085,318 @@ export interface operations {
       }
     }
   }
+  list_customers: {
+    parameters: {
+      query?: {
+        /** @description Name (case- and accent-insensitive) or phone digits. */
+        search?: string
+        /** @description `true` lists only archived customers; default `false` (only active). */
+        archived?: boolean
+        cursor?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["CustomerPage"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Needs sales.create or sales.cancel */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  create_customer: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateCustomerRequest"]
+      }
+    }
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Customer"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Another customer has this phone */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  show_customer: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Customer"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Needs sales.create or sales.cancel */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  update_customer: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateCustomerRequest"]
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Customer"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Another customer has this phone */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  archive_customer: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Customer"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  unarchive_customer: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Customer"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
   live: {
     parameters: {
       query?: never
@@ -4030,6 +4684,308 @@ export interface operations {
           "application/json": components["schemas"]["ProblemDetails"]
         }
       }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  list_sales: {
+    parameters: {
+      query?: {
+        /** @description Only this store's sales (one the caller can't access lists nothing). */
+        store_id?: string
+        customer_id?: string
+        status?: components["schemas"]["SaleStatusView"]
+        /** @description `next_cursor` from the previous page. */
+        cursor?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["SalePage"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Needs sales.create or sales.cancel */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  create_sale: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateSaleRequest"]
+      }
+    }
+    responses: {
+      /** @description This idempotency key's sale, made before */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Sale"]
+        }
+      }
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Sale"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown store, unit or customer */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description A unit can't be sold (already sold, written off, in another store, in transit, expired), the customer is archived, or the key belongs to a sale the caller can't see */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Bad input, fiado, a discount over the subtotal, or payments not summing to the total */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  unit_for_sale: {
+    parameters: {
+      query: {
+        /** @description The store selling (the web's current store). */
+        store_id: string
+      }
+      header?: never
+      path: {
+        /** @description Bare or `SS1:`-prefixed */
+        code: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["UnitForSale"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown or invisible unit or store */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Malformed code */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  show_sale: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Sale"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Needs sales.create or sales.cancel */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  cancel_sale: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CancelSaleRequest"]
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Sale"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.cancel */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Already cancelled, or the store is archived */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Refunds not summing to what was received, or fiado */
       422: {
         headers: {
           [name: string]: unknown

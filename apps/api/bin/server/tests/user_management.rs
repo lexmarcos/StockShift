@@ -159,7 +159,10 @@ async fn renames_and_role_changes_apply_on_the_next_request(pool: PgPool) {
     let manager = system_role(&app, &ana, "manager").await;
     let seller = system_role(&app, &ana, "seller").await;
     let (bia_id, bia) = join(&app, &ana, "bia@acme.test", &[&seller]).await;
-    assert_eq!(me(&app, &bia).await.json()["permissions"], json!([]));
+    assert_eq!(
+        me(&app, &bia).await.json()["permissions"],
+        json!(["sales.create"])
+    );
 
     let path = format!("/users/{bia_id}");
     let updated = patch(
@@ -179,6 +182,9 @@ async fn renames_and_role_changes_apply_on_the_next_request(pool: PgPool) {
         me(&app, &bia).await.json()["permissions"],
         json!([
             "catalog.manage",
+            "costs.view",
+            "sales.cancel",
+            "sales.create",
             "stock.manage",
             "stores.manage",
             "users.manage"
@@ -231,7 +237,10 @@ async fn managers_cannot_disable_demote_or_reset_themselves(pool: PgPool) {
         me["permissions"],
         json!([
             "catalog.manage",
+            "costs.view",
             "roles.manage",
+            "sales.cancel",
+            "sales.create",
             "stock.manage",
             "stores.manage",
             "users.manage"

@@ -5,6 +5,7 @@
 use catalog::UserRef;
 use inventory_domain::{EntryItem, RawEntryItem, parse_entry_items, parse_note};
 use platform::auth::AuthContext;
+use platform::auth::cost::CostSight;
 use platform::auth::extract::Authorized;
 use platform::auth::permission::require::StockManage;
 use platform::db::TenantTx;
@@ -145,6 +146,7 @@ pub(crate) async fn show_entry(
 }
 
 async fn entry_view(tx: &mut TenantTx, id: Uuid) -> Inventory<Entry> {
+    let sight = CostSight::of(tx.auth());
     let header = entries::header(tx.conn(), id)
         .await?
         .ok_or_else(|| InventoryError::not_found("entry", id))?;
@@ -162,7 +164,7 @@ async fn entry_view(tx: &mut TenantTx, id: Uuid) -> Inventory<Entry> {
                     expires_on: line.expires_on,
                 },
                 quantity: line.quantity,
-                unit_cost_cents: line.unit_cost_cents,
+                unit_cost_cents: sight.show(line.unit_cost_cents),
                 unit_codes: line.unit_codes,
             })
         })

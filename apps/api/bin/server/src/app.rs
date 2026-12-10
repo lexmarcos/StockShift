@@ -13,6 +13,7 @@ use platform::auth::store::AuthStore;
 use platform::client_ip::ClientIpSource;
 use platform::db::Database;
 use platform::http::{AllowedOrigins, reject_cross_origin_writes};
+use sales::SalesDeps;
 use tower::ServiceBuilder;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
 use tower_http::trace::{DefaultOnResponse, TraceLayer};
@@ -94,6 +95,17 @@ impl FromRef<AppState> for InventoryDeps {
     }
 }
 
+/// Built from the inventory's deps, so sales and inventory share one clock:
+/// a test that pins `state.inventory.clock` pins the sale's date too.
+impl FromRef<AppState> for SalesDeps {
+    fn from_ref(state: &AppState) -> Self {
+        SalesDeps {
+            db: state.inventory.db.clone(),
+            clock: state.inventory.clock.clone(),
+        }
+    }
+}
+
 impl FromRef<AppState> for AuthStore {
     fn from_ref(state: &AppState) -> Self {
         state.identity.store.clone()
@@ -134,6 +146,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .merge(identity::http::router())
         .merge(catalog::http::router())
         .merge(inventory::http::router())
+        .merge(sales::http::router())
 }
 
 pub fn router(state: AppState) -> Router {

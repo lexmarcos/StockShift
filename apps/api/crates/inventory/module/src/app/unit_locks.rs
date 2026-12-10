@@ -62,14 +62,19 @@ pub(crate) fn explain(error: sqlx::Error, locked: &[LockedUnit], taking: Taking)
 }
 
 fn why_unavailable(unit: &LockedUnit, taking: Taking) -> Option<InventoryError> {
-    let why = match UnitStatus::parse(&unit.status).map(|status| status.apply(taking.change)) {
-        Ok(Err(unavailable)) => unavailable.to_string(),
-        Ok(Ok(_)) if unit.store_id != Some(taking.store) => "in another store".to_owned(),
-        _ => return None,
-    };
     Some(InventoryError::UnitUnavailable {
         code: unit.code.clone(),
         action: taking.action,
-        why,
+        why: why_not(unit, taking)?,
     })
+}
+
+/// Why `unit` can't make `taking`'s change in its store ("already sold",
+/// "in another store"), judged on its status and store only.
+pub(crate) fn why_not(unit: &LockedUnit, taking: Taking) -> Option<String> {
+    match UnitStatus::parse(&unit.status).map(|status| status.apply(taking.change)) {
+        Ok(Err(unavailable)) => Some(unavailable.to_string()),
+        Ok(Ok(_)) if unit.store_id != Some(taking.store) => Some("in another store".to_owned()),
+        _ => None,
+    }
 }

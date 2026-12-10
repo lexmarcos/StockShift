@@ -7,6 +7,9 @@ const PERMISSION_LABELS: Readonly<Record<string, string>> = {
   "catalog.manage": "Gerenciar produtos, marcas e categorias",
   "stock.manage": "Dar entrada e baixa no estoque",
   "stores.manage": "Gerenciar lojas, equipes e preços por loja",
+  "sales.create": "Vender e cadastrar clientes",
+  "sales.cancel": "Cancelar vendas",
+  "costs.view": "Ver custos e lucro",
 }
 
 /**

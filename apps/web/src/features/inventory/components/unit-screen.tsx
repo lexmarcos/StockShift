@@ -81,8 +81,12 @@ function UnitLabel({ unit, today }: { unit: UnitDetail; today: string }) {
         >
           {expiry ?? "Sem validade"}
         </dd>
-        <dt className="text-muted-foreground">Custo</dt>
-        <dd className="tabular-nums">{formatBrl(unit.cost_cents)}</dd>
+        {unit.cost_cents !== null && (
+          <>
+            <dt className="text-muted-foreground">Custo</dt>
+            <dd className="tabular-nums">{formatBrl(unit.cost_cents)}</dd>
+          </>
+        )}
       </dl>
     </article>
   )

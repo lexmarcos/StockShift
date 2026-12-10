@@ -66,7 +66,10 @@ async fn an_entry_creates_one_coded_unit_per_item(pool: PgPool) {
         .await,
         StatusCode::OK,
     );
-    assert_eq!(shown, entry, "reprinting shows the same codes");
+    // The seller reprints without the cost: she lacks costs.view (0019).
+    let mut without_cost = entry.clone();
+    without_cost["items"][0]["unit_cost_cents"] = Value::Null;
+    assert_eq!(shown, without_cost, "reprinting shows the same codes");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

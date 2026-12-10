@@ -241,7 +241,9 @@ async fn unknown_permission_codes_are_ignored_not_fatal(pool: PgPool) {
         .unwrap()
         .unwrap();
 
-    assert_eq!(context.permissions().count(), 0);
+    // The seller holds sales.create since 0019; the unknown code is dropped.
+    let held: Vec<Permission> = context.permissions().collect();
+    assert_eq!(held, [Permission::SalesCreate]);
 }
 
 fn post_write(origin: Option<&str>, fetch_site: Option<&str>) -> Request<Body> {

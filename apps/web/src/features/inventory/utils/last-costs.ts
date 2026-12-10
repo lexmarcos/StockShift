@@ -44,6 +44,8 @@ export function rememberCosts(
 ): void {
   const saved = readSaved(storage, costsKey(userId), costsSchema) ?? {}
   for (const item of entry.items) {
+    // Without costs.view the API answers null: nothing to remember.
+    if (item.unit_cost_cents === null) continue
     delete saved[item.variant.id]
     saved[item.variant.id] = item.unit_cost_cents
   }

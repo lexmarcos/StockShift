@@ -83,7 +83,8 @@ const entryItemSchema: z.ZodType<EntryItemView> = z.object({
   variant: variantRefSchema,
   lot: lotSchema,
   quantity: z.number().int(),
-  unit_cost_cents: z.number().int(),
+  // null without costs.view: the API never sends costs to sellers.
+  unit_cost_cents: z.number().int().nullable(),
   unit_codes: z.array(z.string()),
 })
 
@@ -140,7 +141,8 @@ export const unitDetailSchema: z.ZodType<UnitDetail> = z.object({
   code: z.string(),
   status: z.enum(["in_stock", "in_transit", "sold", "written_off"]),
   store: storeRefSchema.nullable(),
-  cost_cents: z.number().int(),
+  // null without costs.view.
+  cost_cents: z.number().int().nullable(),
   variant: variantRefSchema,
   lot: lotSchema,
   expired: z.boolean(),

@@ -9,6 +9,7 @@ publish.workspace = true
 catalog.workspace = true
 identity.workspace = true
 inventory.workspace = true
+sales.workspace = true
 kernel.workspace = true
 platform.workspace = true
 axum.workspace = true

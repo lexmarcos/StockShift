@@ -27,6 +27,8 @@ pub mod inventory;
 pub mod moves;
 /// Photo uploads and a named in-memory photo storage fake.
 pub mod photos;
+/// Sales and customers through the API; lock-wait helpers for the races.
+pub mod sales;
 /// Multi-member companies built through the management API.
 pub mod team;
 

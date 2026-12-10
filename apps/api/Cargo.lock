@@ -1663,6 +1663,39 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
+name = "sales"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "catalog",
+ "catalog-domain",
+ "inventory",
+ "inventory-domain",
+ "kernel",
+ "platform",
+ "proptest",
+ "sales-domain",
+ "serde",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "utoipa",
+ "utoipa-axum",
+ "uuid",
+]
+
+[[package]]
+name = "sales-domain"
+version = "0.1.0"
+dependencies = [
+ "catalog-domain",
+ "kernel",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2019,6 +2052,7 @@ dependencies = [
  "inventory-domain",
  "kernel",
  "platform",
+ "sales",
  "serde",
  "serde_json",
  "sqlx",

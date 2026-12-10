@@ -1,5 +1,6 @@
 //! units and unit_movements, for lookups (migration 0014).
 
+use platform::auth::cost::CostCents;
 use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -13,7 +14,7 @@ pub(crate) struct UnitRow {
     pub status: String,
     pub store_id: Option<Uuid>,
     pub store_name: Option<String>,
-    pub cost_cents: i64,
+    pub cost_cents: CostCents,
     pub variant_id: Uuid,
     pub lot_id: Uuid,
     pub lot_code: Option<String>,

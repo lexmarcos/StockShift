@@ -38,15 +38,6 @@ async fn stocked(pool: &PgPool, codes: &[String]) -> Stocked {
     }
 }
 
-fn set_status(code: &str, status: &str) -> String {
-    let store = if status == "in_transit" {
-        "NULL"
-    } else {
-        "store_id"
-    };
-    format!("UPDATE units SET status = '{status}', store_id = {store} WHERE code = '{code}'")
-}
-
 #[sqlx::test(migrations = "../../../migrations")]
 async fn a_unit_leaves_from_its_own_store_only(pool: PgPool) {
     let shop = stocked(&pool, &[code(1)]).await;
@@ -65,22 +56,37 @@ async fn a_unit_leaves_from_its_own_store_only(pool: PgPool) {
 
     // Allowed status edges, but leaving or returning through another store.
     let unit = code(1);
+    // Since 0022 a unit is sold only into a sale; the sale here is of the
+    // store the unit would teleport to, so only the store rule can refuse.
+    let mut tx = as_actor(&pool, &shop.acme, shop.acme.owner).await;
+    let elsewhere = sale_in(&mut tx, other).await.unwrap();
     let teleports = [
         format!("UPDATE units SET store_id = '{other}' WHERE code = '{unit}'"),
-        format!("UPDATE units SET status = 'sold', store_id = '{other}' WHERE code = '{unit}'"),
+        format!(
+            "UPDATE units SET status = 'sold', sale_id = '{elsewhere}', store_id = '{other}'
+             WHERE code = '{unit}'"
+        ),
     ];
     for sql in teleports {
-        let mut tx = as_actor(&pool, &shop.acme, shop.acme.owner).await;
+        run(&mut tx, "SAVEPOINT teleport").await.unwrap();
         assert_eq!(
             code_of(&run(&mut tx, &sql).await.unwrap_err()),
             "SSUNT",
             "{sql}"
         );
+        run(&mut tx, "ROLLBACK TO SAVEPOINT teleport")
+            .await
+            .unwrap();
     }
+    // Sold, its sale cancelled (so going back is allowed), but back elsewhere.
     let mut sold = as_actor(&pool, &shop.acme, shop.acme.owner).await;
-    run(&mut sold, &set_status(&unit, "sold")).await.unwrap();
-    let back =
-        format!("UPDATE units SET status = 'in_stock', store_id = '{other}' WHERE code = '{unit}'");
+    let sale = sale_in(&mut sold, shop.natal).await.unwrap();
+    run(&mut sold, &sell_sql(&unit, sale)).await.unwrap();
+    let cancel = format!("UPDATE sales SET status = 'cancelled' WHERE id = '{sale}'");
+    run(&mut sold, &cancel).await.unwrap();
+    let back = format!(
+        "UPDATE units SET status = 'in_stock', sale_id = NULL, store_id = '{other}' WHERE code = '{unit}'"
+    );
     assert_eq!(
         code_of(&run(&mut sold, &back).await.unwrap_err()),
         "SSUNT",
@@ -125,12 +131,14 @@ async fn a_unit_is_written_off_once_even_concurrently(pool: PgPool) {
 async fn nothing_is_sold_twice(pool: PgPool) {
     let shop = stocked(&pool, &[code(1)]).await;
     let mut tx = as_actor(&pool, &shop.acme, shop.operator).await;
-    run(&mut tx, &set_status(&code(1), "sold")).await.unwrap();
+    sell_fully(&mut tx, shop.natal, &code(1)).await.unwrap();
     tx.commit().await.unwrap();
+    // Since 0022 a sale is a document: the second one is a sale of its own.
     let mut again = as_actor(&pool, &shop.acme, shop.operator).await;
+    let second = sale_in(&mut again, shop.natal).await.unwrap();
     assert_eq!(
         code_of(
-            &run(&mut again, &set_status(&code(1), "sold"))
+            &run(&mut again, &sell_sql(&code(1), second))
                 .await
                 .unwrap_err()
         ),
@@ -183,6 +191,41 @@ async fn every_change_writes_its_movement(pool: PgPool) {
     assert_eq!(rows, expected);
 }
 
+/// A movement is stamped when it is written, not when its transaction
+/// began: a sale that waited for a cancellation of the same unit comes after
+/// that cancellation's "returned" in the unit's history (ordered by `at`,
+/// then id). Regression (0023): `at DEFAULT now()` took the sale's
+/// transaction start, so the history read sold, returned, sold as
+/// sold, sold, returned and the unit looked back in stock while sold.
+#[sqlx::test(migrations = "../../../migrations")]
+async fn a_movement_is_stamped_when_written_not_when_its_transaction_began(pool: PgPool) {
+    let shop = stocked(&pool, &[code(1)]).await;
+    let mut first = as_actor(&pool, &shop.acme, shop.operator).await;
+    let sale = sell_fully(&mut first, shop.natal, &code(1)).await.unwrap();
+    first.commit().await.unwrap();
+    // Begins before the cancellation and writes after it, like a sale
+    // queued on the unit's row lock behind a cancel.
+    let mut queued = as_actor(&pool, &shop.acme, shop.operator).await;
+    let mut cancel = as_actor(&pool, &shop.acme, shop.acme.owner).await;
+    return_sale(&mut cancel, &code(1)).await.unwrap();
+    let refund = format!(
+        "INSERT INTO sale_refunds (tenant_id, sale_id, store_id, position, method, amount_cents)
+         VALUES (current_tenant_id(), '{sale}', '{}', 0, 'cash', 1000)",
+        shop.natal
+    );
+    run(&mut cancel, &refund).await.unwrap();
+    cancel.commit().await.unwrap();
+    sell_fully(&mut queued, shop.natal, &code(1)).await.unwrap();
+    queued.commit().await.unwrap();
+
+    let mut tx = as_actor(&pool, &shop.acme, shop.acme.owner).await;
+    let kinds: Vec<String> = sqlx::query_scalar("SELECT kind FROM unit_movements ORDER BY at, id")
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(kinds, ["received", "sold", "returned", "sold"]);
+}
+
 #[sqlx::test(migrations = "../../../migrations")]
 async fn movements_cant_be_forged_edited_or_deleted(pool: PgPool) {
     let shop = stocked(&pool, &[code(1)]).await;
@@ -227,8 +270,14 @@ async fn an_unset_actor_is_refused(pool: PgPool) {
         .unwrap();
     let refused = receive_in(&mut superuser, shop.natal, shop.variant, None, &[code(2)]).await;
     assert_eq!(code_of(&refused.unwrap_err()), "SSACT");
-    let mut superuser = pool.begin().await.unwrap();
-    let sold = run(&mut superuser, &set_status(&code(1), "sold")).await;
+    // Since 0022 selling needs a sale, which is stamped with its author too:
+    // the sale is made with an actor, then the actor is unset for the change.
+    let mut superuser = as_superuser(&pool, &shop.acme).await;
+    let sale = sale_in(&mut superuser, shop.natal).await.unwrap();
+    run(&mut superuser, "SELECT set_config('app.user_id', '', true)")
+        .await
+        .unwrap();
+    let sold = run(&mut superuser, &sell_sql(&code(1), sale)).await;
     assert_eq!(code_of(&sold.unwrap_err()), "SSACT");
     // A document without units yet: only the author stamp can refuse it.
     let mut superuser = pool.begin().await.unwrap();

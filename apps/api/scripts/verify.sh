@@ -336,6 +336,43 @@ api GET 200 "/stock/units/${UNIT_CODES[0]}" "$SIGNUP_JAR" | jq -e '.status == "i
   || fail "keep wrote the missing unit off"
 echo "ok   count: 1 scan of 2 expected, closed keeping the missing one (then read-only)"
 
+# --- sales: customer, scan, sale (discount, 2 payments), replay, fiado 422, cancel with refund ---
+CUSTOMER_ID="$(api POST 201 /customers "$SIGNUP_JAR" '{"name":" Maria José ","phone":"+55 (84) 99876-5432"}' \
+  | jq -r 'select(.name == "Maria José" and .phone == "84998765432") | .id')"
+[[ -n "$CUSTOMER_ID" ]] || fail "the customer was not stored trimmed with the phone as digits"
+api POST 409 /customers "$SIGNUP_JAR" '{"name":"Outra","phone":"084 99876 5432"}' \
+  | jq -e '.detail | contains("84998765432")' >/dev/null || fail "a duplicate phone was not a 409 naming it"
+api GET 200 "/sales/units/SS1:${UNIT_CODES[0]}?store_id=$STORE_ID" "$SIGNUP_JAR" \
+  | jq -e '.sellable and .price_cents == 14990 and .cost_cents == 7990 and .refusal == null' >/dev/null \
+  || fail "the selling screen's lookup did not show the unit sellable at 149,90"
+SALE_BODY="{\"store_id\":\"$STORE_ID\",\"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\",
+  \"unit_codes\":[\"SS1:${UNIT_CODES[0]}\",\"${MOVE_CODES[1]}\"],\"customer_id\":\"$CUSTOMER_ID\",
+  \"discount\":{\"cents\":980},\"payments\":[{\"method\":\"pix\",\"amount_cents\":20000},
+  {\"method\":\"cash\",\"amount_cents\":9000}]}"
+SALE="$(api POST 201 /sales "$SIGNUP_JAR" "$SALE_BODY")"
+jq -e '.subtotal_cents == 29980 and .discount_cents == 980 and .total_cents == 29000
+    and .profit_cents == 13020 and .customer.name == "Maria José" and (.lines | length) == 2' <<<"$SALE" >/dev/null \
+  || fail "the sale was not priced 2 x 149,90 - 9,80 = 290,00 with its profit"
+SALE_ID="$(jq -r .id <<<"$SALE")"
+[[ "$(api POST 200 /sales "$SIGNUP_JAR" "$SALE_BODY" | jq -r .id)" == "$SALE_ID" ]] \
+  || fail "repeating the sale's idempotency key did not return the same sale"
+api POST 422 /sales "$SIGNUP_JAR" "{\"store_id\":\"$STORE_ID\",\"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\",
+  \"unit_codes\":[\"${UNIT_CODES[0]}\"],\"payments\":[{\"method\":\"fiado\",\"amount_cents\":14990}]}" \
+  | jq -e '.detail | startswith("fiado is not available yet")' >/dev/null || fail "fiado was not refused with a 422"
+api GET 200 "/stock/units/${UNIT_CODES[0]}" "$SIGNUP_JAR" \
+  | jq -e --arg sale "$SALE_ID" '.status == "sold" and .history[-1].reference == {"kind": "sale", "id": $sale}' >/dev/null \
+  || fail "the sold unit does not name its sale"
+echo "ok   sale of 2 units: 290,00 after the discount, profit 130,20; same key -> same sale; fiado -> 422"
+api POST 200 "/sales/$SALE_ID/cancel" "$SIGNUP_JAR" '{"refunds":[{"method":"pix","amount_cents":29000}],"reason":"Desistiu"}' \
+  | jq -e '.status == "cancelled" and .cancellation.refunds == [{"method":"pix","amount_cents":29000}]
+      and ([.lines[].returned] == [true, true])' >/dev/null \
+  || fail "cancelling did not record the refund and give the units back"
+api POST 409 "/sales/$SALE_ID/cancel" "$SIGNUP_JAR" '{"refunds":[{"method":"pix","amount_cents":29000}]}' >/dev/null
+api GET 200 "/stock/units/${UNIT_CODES[0]}" "$SIGNUP_JAR" \
+  | jq -e '.status == "in_stock" and .history[-1].kind == "returned"' >/dev/null \
+  || fail "the cancelled sale's unit is not back in stock"
+echo "ok   cancel: refund recorded, units back in stock (then 409)"
+
 status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.test' \
   -H 'Content-Type: application/json' -d '{}' "$BASE_URL/auth/login")"
 [[ "$status" == 403 ]] || fail "cross-origin POST /auth/login returned $status, expected 403"

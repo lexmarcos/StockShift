@@ -3,6 +3,7 @@
 
 pub mod auth;
 pub mod client_ip;
+pub mod cursor;
 pub mod db;
 pub mod http;
 pub mod telemetry;

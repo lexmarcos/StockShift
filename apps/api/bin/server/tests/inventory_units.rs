@@ -48,7 +48,13 @@ async fn a_unit_is_found_by_its_code_scanned_or_typed(pool: PgPool) {
     let found = expect(&unit(&app, &s.shop.seller, &code).await, StatusCode::OK);
     assert_eq!(found["status"], "in_stock");
     assert_eq!(found["store"]["name"], "Natal");
-    assert_eq!(found["cost_cents"], 4990);
+    assert_eq!(
+        found["cost_cents"],
+        Value::Null,
+        "a seller lacks costs.view (0019)"
+    );
+    let seen = expect(&unit(&app, &s.shop.operator, &code).await, StatusCode::OK);
+    assert_eq!(seen["cost_cents"], 4990);
     assert_eq!(found["sale_price_cents"], 14990, "Natal's override");
     assert_eq!(found["variant"]["product"]["name"], "Kaiak");
     assert_eq!(found["lot"]["code"], "L1");

@@ -34,9 +34,11 @@ function ItemRow({ item, today }: { item: EntryItemView; today: string }) {
         </div>
         <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
           <span className="text-base tabular-nums">{item.quantity} un.</span>
-          <span className="text-sm text-muted-foreground tabular-nums">
-            {formatBrl(item.unit_cost_cents)} cada
-          </span>
+          {item.unit_cost_cents !== null && (
+            <span className="text-sm text-muted-foreground tabular-nums">
+              {formatBrl(item.unit_cost_cents)} cada
+            </span>
+          )}
         </div>
       </div>
       <ul

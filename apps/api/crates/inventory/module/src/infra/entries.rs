@@ -1,6 +1,7 @@
 //! stock_entries, stock_entry_items and lots (migration 0014).
 
 use kernel::TenantId;
+use platform::auth::cost::CostCents;
 use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -191,7 +192,7 @@ pub(crate) struct LineRow {
     pub lot_code: Option<String>,
     pub expires_on: Option<Date>,
     pub quantity: i32,
-    pub unit_cost_cents: i64,
+    pub unit_cost_cents: CostCents,
     pub unit_codes: Vec<String>,
 }
 

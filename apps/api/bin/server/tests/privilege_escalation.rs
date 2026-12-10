@@ -96,7 +96,10 @@ async fn a_manager_cannot_promote_anyone_or_themselves(pool: PgPool) {
         let promoted = patch(&app, &acme.max, &sam_path, json!({ "role_ids": [role] })).await;
         assert_refused(&promoted, "promote a seller");
     }
-    assert_eq!(me(&app, &sam).await.json()["permissions"], json!([]));
+    assert_eq!(
+        me(&app, &sam).await.json()["permissions"],
+        json!(["sales.create"])
+    );
     // Self-promotion is a 409 before it gets anywhere (own roles are off limits).
     let max_path = format!("/users/{}", my_id(&app, &acme.max).await);
     let selfish = patch(
@@ -111,6 +114,9 @@ async fn a_manager_cannot_promote_anyone_or_themselves(pool: PgPool) {
         me(&app, &acme.max).await.json()["permissions"],
         json!([
             "catalog.manage",
+            "costs.view",
+            "sales.cancel",
+            "sales.create",
             "stock.manage",
             "stores.manage",
             "users.manage"
@@ -165,7 +171,10 @@ async fn a_manager_cannot_touch_an_owner(pool: PgPool) {
         ana.json()["permissions"],
         json!([
             "catalog.manage",
+            "costs.view",
             "roles.manage",
+            "sales.cancel",
+            "sales.create",
             "stock.manage",
             "stores.manage",
             "users.manage"
@@ -270,7 +279,10 @@ async fn an_owner_can_make_and_unmake_owners(pool: PgPool) {
         me(&app, &bia).await.json()["permissions"],
         json!([
             "catalog.manage",
+            "costs.view",
             "roles.manage",
+            "sales.cancel",
+            "sales.create",
             "stock.manage",
             "stores.manage",
             "users.manage"
@@ -290,6 +302,9 @@ async fn an_owner_can_make_and_unmake_owners(pool: PgPool) {
         me(&app, &bia).await.json()["permissions"],
         json!([
             "catalog.manage",
+            "costs.view",
+            "sales.cancel",
+            "sales.create",
             "stock.manage",
             "stores.manage",
             "users.manage"
@@ -303,7 +318,7 @@ async fn an_owner_can_make_and_unmake_owners(pool: PgPool) {
 async fn holding_the_whole_catalog_is_not_being_an_owner(pool: PgPool) {
     let app = support::app(pool);
     let acme = company(&app).await;
-    let body = json!({ "name": "Admin", "permissions": ["catalog.manage", "roles.manage", "stock.manage", "stores.manage", "users.manage"] });
+    let body = json!({ "name": "Admin", "permissions": ["catalog.manage", "costs.view", "roles.manage", "sales.cancel", "sales.create", "stock.manage", "stores.manage", "users.manage"] });
     let admin_role = call(&app, Method::POST, "/roles", &acme.ana, Some(body))
         .await
         .json();

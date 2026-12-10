@@ -12,12 +12,23 @@ mod support;
 
 use support::*;
 
+/// `CATALOG` is what the "whole catalog" tests below hold: it must be every
+/// permission there is, so a new one can't leave them holding less.
+#[sqlx::test(migrations = "../../../migrations")]
+async fn catalog_is_the_permissions_table(pool: PgPool) {
+    let codes: Vec<String> = sqlx::query_scalar("SELECT code FROM permissions ORDER BY code")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(codes, CATALOG);
+}
+
 // --- no privilege escalation ----------------------------------------------
 
 fn subsets() -> Vec<Vec<&'static str>> {
-    (0..1_usize << CATALOG.len())
+    (0..1_usize << SUBSET_BASIS.len())
         .map(|mask| {
-            CATALOG
+            SUBSET_BASIS
                 .iter()
                 .enumerate()
                 .filter(|(bit, _)| mask & (1 << bit) != 0)

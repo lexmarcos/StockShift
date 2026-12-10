@@ -1,0 +1,122 @@
+//! Reading sales (migration 0021). Store names from the company's directory
+//! (`inventory_store_directory()`), people's names from `users` (the app
+//! role's column grant), customers from `customers`.
+
+use platform::auth::cost::CostCents;
+use sqlx::PgConnection;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::app::error::Sales;
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct HeaderRow {
+    pub id: Uuid,
+    pub store_id: Uuid,
+    pub store_name: String,
+    pub status: String,
+    pub sold_at: OffsetDateTime,
+    pub created_by: Uuid,
+    pub seller_name: String,
+    pub customer_id: Option<Uuid>,
+    pub customer_name: Option<String>,
+    pub note: Option<String>,
+    pub subtotal_cents: i64,
+    pub discount_cents: i64,
+    pub total_cents: i64,
+    pub cancelled_by: Option<Uuid>,
+    pub canceller_name: Option<String>,
+    pub cancelled_at: Option<OffsetDateTime>,
+    pub cancel_reason: Option<String>,
+    pub unit_count: i64,
+}
+
+const HEADER: &str = "
+    SELECT s.id, s.store_id, d.name AS store_name, s.status, s.sold_at, s.created_by,
+           seller.display_name AS seller_name, s.customer_id, c.name AS customer_name, s.note,
+           s.subtotal_cents, s.discount_cents, s.total_cents, s.cancelled_by,
+           canceller.display_name AS canceller_name, s.cancelled_at, s.cancel_reason,
+           (SELECT count(*) FROM sale_lines l WHERE l.sale_id = s.id) AS unit_count
+    FROM sales s
+    JOIN inventory_store_directory() d ON d.id = s.store_id
+    JOIN users seller ON seller.tenant_id = s.tenant_id AND seller.id = s.created_by
+    LEFT JOIN users canceller ON canceller.tenant_id = s.tenant_id AND canceller.id = s.cancelled_by
+    LEFT JOIN customers c ON c.tenant_id = s.tenant_id AND c.id = s.customer_id";
+
+pub(crate) async fn header(conn: &mut PgConnection, id: Uuid) -> Sales<Option<HeaderRow>> {
+    let sql = format!("{HEADER} WHERE s.id = $1");
+    let row = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .fetch_optional(conn)
+        .await?;
+    Ok(row)
+}
+
+/// What a listing asks for; `after` = (sold_at in µs, id) of the last row.
+pub(crate) struct SaleFilter {
+    pub store: Option<Uuid>,
+    pub customer: Option<Uuid>,
+    pub status: Option<&'static str>,
+    pub after: Option<(i64, Uuid)>,
+    pub limit: i64,
+}
+
+/// Newest first, keyset on (sold_at, id).
+pub(crate) async fn headers(conn: &mut PgConnection, filter: &SaleFilter) -> Sales<Vec<HeaderRow>> {
+    let (micros, id) = filter.after.unzip();
+    let sql = format!(
+        "{HEADER}
+         WHERE ($1::uuid IS NULL OR s.store_id = $1)
+           AND ($2::uuid IS NULL OR s.customer_id = $2)
+           AND ($3::text IS NULL OR s.status = $3)
+           AND ($4::bigint IS NULL
+                OR (s.sold_at, s.id) < (timestamptz 'epoch' + $4 * interval '1 microsecond', $5::uuid))
+         ORDER BY s.sold_at DESC, s.id DESC LIMIT $6"
+    );
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(filter.store)
+        .bind(filter.customer)
+        .bind(filter.status)
+        .bind(micros)
+        .bind(id)
+        .bind(filter.limit)
+        .fetch_all(conn)
+        .await?;
+    Ok(rows)
+}
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct LineRow {
+    pub code: String,
+    pub variant_id: Uuid,
+    pub lot_id: Uuid,
+    pub unit_price_cents: i64,
+    pub unit_cost_cents: CostCents,
+    pub state: String,
+}
+
+pub(crate) async fn lines(conn: &mut PgConnection, sale: Uuid) -> Sales<Vec<LineRow>> {
+    let rows = sqlx::query_as(
+        "SELECT code, variant_id, lot_id, unit_price_cents, unit_cost_cents, state
+         FROM sale_lines WHERE sale_id = $1 ORDER BY code",
+    )
+    .bind(sale)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows)
+}
+
+/// (method, amount) of the payments (`refunds` false) or refunds, in order.
+pub(crate) async fn money_rows(
+    conn: &mut PgConnection,
+    sale: Uuid,
+    refunds: bool,
+) -> Sales<Vec<(String, i64)>> {
+    let sql = if refunds {
+        "SELECT method, amount_cents FROM sale_refunds WHERE sale_id = $1 ORDER BY position"
+    } else {
+        "SELECT method, amount_cents FROM sale_payments WHERE sale_id = $1 ORDER BY position"
+    };
+    let rows = sqlx::query_as(sql).bind(sale).fetch_all(conn).await?;
+    Ok(rows)
+}

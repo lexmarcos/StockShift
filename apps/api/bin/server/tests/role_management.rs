@@ -69,7 +69,10 @@ async fn a_company_starts_with_four_default_roles(pool: PgPool) {
                 json!("owner"),
                 json!([
                     "catalog.manage",
+                    "costs.view",
                     "roles.manage",
+                    "sales.cancel",
+                    "sales.create",
                     "stock.manage",
                     "stores.manage",
                     "users.manage"
@@ -80,6 +83,9 @@ async fn a_company_starts_with_four_default_roles(pool: PgPool) {
                 json!("manager"),
                 json!([
                     "catalog.manage",
+                    "costs.view",
+                    "sales.cancel",
+                    "sales.create",
                     "stock.manage",
                     "stores.manage",
                     "users.manage"
@@ -88,10 +94,10 @@ async fn a_company_starts_with_four_default_roles(pool: PgPool) {
             ),
             (
                 json!("stock_operator"),
-                json!(["catalog.manage", "stock.manage"]),
+                json!(["catalog.manage", "costs.view", "stock.manage"]),
                 json!(0)
             ),
-            (json!("seller"), json!([]), json!(0)),
+            (json!("seller"), json!(["sales.create"]), json!(0)),
         ]
     );
 }
@@ -108,7 +114,10 @@ async fn the_catalog_lists_every_permission(pool: PgPool) {
         catalog.json(),
         json!([
             "catalog.manage",
+            "costs.view",
             "roles.manage",
+            "sales.cancel",
+            "sales.create",
             "stock.manage",
             "stores.manage",
             "users.manage"

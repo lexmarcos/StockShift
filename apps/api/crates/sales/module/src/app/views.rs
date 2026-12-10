@@ -1,0 +1,159 @@
+//! What the sale routes return. Costs and profit are `ShownCost`: `null`
+//! unless the caller holds `costs.view`.
+
+use catalog::{UserRef, VariantRef};
+use inventory::{Lot, StoreRef};
+use platform::auth::cost::ShownCost;
+use sales_domain::{PaymentMethod, SaleStatus};
+use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::customer_views::CustomerRef;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PaymentMethodView {
+    Cash,
+    Pix,
+    DebitCard,
+    CreditCard,
+    /// Not accepted yet (installments come in a later version).
+    Fiado,
+}
+
+impl From<PaymentMethod> for PaymentMethodView {
+    fn from(method: PaymentMethod) -> Self {
+        match method {
+            PaymentMethod::Cash => Self::Cash,
+            PaymentMethod::Pix => Self::Pix,
+            PaymentMethod::DebitCard => Self::DebitCard,
+            PaymentMethod::CreditCard => Self::CreditCard,
+            PaymentMethod::Fiado => Self::Fiado,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SaleStatusView {
+    Completed,
+    Cancelled,
+}
+
+impl From<SaleStatus> for SaleStatusView {
+    fn from(status: SaleStatus) -> Self {
+        match status {
+            SaleStatus::Completed => Self::Completed,
+            SaleStatus::Cancelled => Self::Cancelled,
+        }
+    }
+}
+
+impl From<SaleStatusView> for SaleStatus {
+    fn from(status: SaleStatusView) -> Self {
+        match status {
+            SaleStatusView::Completed => Self::Completed,
+            SaleStatusView::Cancelled => Self::Cancelled,
+        }
+    }
+}
+
+/// A payment, or a refund of a cancelled sale.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct PaymentView {
+    pub method: PaymentMethodView,
+    pub amount_cents: i64,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct SaleLine {
+    pub code: String,
+    pub variant: VariantRef,
+    pub lot: Lot,
+    /// The store's effective price when it was sold.
+    pub unit_price_cents: i64,
+    /// What the unit cost.
+    pub unit_cost_cents: ShownCost,
+    /// Back in stock (the sale was cancelled).
+    pub returned: bool,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Cancellation {
+    pub by: UserRef,
+    #[serde(with = "time::serde::rfc3339")]
+    pub at: OffsetDateTime,
+    pub reason: Option<String>,
+    /// What was given back, by method; sums to what was received.
+    pub refunds: Vec<PaymentView>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Sale {
+    pub id: Uuid,
+    pub store: StoreRef,
+    pub status: SaleStatusView,
+    #[serde(with = "time::serde::rfc3339")]
+    pub sold_at: OffsetDateTime,
+    pub seller: UserRef,
+    pub customer: Option<CustomerRef>,
+    pub note: Option<String>,
+    /// In code order.
+    pub lines: Vec<SaleLine>,
+    /// Sum of the lines' prices.
+    pub subtotal_cents: i64,
+    /// On the total only, in cents (a percent asked for was resolved).
+    pub discount_cents: i64,
+    /// Subtotal minus discount; the payments sum to it.
+    pub total_cents: i64,
+    pub payments: Vec<PaymentView>,
+    /// Sum of the lines' costs.
+    pub cost_cents: ShownCost,
+    /// Total minus cost.
+    pub profit_cents: ShownCost,
+    /// `null` unless cancelled.
+    pub cancellation: Option<Cancellation>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct SaleSummary {
+    pub id: Uuid,
+    pub store: StoreRef,
+    pub status: SaleStatusView,
+    #[serde(with = "time::serde::rfc3339")]
+    pub sold_at: OffsetDateTime,
+    pub seller: UserRef,
+    pub customer: Option<CustomerRef>,
+    pub unit_count: i64,
+    pub total_cents: i64,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct SalePage {
+    /// Newest first.
+    pub items: Vec<SaleSummary>,
+    /// Pass as `cursor` for the next page; `null` on the last page.
+    pub next_cursor: Option<String>,
+}
+
+/// A scanned unit as the selling screen shows it.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct UnitForSale {
+    pub code: String,
+    /// Product name, brand and variant label.
+    pub variant: VariantRef,
+    /// The product's cover photo (`/catalog/photos/{id}`), if it has one.
+    pub photo_url: Option<String>,
+    pub lot: Lot,
+    /// The store's effective price now (its override, or the catalog's).
+    pub price_cents: i64,
+    pub cost_cents: ShownCost,
+    /// Whether it can be sold in this store now.
+    pub sellable: bool,
+    /// Why not ("already sold", "in another store", "in transit between
+    /// stores", "already written off", "expired on 2026-12-01"); `null`
+    /// when sellable.
+    pub refusal: Option<String>,
+}

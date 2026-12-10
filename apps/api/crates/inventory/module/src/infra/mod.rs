@@ -7,6 +7,7 @@ pub(crate) mod directory;
 pub(crate) mod entries;
 pub mod os_codes;
 pub(crate) mod prices;
+pub(crate) mod selling;
 pub(crate) mod stock;
 pub(crate) mod stores;
 pub(crate) mod transfers;

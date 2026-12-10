@@ -1,0 +1,144 @@
+//! The sales error type and its mapping to HTTP.
+//!
+//! Rules live in the database (migrations 0020–0022) and come back as
+//! SQLSTATEs or constraint names; they are mapped here. `sales-domain` gives
+//! field-level 422s on input before anything is written.
+
+use catalog::CatalogLookupError;
+use inventory::SellingError;
+use inventory_domain::{InventoryRuleError, UnitCodeError};
+use platform::cursor::InvalidCursor;
+use platform::db::DbError;
+use platform::http::AppError;
+use sales_domain::SalesRuleError;
+
+/// Sale already cancelled, refund without cancellation, a line not sold.
+const SALE_STATE: &str = "SSSAL";
+/// A sale that doesn't add up (lines, subtotal, payments, refunds).
+const SALE_SUMS: &str = "SSSUM";
+/// Selling to an archived customer.
+const CUSTOMER_ARCHIVED: &str = "SSCUS";
+/// A unit change the unit guard refused (inventory's code).
+const UNIT_TRANSITION: &str = "SSUNT";
+const UNIQUE_VIOLATION: &str = "23505";
+const PHONE_KEY: &str = "customers_phone_key";
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum SalesError {
+    #[error("{resource} {id} not found")]
+    NotFound { resource: &'static str, id: String },
+    #[error(transparent)]
+    Rule(#[from] SalesRuleError),
+    #[error(transparent)]
+    UnitRule(#[from] InventoryRuleError),
+    /// SSSUM, a bad cursor or search: the message names the value.
+    #[error("{0}")]
+    Invalid(String),
+    #[error("phone {0} already belongs to another customer; search by it to find them")]
+    PhoneTaken(String),
+    /// SSSAL / SSCUS / SSUNT / a stock change refused: the RAISE names the row.
+    #[error("{0}")]
+    StateConflict(String),
+    #[error("unit {code} can't be sold: {why}")]
+    Unavailable { code: String, why: String },
+    #[error("idempotency key {0} was already used by another request")]
+    KeyReused(uuid::Uuid),
+    #[error(transparent)]
+    Db(DbError),
+}
+
+pub(crate) type Sales<T> = Result<T, SalesError>;
+
+impl SalesError {
+    pub(crate) fn not_found(resource: &'static str, id: impl ToString) -> Self {
+        Self::NotFound {
+            resource,
+            id: id.to_string(),
+        }
+    }
+
+    /// A unique violation on the customer's phone becomes a 409 naming it.
+    pub(crate) fn phone_taken(error: sqlx::Error, phone: Option<&str>) -> Self {
+        let taken = error.as_database_error().is_some_and(|db| {
+            db.code().as_deref() == Some(UNIQUE_VIOLATION) && db.constraint() == Some(PHONE_KEY)
+        });
+        match phone {
+            Some(phone) if taken => Self::PhoneTaken(phone.to_owned()),
+            _ => error.into(),
+        }
+    }
+}
+
+/// Every database error goes through here, including the one `commit`
+/// returns (the "adds up" rules are deferred triggers).
+impl From<DbError> for SalesError {
+    fn from(error: DbError) -> Self {
+        let DbError::Sqlx(sqlx_error) = &error else {
+            return Self::Db(error);
+        };
+        let Some(db) = sqlx_error.as_database_error() else {
+            return Self::Db(error);
+        };
+        match db.code().as_deref() {
+            Some(SALE_SUMS) => Self::Invalid(db.message().to_owned()),
+            Some(SALE_STATE | CUSTOMER_ARCHIVED | UNIT_TRANSITION) => {
+                Self::StateConflict(db.message().to_owned())
+            }
+            _ => Self::Db(error),
+        }
+    }
+}
+
+impl From<sqlx::Error> for SalesError {
+    fn from(error: sqlx::Error) -> Self {
+        DbError::from(error).into()
+    }
+}
+
+impl From<SellingError> for SalesError {
+    fn from(error: SellingError) -> Self {
+        match error {
+            SellingError::NotFound { resource, id } => Self::NotFound { resource, id },
+            SellingError::Unavailable { code, why } => Self::Unavailable { code, why },
+            SellingError::Conflict(message) => Self::StateConflict(message),
+            SellingError::Db(db) => db.into(),
+        }
+    }
+}
+
+impl From<CatalogLookupError> for SalesError {
+    fn from(error: CatalogLookupError) -> Self {
+        match error {
+            CatalogLookupError::InvalidSearch(message) => Self::Invalid(message),
+            CatalogLookupError::Db(db) => db.into(),
+        }
+    }
+}
+
+impl From<UnitCodeError> for SalesError {
+    fn from(error: UnitCodeError) -> Self {
+        Self::UnitRule(error.into())
+    }
+}
+
+impl From<InvalidCursor> for SalesError {
+    fn from(error: InvalidCursor) -> Self {
+        Self::Invalid(error.to_string())
+    }
+}
+
+impl From<SalesError> for AppError {
+    fn from(error: SalesError) -> Self {
+        match error {
+            SalesError::NotFound { resource, id } => Self::NotFound { resource, id },
+            SalesError::Rule(_) | SalesError::UnitRule(_) | SalesError::Invalid(_) => {
+                Self::Validation(error.to_string())
+            }
+            SalesError::PhoneTaken(_)
+            | SalesError::StateConflict(_)
+            | SalesError::Unavailable { .. }
+            | SalesError::KeyReused(_) => Self::Conflict(error.to_string()),
+            SalesError::Db(db) => Self::Internal(db.to_string()),
+        }
+    }
+}

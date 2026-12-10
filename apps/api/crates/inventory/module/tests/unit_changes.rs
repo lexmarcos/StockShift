@@ -128,7 +128,7 @@ fn unit_update(set: &str) -> String {
 async fn reach(tx: &mut Tx, status: UnitStatus, place: Place) {
     let sql = match status {
         UnitStatus::InStock => return,
-        UnitStatus::Sold => unit_update("status = 'sold'"),
+        UnitStatus::Sold => sell_sql(&code(1), sale_in(tx, place.natal).await.unwrap()),
         UnitStatus::InTransit => send_sql(&code(1), place.transfer),
         UnitStatus::WrittenOff => {
             let write_off = write_off_in(tx, place.natal).await.unwrap();
@@ -144,7 +144,7 @@ async fn reach(tx: &mut Tx, status: UnitStatus, place: Place) {
 /// (or the completion / closing trigger) uses.
 async fn make(tx: &mut Tx, change: UnitChange, place: Place) -> Result<(), sqlx::Error> {
     let sql = match change {
-        UnitChange::Sell => unit_update("status = 'sold'"),
+        UnitChange::Sell => sell_sql(&code(1), sale_in(tx, place.natal).await?),
         UnitChange::WriteOff => {
             let write_off = write_off_in(tx, place.natal).await?;
             unit_update(&format!(
@@ -174,7 +174,8 @@ async fn make(tx: &mut Tx, change: UnitChange, place: Place) -> Result<(), sqlx:
                 place.natal
             ))
         }
-        UnitChange::ReturnSale => unit_update("status = 'in_stock'"),
+        // A sale's return needs its sale cancelled first (0022).
+        UnitChange::ReturnSale => return return_sale(tx, &code(1)).await,
         UnitChange::MoveByCount => {
             let count = closed_count_with_scan(tx, place.jandu).await?;
             unit_update(&format!(
