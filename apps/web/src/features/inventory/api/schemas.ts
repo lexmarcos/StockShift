@@ -9,7 +9,6 @@ import type {
   UserRef,
   OverviewPage,
   ProductStock,
-  Store,
   StoreMember,
   StorePrice,
   StoreRef,
@@ -28,13 +27,6 @@ import type {
 export const storeRefSchema: z.ZodType<StoreRef> = z.object({
   id: z.string(),
   name: z.string(),
-})
-
-export const storeSchema: z.ZodType<Store> = z.object({
-  id: z.string(),
-  name: z.string(),
-  archived: z.boolean(),
-  unit_count: z.number().int(),
 })
 
 export const storeMemberSchema: z.ZodType<StoreMember> = z.object({

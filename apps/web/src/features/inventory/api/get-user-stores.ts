@@ -2,9 +2,8 @@ import { queryOptions, useQuery } from "@tanstack/react-query"
 import { z } from "zod"
 
 import { api } from "@/lib/api-client"
+import { storeSchema } from "@/lib/reachable-stores"
 import type { Store } from "@/types/api"
-
-import { storeSchema } from "./schemas"
 
 /** `GET /users/{id}/stores`: the stores a teammate works in (user edit screen). */
 export function getUserStores(userId: string): Promise<Store[]> {

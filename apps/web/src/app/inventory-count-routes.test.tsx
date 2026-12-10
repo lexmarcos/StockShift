@@ -1,7 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { beforeAll, describe, expect, it } from "vitest"
 
-import { pickOption } from "@/testing/catalog-fixtures"
 import { findToast } from "@/testing/find-toast"
 import {
   inventorySession,
@@ -35,14 +34,6 @@ describe("Contar estoque", () => {
     ).toBeVisible()
 
     await app.user.click(screen.getByRole("button", { name: "Contar estoque" }))
-    const dialog = await screen.findByRole("dialog", { name: "Contar estoque" })
-    await app.user.selectOptions(
-      within(dialog).getByRole("combobox", { name: "Loja que vai contar" }),
-      "Natal"
-    )
-    await app.user.click(
-      within(dialog).getByRole("button", { name: "Começar contagem" })
-    )
 
     expect(
       await screen.findByRole("heading", { name: "Contagem em Natal" })
@@ -51,22 +42,13 @@ describe("Contar estoque", () => {
     expect(session.inventory.requestsTo("createCount")).toHaveLength(0)
   })
 
-  it("starts a new count with its own key (desktop)", async () => {
+  it("starts a new count in the current store with its own key (desktop)", async () => {
     const { session } = stocked()
-    const app = openInventory("/estoque/contagens", "desktop", session)
+    const app = openInventory("/estoque/contagens", "desktop", session, {
+      currentStore: "Janduís",
+    })
     await app.user.click(
       await screen.findByRole("button", { name: "Contar estoque" })
-    )
-    const dialog = await screen.findByRole("dialog", { name: "Contar estoque" })
-    await pickOption(
-      app.user,
-      "desktop",
-      "Loja que vai contar",
-      "Janduís",
-      dialog
-    )
-    await app.user.click(
-      within(dialog).getByRole("button", { name: "Começar contagem" })
     )
 
     expect(await findToast("Contagem aberta: Janduís")).toBeVisible()
@@ -91,14 +73,6 @@ describe("Contar estoque", () => {
     const app = openInventory("/estoque/contagens", "phone", session)
     await app.user.click(
       await screen.findByRole("button", { name: "Contar estoque" })
-    )
-    const dialog = await screen.findByRole("dialog", { name: "Contar estoque" })
-    await app.user.selectOptions(
-      within(dialog).getByRole("combobox", { name: "Loja que vai contar" }),
-      "Natal"
-    )
-    await app.user.click(
-      within(dialog).getByRole("button", { name: "Começar contagem" })
     )
 
     await waitFor(() =>

@@ -2,6 +2,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Link } from "react-router"
 
 import { StockShiftLogo } from "@/components/brand/stockshift-logo"
+import { StoreSwitcher } from "@/components/current-store/store-switcher"
 import {
   Sidebar,
   SidebarContent,
@@ -23,7 +24,8 @@ type AppSidebarProps = {
 
 /**
  * Desktop navigation (from `lg`): the same sections as the tab bar, with the
- * company on top and who is logged in at the bottom.
+ * company and the current store ("Loja", switchable with two or more) on
+ * top and who is logged in at the bottom.
  *
  * @example <AppSidebar sections={sections} pathname={pathname} user={user} />
  */
@@ -38,6 +40,7 @@ export function AppSidebar({ sections, pathname, user }: AppSidebarProps) {
         <p className="truncate text-sm text-sidebar-foreground">
           {user.company_name}
         </p>
+        <StoreSwitcher placement="sidebar" />
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>

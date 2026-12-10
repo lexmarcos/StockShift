@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState } from "react"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
-import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
 import { Page } from "@/components/layouts/page"
 import { PendingButton } from "@/components/overlay-task/overlay-buttons"
 import { Button } from "@/components/ui/button"
 import { paths } from "@/config/paths"
 import { useOverlayTask } from "@/hooks/use-overlay-task"
 import { useUser } from "@/lib/auth"
+import { useCurrentStore } from "@/lib/current-store"
 import type { Store, VariantRef } from "@/types/api"
 
-import { activeStores, useStores } from "../api/get-stores"
 import type { CatalogLookup } from "../catalog-lookup"
 import { useEntryDraft } from "../hooks/use-entry-draft"
 import { useSubmitEntry } from "../hooks/use-submit-entry"
@@ -23,7 +22,6 @@ import { draftIsReady } from "../utils/entry-request"
 import { companyToday } from "../utils/expiry"
 import { lastCost } from "../utils/last-costs"
 import { randomUuid } from "../utils/random-uuid"
-import { ALL_STORES, readStoreChoice } from "../utils/store-choice"
 import { DiscardEntryOverlay } from "./discard-entry-overlay"
 import { EntryItems, type ScanMiss } from "./entry-items"
 import { EntryReview } from "./entry-review"
@@ -36,26 +34,20 @@ type EntryTask = "search" | "discard"
 const BACK = { to: paths.stock.home.getHref(), label: "Estoque" }
 
 /**
- * The draft's store once the list is known: kept if still in use, else the
- * store picked last on the stock list, else the only one; null = she picks.
+ * The draft's store while it's on screen: kept if still in use (a store
+ * archived meanwhile isn't), else the current store; null = she picks.
  */
 function useDefaultStore(
-  stores: readonly Store[] | undefined,
+  stores: readonly Store[],
   draft: EntryDraft,
   change: (edit: (d: EntryDraft) => EntryDraft) => void,
-  remembered: string | null
+  currentId: string | null
 ) {
   useEffect(() => {
-    if (!stores) return
-    const active = activeStores(stores)
-    if (active.some((store) => store.id === draft.storeId)) return
-    const picked = active.find(
-      (store) => store.id === remembered && remembered !== ALL_STORES
-    )
-    const fallback = active.length === 1 ? active[0] : undefined
-    const storeId = (picked ?? fallback)?.id ?? null
-    if (storeId !== draft.storeId) change((d) => ({ ...d, storeId }))
-  }, [stores, draft.storeId, change, remembered])
+    if (stores.some((store) => store.id === draft.storeId)) return
+    if (currentId !== draft.storeId)
+      change((d) => ({ ...d, storeId: currentId }))
+  }, [stores, draft.storeId, change, currentId])
 }
 
 /** After a "Revisar" with problems, the first field to fix gets the focus. */
@@ -74,14 +66,20 @@ function useFocusFirstProblem(attempt: number) {
  * "Dar entrada": receive an order into a store. Lines come from scanning
  * barcodes or searching; each has its lot, expiry, quantity and unit cost.
  * Then a review, and "Registrar entrada" (idempotent, see `useSubmitEntry`).
- * The draft survives reloads and the trip to register a product.
+ * The draft survives reloads and the trip to register a product; one
+ * without lines starts on the current store (the route remounts the screen
+ * when it switches).
  *
  * @example <EntryScreen catalog={catalogLookup} />
  */
 export function EntryScreen({ catalog }: { catalog: CatalogLookup }) {
   const user = useUser()
-  const stores = useStores()
-  const { draft, change, finish, storage } = useEntryDraft(user.user_id)
+  const { store: current, stores } = useCurrentStore()
+  const currentId = current?.id ?? null
+  const { draft, change, finish, storage } = useEntryDraft(
+    user.user_id,
+    currentId
+  )
   const [reviewing, setReviewing] = useState(draft.uncertain)
   const [attempt, setAttempt] = useState(0)
   const [scanning, setScanning] = useState(false)
@@ -89,8 +87,7 @@ export function EntryScreen({ catalog }: { catalog: CatalogLookup }) {
   const { task, key, start, overlay } = useOverlayTask<EntryTask>()
   const form = useFocusFirstProblem(attempt)
   const today = companyToday()
-  const [remembered] = useState(() => readStoreChoice(storage, user.user_id))
-  useDefaultStore(stores.data, draft, change, remembered)
+  useDefaultStore(stores, draft, change, currentId)
   const submission = useSubmitEntry({
     draft,
     change,
@@ -108,29 +105,13 @@ export function EntryScreen({ catalog }: { catalog: CatalogLookup }) {
     )
   }
   const showReview = reviewing || draft.uncertain
-  if (stores.isPending)
-    return (
-      <Page title="Dar entrada" back={BACK}>
-        <ListSkeleton label="Carregando lojas" />
-      </Page>
-    )
-  if (stores.isError)
-    return (
-      <Page title="Dar entrada" back={BACK}>
-        <ListFailure
-          error={stores.error}
-          onRetry={() => void stores.refetch()}
-        />
-      </Page>
-    )
-  const active = activeStores(stores.data)
-  if (active.length === 0)
+  if (current === null)
     return (
       <Page title="Dar entrada" back={BACK}>
         <NoStores />
       </Page>
     )
-  const store = active.find((s) => s.id === draft.storeId)
+  const store = stores.find((s) => s.id === draft.storeId)
   const review = () => {
     setAttempt((n) => n + 1)
     if (draftIsReady(draft)) setReviewing(true)
@@ -181,7 +162,7 @@ export function EntryScreen({ catalog }: { catalog: CatalogLookup }) {
             />
           )}
           <StorePicker
-            stores={stores.data}
+            stores={stores}
             value={draft.storeId}
             label="Loja que recebeu"
             onChange={(storeId) => change((d) => ({ ...d, storeId }))}

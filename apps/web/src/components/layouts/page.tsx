@@ -3,8 +3,13 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import type { ReactNode } from "react"
 import { Link } from "react-router"
 
+import {
+  offersStoreSwitch,
+  StoreSwitcher,
+} from "@/components/current-store/store-switcher"
 import { buttonVariants } from "@/components/ui/button"
 import { useTabBarViewport } from "@/hooks/use-device-traits"
+import { useCurrentStoreIfAny } from "@/lib/current-store"
 import { cn } from "@/lib/utils"
 
 import { ABOVE_TAB_BAR } from "./tab-bar"
@@ -40,11 +45,23 @@ export function Page({
   children,
 }: PageProps) {
   const tabBar = useTabBarViewport()
+  const switchesStore = offersStoreSwitch(useCurrentStoreIfAny())
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-4 pt-[max(--spacing(6),env(safe-area-inset-top))] md:px-8 lg:pt-12 lg:pb-12">
       <title>{`${tabTitle} · StockShift`}</title>
       <header className="flex flex-col gap-3">
-        {back && <BackLink {...back} />}
+        {tabBar && switchesStore ? (
+          // Phones and tablets: the store switch sits up here, beside the
+          // way back, far from the bottom-pinned actions and the tab bar.
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {back && <BackLink {...back} />}
+            <div className="ml-auto">
+              <StoreSwitcher placement="header" />
+            </div>
+          </div>
+        ) : (
+          back && <BackLink {...back} />
+        )}
         <div className="flex items-end justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-2">
             <h1 className="text-3xl font-medium tracking-tight">{title}</h1>

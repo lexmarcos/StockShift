@@ -15,9 +15,15 @@ export const GUEST_ROUTE_MODULES: Record<string, string> = {
   "/criar-conta": "src/app/routes/auth/signup.tsx",
 }
 
-/** Signed-in frame: fetched after login (`src/app/lazy-shell.tsx`). */
+/**
+ * Signed-in frame: fetched after login (`src/app/lazy-shell.tsx`), with the
+ * current store (its picker, switcher and state) that only the shell and
+ * the screens use.
+ */
 export const SHELL_ONLY_MODULES: RegExp[] = [
   /\/src\/components\/layouts\//,
+  /\/src\/components\/current-store\//,
+  /\/src\/lib\/current-store\.tsx$/,
   /\/src\/components\/ui\/sidebar\.tsx$/,
   /\/src\/components\/ui\/tooltip\.tsx$/,
 ]

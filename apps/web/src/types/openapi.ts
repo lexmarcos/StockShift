@@ -682,9 +682,10 @@ export interface paths {
       cookie?: never
     }
     /**
-     * Units in stock and lots per product in the caller's stores, for a page
-     *     of the product list: one entry per requested product of the company (in
-     *     the order asked, zeros included); unknown ids are absent.
+     * Units in stock and lots per product in the caller's stores (or only in
+     *     `store_id`), for a page of the product list: one entry per requested
+     *     product of the company (in the order asked, zeros included); unknown ids
+     *     are absent.
      */
     get: operations["product_stock"]
     put?: never
@@ -4401,6 +4402,12 @@ export interface operations {
       query: {
         /** @description Comma-separated product ids (1..100). */
         product_ids: string
+        /**
+         * @description Only this store's units (the web app's current store). A store the
+         *     caller can't access counts nothing (zeros), never a 404: the store
+         *     policy hides its units like any other.
+         */
+        store_id?: string
       }
       header?: never
       path?: never

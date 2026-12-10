@@ -1,6 +1,10 @@
 import type { z } from "zod"
 
-/** Where the feature keeps things on this device: `localStorage` in the app, a Map in tests. */
+/**
+ * Where the app keeps things on this device (drafts, the current store):
+ * `localStorage` in the app, a Map in tests. Shared since the current store
+ * (`lib/current-store.tsx`) joined inventory's drafts in it.
+ */
 export type KeyValueStorage = Pick<
   Storage,
   "getItem" | "setItem" | "removeItem"

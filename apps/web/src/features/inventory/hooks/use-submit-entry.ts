@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useNavigate } from "react-router"
 
 import { paths } from "@/config/paths"
+import type { KeyValueStorage } from "@/lib/device-storage"
 import { useShowToast } from "@/lib/toasts"
 
 import { useCreateEntry } from "../api/create-entry"
@@ -13,7 +14,6 @@ import { draftUnitCount, type EntryDraft } from "../utils/entry-draft"
 import { entryRequest } from "../utils/entry-request"
 import { rememberCosts } from "../utils/last-costs"
 import { randomUuid } from "../utils/random-uuid"
-import type { KeyValueStorage } from "../utils/saved-json"
 import { unitCount } from "../utils/variant-words"
 
 /**

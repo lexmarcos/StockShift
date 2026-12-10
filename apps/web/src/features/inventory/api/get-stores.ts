@@ -1,30 +1,14 @@
-import { queryOptions, useQuery } from "@tanstack/react-query"
-import { z } from "zod"
+import { useQuery } from "@tanstack/react-query"
 
-import { api } from "@/lib/api-client"
-import type { Store } from "@/types/api"
-
-import { storeSchema } from "./schemas"
-
-/** `GET /stores`: the stores this person can reach, by name (owners: all). */
-export function getStores(): Promise<Store[]> {
-  return api.get("/stores", z.array(storeSchema))
-}
-
-export function getStoresQueryOptions() {
-  return queryOptions({ queryKey: ["stores", "list"], queryFn: getStores })
-}
-
-/** @example const { data: stores } = useStores() */
-export function useStores() {
-  return useQuery(getStoresQueryOptions())
-}
+import { getStoresQueryOptions } from "@/lib/reachable-stores"
 
 /**
- * Stores still in use: archived ones take no entries or write-offs.
+ * `GET /stores`: the stores this person can reach (owners: all). The query
+ * lives in `lib/reachable-stores.ts`, shared with the shell's navigation
+ * and current store: one cache entry, one request.
  *
- * @example activeStores(stores.data ?? [])
+ * @example const { data: stores } = useStores()
  */
-export function activeStores(stores: readonly Store[]): Store[] {
-  return stores.filter((store) => !store.archived)
+export function useStores() {
+  return useQuery(getStoresQueryOptions())
 }

@@ -23,6 +23,7 @@ import {
 import { paths } from "@/config/paths"
 import { api, ApiError, onUnauthorized } from "@/lib/api-client"
 import { apiErrorMessage } from "@/lib/api-error-message"
+import { forgetCurrentStore } from "@/lib/current-store-memory"
 import { showToast, type Notice, type Notifier } from "@/lib/toasts"
 import type { MeResponse } from "@/types/api"
 import { toSafeRedirect } from "@/utils/safe-redirect"
@@ -233,9 +234,22 @@ export function useLogin() {
   return useMutation({
     mutationFn: async (input: LoginInput) => {
       await login(input)
-      return refreshMe(queryClient)
+      return loadMeAfterLogin(queryClient)
     },
   })
+}
+
+/**
+ * `refreshMe` for a login: each login asks again which store she is in
+ * (with two or more), so the device's choice is forgotten before the
+ * cache announces the user, never after the shell has read it.
+ */
+async function loadMeAfterLogin(queryClient: QueryClient): Promise<MeResponse> {
+  const me = await getMe()
+  if (me === null) throw new SessionNotKeptError()
+  forgetCurrentStore(me.user_id)
+  queryClient.setQueryData(getMeQueryOptions().queryKey, me)
+  return me
 }
 
 /** @example useSignup().mutate({ company_name, display_name, email, password }) */

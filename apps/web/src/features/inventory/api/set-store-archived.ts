@@ -1,7 +1,7 @@
 import { api } from "@/lib/api-client"
+import { storeSchema } from "@/lib/reachable-stores"
 import type { Store } from "@/types/api"
 
-import { storeSchema } from "./schemas"
 import {
   useInventoryMutation,
   type InventoryMutationConfig,

@@ -3,6 +3,7 @@ import type { UserEvent } from "@testing-library/user-event"
 import { z } from "zod"
 
 import { companyToday } from "@/features/inventory/utils/expiry"
+import { saveCurrentStoreId } from "@/lib/current-store"
 import { FakeAuthApi } from "@/testing/fake-auth-api"
 import { FakeCatalogApi } from "@/testing/fake-catalog-api"
 import { FakeInventoryApi } from "@/testing/fake-inventory-api"
@@ -92,14 +93,19 @@ export type InventorySession = ReturnType<typeof inventorySession>
 
 /**
  * Renders the app at `url` with the inventory session.
+ * Ana already works in `currentStore` (Natal by default) on this device,
+ * as after the store picker; `null` = nothing remembered (the picker shows
+ * with two stores). A store the session lacks remembers nothing.
  *
- * @example const app = openInventory("/estoque/entrada", "phone", session)
+ * @example const app = openInventory("/estoque/entrada", "phone", session, { currentStore: "Janduís" })
  */
 export function openInventory(
   url: string,
   device: Device = "phone",
-  session: InventorySession = inventorySession()
+  session: InventorySession = inventorySession(),
+  { currentStore = "Natal" }: { currentStore?: string | null } = {}
 ) {
+  rememberCurrentStore(session, currentStore)
   return {
     ...renderApp(url, {
       api: session.auth,
@@ -109,6 +115,21 @@ export function openInventory(
     }),
     session,
   }
+}
+
+/**
+ * Saves `storeName` as Ana's current store on this device (jsdom's
+ * localStorage, cleared after each test), as the shell would after she
+ * picked it.
+ *
+ * @example rememberCurrentStore(session, "Janduís")
+ */
+export function rememberCurrentStore(
+  session: InventorySession,
+  storeName: string | null
+): void {
+  const store = session.inventory.store.stores.find((s) => s.name === storeName)
+  if (store) saveCurrentStoreId(window.localStorage, ANA_ID, store.id)
 }
 
 /** See `preloadCatalogRoutes`: a cold lazy route can outlast the first `findBy*`. */

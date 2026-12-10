@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import type { KeyValueStorage } from "@/lib/device-storage"
 import type { VariantRef } from "@/types/api"
 
 import {
@@ -16,7 +17,6 @@ import {
   updateItem,
   type EntryDraft,
 } from "./entry-draft"
-import type { KeyValueStorage } from "./saved-json"
 
 /** A Map behind the Storage interface; `broken` throws like a blocked storage. */
 class MemoryStorage implements KeyValueStorage {

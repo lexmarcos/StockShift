@@ -1,9 +1,12 @@
 import { z } from "zod"
 
+import {
+  readSaved,
+  writeSaved,
+  type KeyValueStorage,
+} from "@/lib/device-storage"
 import type { Entry } from "@/types/api"
 import { formatAmount } from "@/utils/money"
-
-import { readSaved, writeSaved, type KeyValueStorage } from "./saved-json"
 
 // The last unit cost typed for each variant on this device, to prefill the
 // next entry. The API has no cheap "last cost" read (it would take a scan of

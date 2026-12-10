@@ -1,15 +1,15 @@
 import { z } from "zod"
 
-import type { VariantRef } from "@/types/api"
-
-import { variantRefSchema } from "../api/schemas"
-import { randomUuid } from "./random-uuid"
 import {
   readSaved,
   removeSaved,
   writeSaved,
   type KeyValueStorage,
-} from "./saved-json"
+} from "@/lib/device-storage"
+import type { VariantRef } from "@/types/api"
+
+import { variantRefSchema } from "../api/schemas"
+import { randomUuid } from "./random-uuid"
 
 // The entry being typed ("Dar entrada"), kept on the device after every
 // change so a reload, a call or a trip to "Cadastrar produto" never loses a
@@ -74,6 +74,22 @@ export function newEntryDraft(newKey: () => string = randomUuid): EntryDraft {
     items: [],
     uncertain: false,
   }
+}
+
+/**
+ * Where an entry opened on the screen starts: one with no lines yet goes
+ * to the current store; one with lines (or awaiting "Tentar de novo")
+ * keeps the store she chose for it.
+ *
+ * @example startEntryIn(newEntryDraft(), "store-natal").storeId // "store-natal"
+ */
+export function startEntryIn(
+  draft: EntryDraft,
+  currentStoreId: string | null
+): EntryDraft {
+  if (currentStoreId === null || draft.items.length > 0 || draft.uncertain)
+    return draft
+  return { ...draft, storeId: currentStoreId }
 }
 
 /**

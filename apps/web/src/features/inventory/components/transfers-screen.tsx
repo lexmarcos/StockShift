@@ -7,19 +7,18 @@ import { buttonVariants } from "@/components/ui/button"
 import { paths } from "@/config/paths"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
+import { useCurrentStore } from "@/lib/current-store"
 import type { TransferStatus, TransferSummary } from "@/types/api"
 
-import { activeStores, useStores } from "../api/get-stores"
 import { useTransfers } from "../api/get-transfers"
-import { useStoreChoice } from "../hooks/use-store-choice"
+import { useStoreScope } from "../hooks/use-store-scope"
 import { formatMoment } from "../utils/dates"
 import { inventoryErrorMessage } from "../utils/describe-inventory-error"
 import { transferProgress, transferStatusWords } from "../utils/move-words"
-import { ALL_STORES } from "../utils/store-choice"
 import { LoadMoreButton } from "./load-more-button"
 import { NoStores } from "./no-stores"
 import { ROW_LINK_CLASS } from "./row-link"
-import { StorePicker } from "./store-picker"
+import { StoreScope } from "./store-scope"
 
 const BACK = { to: paths.stock.home.getHref(), label: "Estoque" }
 
@@ -132,8 +131,7 @@ function NewTransferLink() {
 
 /**
  * "Transferências": what's on its way first, then what's done, from or to
- * the stores she reaches (the store picker narrows it, remembered with the
- * stock list's). Each opens its page; "Nova transferência" with
+ * the current store (or "Todas as lojas", every store she reaches). Each opens its page; "Nova transferência" with
  * `stock.manage`.
  *
  * @example <TransfersScreen />
@@ -141,8 +139,8 @@ function NewTransferLink() {
 export function TransfersScreen() {
   const user = useUser()
   const canManage = hasPermission(user, PERMISSIONS.stockManage)
-  const stores = useStores()
-  const [choice, choose] = useStoreChoice(user.user_id, stores.data)
+  const { store } = useCurrentStore()
+  const scope = useStoreScope()
   const page = (content: ReactNode) => (
     <Page
       title="Transferências"
@@ -152,24 +150,12 @@ export function TransfersScreen() {
       {content}
     </Page>
   )
-  if (stores.isPending) return page(<ListSkeleton label="Carregando lojas" />)
-  if (stores.isError)
-    return page(
-      <ListFailure error={stores.error} onRetry={() => void stores.refetch()} />
-    )
-  if (activeStores(stores.data).length === 0 || choice === null)
-    return page(<NoStores />)
-  const storeId = choice === ALL_STORES ? null : choice
+  if (store === null) return page(<NoStores />)
   return page(
     <>
-      <StorePicker
-        stores={stores.data}
-        value={choice}
-        onChange={choose}
-        allowAll
-      />
-      <TransferSection storeId={storeId} status="in_transit" />
-      <TransferSection storeId={storeId} status="completed" />
+      <StoreScope all={scope.all} onShowAll={scope.showAll} />
+      <TransferSection storeId={scope.storeId} status="in_transit" />
+      <TransferSection storeId={scope.storeId} status="completed" />
     </>
   )
 }

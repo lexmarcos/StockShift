@@ -3,6 +3,7 @@ import { Link } from "react-router"
 import { Page } from "@/components/layouts/page"
 import { buttonVariants } from "@/components/ui/button"
 import { paths } from "@/config/paths"
+import { useCurrentStore } from "@/lib/current-store"
 import type { VariantStock } from "@/types/api"
 import { formatBrl } from "@/utils/money"
 
@@ -71,8 +72,23 @@ function StoreLabel({ stock, today }: { stock: StoreStock; today: string }) {
   )
 }
 
+/**
+ * The current store's label first (where she is), the others after, in
+ * the API's order.
+ *
+ * @example currentStoreFirst(stock.stores, "store-jandu")
+ */
+export function currentStoreFirst(
+  stores: readonly StoreStock[],
+  currentId: string | null
+): StoreStock[] {
+  const here = stores.filter((s) => s.store.id === currentId)
+  return [...here, ...stores.filter((s) => s.store.id !== currentId)]
+}
+
 function VariantStockContent({ stock }: { stock: VariantStock }) {
   const today = companyToday()
+  const currentId = useCurrentStore().store?.id ?? null
   const total = stock.stores.reduce((sum, s) => sum + s.in_stock, 0)
   return (
     <Page
@@ -83,7 +99,7 @@ function VariantStockContent({ stock }: { stock: VariantStock }) {
       back={BACK}
     >
       <div className="flex flex-col gap-3">
-        {stock.stores.map((store) => (
+        {currentStoreFirst(stock.stores, currentId).map((store) => (
           <StoreLabel key={store.store.id} stock={store} today={today} />
         ))}
       </div>
@@ -98,8 +114,9 @@ function VariantStockContent({ stock }: { stock: VariantStock }) {
 }
 
 /**
- * One variant's stock in each store she reaches: the price there (this
- * store's or the default), units in stock, and its lots with expiry.
+ * One variant's stock in each store she reaches, the current store first:
+ * the price there (this store's or the default), units in stock, and its
+ * lots with expiry.
  *
  * @example <VariantStockScreen variantId={id} />
  */
