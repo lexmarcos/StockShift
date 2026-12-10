@@ -1,5 +1,6 @@
 //! Stock per product for the product list: units in stock and their lots
-//! in the caller's stores, a whole page of products in one request.
+//! in the caller's stores (or one of them: the web app's current store), a
+//! whole page of products in one request.
 //!
 //! The product → variants map comes from the catalog's lib.rs inside the
 //! same transaction (never its tables). Every variant counts, archived ones
@@ -29,14 +30,17 @@ pub(crate) fn parse_product_ids(raw: &str) -> Inventory<Vec<Uuid>> {
 
 /// One entry per requested product of the caller's company, in the order
 /// asked (repeats once); unknown and other companies' ids are absent.
+/// `store` narrows the count to one store; the store policy still applies,
+/// so a store the caller can't access counts nothing.
 pub(crate) async fn product_stock(
     deps: &InventoryDeps,
     auth: &AuthContext,
     ids: &[Uuid],
+    store: Option<Uuid>,
 ) -> Inventory<Vec<ProductStock>> {
     let mut tx = begin(deps, auth).await?;
     let products = catalog::product_variants(&mut tx, ids).await?;
-    let rows = stock::units_by_product(tx.conn(), &products).await?;
+    let rows = stock::units_by_product(tx.conn(), &products, store).await?;
     tx.commit().await?;
     Ok(in_request_order(ids, &products, rows))
 }
