@@ -11,7 +11,6 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, useSearchParams } from "react-router"
 
-import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
 import { Page } from "@/components/layouts/page"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
@@ -23,16 +22,15 @@ import {
 import { paths } from "@/config/paths"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
+import { useCurrentStore } from "@/lib/current-store"
 
-import { activeStores, useStores } from "../api/get-stores"
 import type { CatalogLookup } from "../catalog-lookup"
-import { useStoreChoice } from "../hooks/use-store-choice"
+import { useStoreScope } from "../hooks/use-store-scope"
 import { EXPIRING_SOON_DAYS } from "../utils/expiry"
-import { ALL_STORES } from "../utils/store-choice"
 import { NoStores } from "./no-stores"
 import { ReadLabelButton } from "./read-label-button"
 import { StockList } from "./stock-list"
-import { StorePicker } from "./store-picker"
+import { StoreScope } from "./store-scope"
 
 const SEARCH_PAUSE_MS = 300
 
@@ -42,7 +40,10 @@ function useStockSearch() {
   const search = params.get("busca") ?? ""
   const expiring = params.get("vence") === "1"
   const update = (next: { search?: string; expiring?: boolean }) => {
-    const query = new URLSearchParams()
+    // Kept: anything else in the URL ("Todas as lojas", `useStoreScope`).
+    const query = new URLSearchParams(params)
+    query.delete("busca")
+    query.delete("vence")
     const text = (next.search ?? search).trim()
     if (text) query.set("busca", text)
     if (next.expiring ?? expiring) query.set("vence", "1")
@@ -120,7 +121,7 @@ function NewEntryLink() {
 }
 
 /**
- * "Estoque": which store (remembered; "Todas as lojas" with two or more),
+ * "Estoque": the current store's stock ("Todas as lojas" with two or more),
  * search and "Vence em breve", the variants in stock, and the day's
  * actions — "Dar entrada" (the primary one, at the bottom on phones),
  * "Ler etiqueta", "Dar baixa em várias", "Entradas" (to reprint labels),
@@ -131,30 +132,19 @@ function NewEntryLink() {
 export function StockHomeScreen({ catalog }: { catalog: CatalogLookup }) {
   const user = useUser()
   const canManage = hasPermission(user, PERMISSIONS.stockManage)
-  const stores = useStores()
-  const [choice, choose] = useStoreChoice(user.user_id, stores.data)
+  const { store, stores } = useCurrentStore()
+  const scope = useStoreScope()
   const { search, expiring, update } = useStockSearch()
   const page = (content: ReactNode) => (
     <Page title="Estoque" primaryAction={canManage && <NewEntryLink />}>
       {content}
     </Page>
   )
-  if (stores.isPending) return page(<ListSkeleton label="Carregando lojas" />)
-  if (stores.isError)
-    return page(
-      <ListFailure error={stores.error} onRetry={() => void stores.refetch()} />
-    )
-  const active = activeStores(stores.data)
-  if (active.length === 0 || choice === null) return page(<NoStores />)
+  if (store === null) return page(<NoStores />)
   return page(
     <>
       <div className="flex flex-col gap-4">
-        <StorePicker
-          stores={stores.data}
-          value={choice}
-          onChange={choose}
-          allowAll
-        />
+        <StoreScope all={scope.all} onShowAll={scope.showAll} />
         <div className="flex flex-wrap gap-2">
           <ReadLabelButton catalog={catalog} />
           {canManage && (
@@ -220,9 +210,9 @@ export function StockHomeScreen({ catalog }: { catalog: CatalogLookup }) {
         </Button>
       </div>
       <StockList
-        stores={active}
+        stores={stores}
         filters={{
-          storeId: choice === ALL_STORES ? null : choice,
+          storeId: scope.storeId,
           search,
           expiringWithinDays: expiring ? EXPIRING_SOON_DAYS : null,
         }}

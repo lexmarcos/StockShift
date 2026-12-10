@@ -104,6 +104,65 @@ async fn counts_units_and_distinct_lots_per_product_in_the_callers_stores(pool: 
     );
 }
 
+/// `store_id` narrows the count to one store (the web's current store);
+/// a store the caller can't access — someone else's in the company, another
+/// company's, or none at all — counts nothing, by the store policy.
+#[sqlx::test(migrations = "../../migrations")]
+async fn store_id_counts_only_that_store_and_nothing_outside_the_callers_scope(pool: PgPool) {
+    let app = app_at(pool, utc(2027, Month::March, 15, (12, 0, 0)));
+    let s = stores(&app, "acme").await;
+    let kaiak = perfume(&app, &s.shop.owner).await;
+    let big = id_of(variant(&kaiak, "100 ml"));
+    let small = id_of(variant(&kaiak, "50 ml"));
+    receive_lot(&app, &s.shop.operator, (&s.natal, &big), 2, "2027-06-30").await;
+    receive_lot(&app, &s.shop.operator, (&s.natal, &small), 1, "2027-09-30").await;
+    receive_lot(&app, &s.shop.operator, (&s.jandu, &big), 3, "2027-06-30").await;
+    let other = stores(&app, "other").await;
+    let kaiak = id_of(&kaiak);
+    let unknown = uuid::Uuid::now_v7().to_string();
+
+    let natal = product_stock_in(&app, &s.shop.owner, &kaiak, &s.natal).await;
+    let jandu = product_stock_in(&app, &s.shop.owner, &kaiak, &s.jandu).await;
+    let seller_natal = product_stock_in(&app, &s.shop.seller, &kaiak, &s.natal).await;
+    let seller_jandu = product_stock_in(&app, &s.shop.seller, &kaiak, &s.jandu).await;
+    let foreign = product_stock_in(&app, &s.shop.owner, &kaiak, &other.natal).await;
+    let nowhere = product_stock_in(&app, &s.shop.owner, &kaiak, &unknown).await;
+
+    assert_eq!(summary(&natal), [(kaiak.clone(), 3, 2)], "Natal's two lots");
+    assert_eq!(summary(&jandu), [(kaiak.clone(), 3, 1)], "Janduís only");
+    assert_eq!(summary(&seller_natal), [(kaiak.clone(), 3, 2)]);
+    assert_eq!(
+        summary(&seller_jandu),
+        [(kaiak.clone(), 0, 0)],
+        "the seller isn't in Janduís: zeros, not a 404 or Janduís' units"
+    );
+    assert_eq!(
+        summary(&foreign),
+        [(kaiak.clone(), 0, 0)],
+        "another company's store"
+    );
+    assert_eq!(
+        summary(&nowhere),
+        [(kaiak.clone(), 0, 0)],
+        "an unknown store"
+    );
+
+    let malformed = get(
+        &app,
+        &format!("/stock/products?product_ids={kaiak}&store_id=natal"),
+        &s.shop.owner,
+    )
+    .await;
+    assert_eq!(malformed.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let content_type = malformed.headers.get(header::CONTENT_TYPE).unwrap();
+    assert_eq!(content_type, "application/problem+json");
+}
+
+async fn product_stock_in(app: &Router, cookie: &str, product: &str, store: &str) -> Value {
+    let path = format!("/stock/products?product_ids={product}&store_id={store}");
+    expect(&get(app, &path, cookie).await, StatusCode::OK)
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn malformed_or_too_many_ids_are_422_problems(pool: PgPool) {
     let app = support::app(pool);

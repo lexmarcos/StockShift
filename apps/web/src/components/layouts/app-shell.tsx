@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { useLocation } from "react-router"
 
+import { CurrentStoreGate } from "@/components/current-store/current-store-gate"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { NAV_SECTIONS, visibleSections } from "@/config/navigation"
 import { useTabBarViewport } from "@/hooks/use-device-traits"
@@ -16,11 +17,23 @@ import { useReachesStore } from "./use-reaches-store"
  * `lg`, both from `NAV_SECTIONS` filtered by the user's permissions (and,
  * for "Estoque", whether they reach a store). The
  * page stays in the same place in the tree when the viewport crosses `lg`
- * (a tablet rotating), so it keeps its state.
+ * (a tablet rotating), so it keeps its state. Nothing shows before her
+ * current store is known (`CurrentStoreGate`: with two or more stores she
+ * picks one first); keyed by user, so the next person on this device
+ * starts from their own choice.
  *
  * @example <AppShell><Outlet /></AppShell>
  */
 export function AppShell({ children }: { children: ReactNode }) {
+  const user = useUser()
+  return (
+    <CurrentStoreGate key={user.user_id} userId={user.user_id}>
+      <ShellFrame>{children}</ShellFrame>
+    </CurrentStoreGate>
+  )
+}
+
+function ShellFrame({ children }: { children: ReactNode }) {
   const user = useUser()
   const tabBar = useTabBarViewport()
   const { pathname } = useLocation()

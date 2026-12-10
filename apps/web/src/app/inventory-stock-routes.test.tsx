@@ -50,7 +50,7 @@ function row(name: string): HTMLElement {
 
 describe("Estoque home", () => {
   it("shows every store's stock with the split and the nearest expiry in words", async () => {
-    openInventory("/estoque", "phone", stockedSession())
+    openInventory("/estoque?lojas=todas", "phone", stockedSession())
 
     const list = await screen.findByRole("list", { name: "Estoque" })
     expect(within(list).getAllByRole("link")).toHaveLength(2)
@@ -58,18 +58,23 @@ describe("Estoque home", () => {
     expect(within(kaiak).getByText("4 un.")).toBeVisible()
     expect(within(kaiak).getByText("Janduís 1 · Natal 3")).toBeVisible()
     expect(within(kaiak).getByText(/^Vencido em /)).toBeVisible()
-    expect(screen.getByRole("combobox", { name: "Loja" })).toHaveDisplayValue(
-      "Todas as lojas"
-    )
+    expect(
+      screen.getByRole("button", { name: "Todas as lojas" })
+    ).toHaveAttribute("aria-pressed", "true")
   })
 
-  it("remembers the store picked, and shows only its stock", async () => {
+  it("shows only the current store's stock, and the other after a switch", async () => {
     const session = stockedSession()
     const app = openInventory("/estoque", "phone", session)
     await screen.findByRole("list", { name: "Estoque" })
+    expect(within(row("Kaiak · 25 ml")).getByText("3 un.")).toBeVisible()
+    expect(screen.getByRole("button", { name: "Natal" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
 
     await app.user.selectOptions(
-      screen.getByRole("combobox", { name: "Loja" }),
+      screen.getByRole("combobox", { name: "Loja atual" }),
       "Janduís"
     )
 
@@ -77,11 +82,6 @@ describe("Estoque home", () => {
       expect(screen.queryByRole("link", { name: /Sabonete/ })).toBeNull()
     )
     expect(within(row("Kaiak · 25 ml")).getByText("1 un.")).toBeVisible()
-    expect(
-      localStorage.getItem(
-        "stockshift:stock-store:6f1c2a52-4f3e-4a59-9d8e-1b2c3d4e5f60"
-      )
-    ).toBe(JSON.stringify("store-janduis"))
   })
 
   it("filters what expires within 60 days (expired included)", async () => {

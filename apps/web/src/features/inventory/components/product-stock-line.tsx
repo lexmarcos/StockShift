@@ -1,16 +1,17 @@
 import { Skeleton } from "@/components/ui/skeleton"
+import { useCurrentStore } from "@/lib/current-store"
 
 import { useProductStock } from "../api/get-product-stock"
-import { useStores } from "../api/get-stores"
 import { stockWords } from "../utils/stock-words"
 
 /**
- * Under a product's price in the list: its stock in the stores she reaches,
- * "12 un. · 3 lotes" in tabular figures, or "Sem estoque" (muted, in words).
- * `pageIds` are the ids of the product's page: every row of a page shares
- * one request. Nothing at all for someone who reaches no store (no request
- * either), and nothing when the request fails: the list works without it.
- * Composed in by `app/routes` (the catalog doesn't know about stock).
+ * Under a product's price in the list: its stock in the current store,
+ * "12 un. · 3 lotes" in tabular figures, or "Sem estoque" (muted, in
+ * words). `pageIds` are the ids of the product's page: every row of a page
+ * shares one request. Nothing at all for someone without a store (no
+ * request either), and nothing when the request fails: the list works
+ * without it. Composed in by `app/routes` (the catalog doesn't know about
+ * stock).
  *
  * @example <ProductStockLine productId="p-1" pageIds={["p-1", "p-2"]} />
  */
@@ -18,10 +19,18 @@ export function ProductStockLine(props: {
   productId: string
   pageIds: readonly string[]
 }) {
-  const stores = useStores()
-  const reachesStore = (stores.data?.length ?? 0) > 0
-  const stock = useProductStock(props.pageIds, { enabled: reachesStore })
-  if (!reachesStore || stock.isError) return null
+  const { store } = useCurrentStore()
+  if (store === null) return null
+  return <StoreStockLine {...props} storeId={store.id} />
+}
+
+function StoreStockLine(props: {
+  productId: string
+  pageIds: readonly string[]
+  storeId: string
+}) {
+  const stock = useProductStock(props.pageIds, props.storeId)
+  if (stock.isError) return null
   if (stock.isPending)
     return (
       <Skeleton

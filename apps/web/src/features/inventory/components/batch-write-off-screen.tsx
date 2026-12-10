@@ -3,19 +3,16 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useState } from "react"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
-import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
 import { Page } from "@/components/layouts/page"
 import { PendingButton } from "@/components/overlay-task/overlay-buttons"
 import { BarcodeScanner } from "@/components/scanner/barcode-scanner"
 import { Button } from "@/components/ui/button"
 import { paths } from "@/config/paths"
-import { useUser } from "@/lib/auth"
+import { useCurrentStore } from "@/lib/current-store"
 import { useShowToast } from "@/lib/toasts"
 import type { Store } from "@/types/api"
 
-import { activeStores, useStores } from "../api/get-stores"
 import { useBlockedCodes } from "../hooks/use-blocked-codes"
-import { useStoreChoice } from "../hooks/use-store-choice"
 import { useWriteOff } from "../hooks/use-write-off"
 import {
   inventoryErrorMessage,
@@ -24,7 +21,6 @@ import {
   unitConflict,
 } from "../utils/describe-inventory-error"
 import { labelReadNotice, readUnitLabel } from "../utils/read-unit-label"
-import { ALL_STORES } from "../utils/store-choice"
 import { unitCount } from "../utils/variant-words"
 import { BatchUnitRow } from "./batch-unit-row"
 import { NoStores } from "./no-stores"
@@ -70,8 +66,16 @@ function BatchForm({
 }) {
   const notify = useShowToast()
   const [storeId, setStoreId] = useState<string | null>(initial)
+  const [followed, setFollowed] = useState(initial)
   const [scanning, setScanning] = useState(false)
   const list = useCodeList()
+  // The current store switched: an empty list follows it; labels already
+  // read keep their store (they are there). Adjusted during render, React's
+  // way to follow a prop, so the old store never shows once more.
+  if (initial !== followed) {
+    setFollowed(initial)
+    if (list.codes.length === 0) setStoreId(initial)
+  }
   const writeOff = useWriteOff({
     onDone: (result) => {
       notify({
@@ -194,41 +198,20 @@ function BatchForm({
 }
 
 /**
- * "Dar baixa em várias": pick the store, read label after label (repeats
- * count once; units that can't leave say why), choose the reason, and one
- * write-off takes them all out. A 409 marks the unit it names.
+ * "Dar baixa em várias": the store (the current one to start with), read
+ * label after label (repeats count once; units that can't leave say why),
+ * choose the reason, and one write-off takes them all out. A 409 marks the
+ * unit it names. A switch of the current store moves an empty list along.
  *
  * @example <BatchWriteOffScreen />
  */
 export function BatchWriteOffScreen() {
-  const user = useUser()
-  const stores = useStores()
-  const [choice] = useStoreChoice(user.user_id, stores.data)
-  if (stores.isPending)
-    return (
-      <Page title="Dar baixa em várias" back={BACK}>
-        <ListSkeleton label="Carregando lojas" />
-      </Page>
-    )
-  if (stores.isError)
-    return (
-      <Page title="Dar baixa em várias" back={BACK}>
-        <ListFailure
-          error={stores.error}
-          onRetry={() => void stores.refetch()}
-        />
-      </Page>
-    )
-  if (activeStores(stores.data).length === 0)
+  const { store, stores } = useCurrentStore()
+  if (store === null)
     return (
       <Page title="Dar baixa em várias" back={BACK}>
         <NoStores />
       </Page>
     )
-  return (
-    <BatchForm
-      stores={stores.data}
-      initial={choice === ALL_STORES ? null : choice}
-    />
-  )
+  return <BatchForm stores={stores} initial={store.id} />
 }

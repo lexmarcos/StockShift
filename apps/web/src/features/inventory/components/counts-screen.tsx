@@ -6,24 +6,21 @@ import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
 import { Page } from "@/components/layouts/page"
 import { PendingButton } from "@/components/overlay-task/overlay-buttons"
 import { paths } from "@/config/paths"
-import { useOverlayTask } from "@/hooks/use-overlay-task"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
-import type { CountStatus, CountSummary, Store } from "@/types/api"
+import { useCurrentStore } from "@/lib/current-store"
+import type { CountStatus, CountSummary } from "@/types/api"
 
 import { useCounts } from "../api/get-counts"
-import { activeStores, useStores } from "../api/get-stores"
 import { useStartCount } from "../hooks/use-start-count"
-import { useStoreChoice } from "../hooks/use-store-choice"
+import { useStoreScope } from "../hooks/use-store-scope"
 import { formatMoment } from "../utils/dates"
 import { inventoryErrorMessage } from "../utils/describe-inventory-error"
 import { readCount } from "../utils/move-words"
-import { ALL_STORES } from "../utils/store-choice"
 import { LoadMoreButton } from "./load-more-button"
 import { NoStores } from "./no-stores"
 import { ROW_LINK_CLASS } from "./row-link"
-import { StartCountOverlay } from "./start-count-overlay"
-import { StorePicker } from "./store-picker"
+import { StoreScope } from "./store-scope"
 
 const BACK = { to: paths.stock.home.getHref(), label: "Estoque" }
 
@@ -94,64 +91,6 @@ function CountSection(props: { storeId: string | null; status: CountStatus }) {
   )
 }
 
-/** "Contar estoque": straight in with one store; with more, which one first. */
-function useCountAction(stores: readonly Store[], choice: string | null) {
-  const counting = useStartCount()
-  const { task, key, start, overlay } = useOverlayTask<"start">()
-  const active = activeStores(stores)
-  const [only] = active
-  const action = (
-    <PendingButton
-      pending={counting.pending && task === null}
-      label="Contar estoque"
-      pendingLabel="Abrindo contagem"
-      onClick={() =>
-        only && active.length === 1 ? counting.start(only.id) : start("start")
-      }
-    />
-  )
-  const panel = task === "start" && (
-    <StartCountOverlay
-      key={key}
-      {...overlay}
-      stores={stores}
-      initial={choice === ALL_STORES ? null : choice}
-      counting={counting}
-    />
-  )
-  const failure = task === null && counting.error !== null && (
-    <ErrorAlert message={inventoryErrorMessage(counting.error)} />
-  )
-  return { action, panel, failure }
-}
-
-function CountsContent(props: {
-  stores: readonly Store[]
-  choice: string
-  choose: (choice: string) => void
-  frame: (content: ReactNode, action?: ReactNode) => ReactNode
-}) {
-  const user = useUser()
-  const canManage = hasPermission(user, PERMISSIONS.stockManage)
-  const { action, panel, failure } = useCountAction(props.stores, props.choice)
-  const storeId = props.choice === ALL_STORES ? null : props.choice
-  return props.frame(
-    <>
-      {failure}
-      <StorePicker
-        stores={props.stores}
-        value={props.choice}
-        onChange={props.choose}
-        allowAll
-      />
-      <CountSection storeId={storeId} status="open" />
-      <CountSection storeId={storeId} status="closed" />
-      {panel}
-    </>,
-    canManage && action
-  )
-}
-
 function countsFrame(content: ReactNode, action?: ReactNode) {
   return (
     <Page title="Contagens" back={BACK} primaryAction={action}>
@@ -161,30 +100,37 @@ function countsFrame(content: ReactNode, action?: ReactNode) {
 }
 
 /**
- * "Contagens": counts in progress first, then closed ones, in the stores
- * she reaches. "Contar estoque" (`stock.manage`) opens the store's count —
- * the one already open there, if any (one per store).
+ * "Contagens": counts in progress first, then closed ones, in the current
+ * store (or "Todas as lojas"). "Contar estoque" (`stock.manage`) opens the
+ * current store's count straight away — the one already open there, if
+ * any (one per store). Counting another store = switching to it first.
  *
  * @example <CountsScreen />
  */
 export function CountsScreen() {
   const user = useUser()
-  const stores = useStores()
-  const [choice, choose] = useStoreChoice(user.user_id, stores.data)
-  if (stores.isPending)
-    return countsFrame(<ListSkeleton label="Carregando lojas" />)
-  if (stores.isError)
-    return countsFrame(
-      <ListFailure error={stores.error} onRetry={() => void stores.refetch()} />
-    )
-  if (activeStores(stores.data).length === 0 || choice === null)
-    return countsFrame(<NoStores />)
-  return (
-    <CountsContent
-      stores={stores.data}
-      choice={choice}
-      choose={choose}
-      frame={countsFrame}
+  const canManage = hasPermission(user, PERMISSIONS.stockManage)
+  const { store } = useCurrentStore()
+  const scope = useStoreScope()
+  const counting = useStartCount()
+  if (store === null) return countsFrame(<NoStores />)
+  const action = (
+    <PendingButton
+      pending={counting.pending}
+      label="Contar estoque"
+      pendingLabel="Abrindo contagem"
+      onClick={() => counting.start(store.id)}
     />
+  )
+  return countsFrame(
+    <>
+      {counting.error !== null && (
+        <ErrorAlert message={inventoryErrorMessage(counting.error)} />
+      )}
+      <StoreScope all={scope.all} onShowAll={scope.showAll} />
+      <CountSection storeId={scope.storeId} status="open" />
+      <CountSection storeId={scope.storeId} status="closed" />
+    </>,
+    canManage && action
   )
 }

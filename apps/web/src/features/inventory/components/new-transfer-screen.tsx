@@ -10,9 +10,9 @@ import { BarcodeScanner } from "@/components/scanner/barcode-scanner"
 import { Button } from "@/components/ui/button"
 import { paths } from "@/config/paths"
 import { useUser } from "@/lib/auth"
+import { useCurrentStore } from "@/lib/current-store"
 import type { Store, StoreRef } from "@/types/api"
 
-import { activeStores, useStores } from "../api/get-stores"
 import { useTransferDestinations } from "../api/get-transfer-destinations"
 import { useBlockedCodes } from "../hooks/use-blocked-codes"
 import { useSubmitTransfer } from "../hooks/use-submit-transfer"
@@ -23,8 +23,6 @@ import {
   unitConflict,
 } from "../utils/describe-inventory-error"
 import { labelReadNotice, readUnitLabel } from "../utils/read-unit-label"
-import { deviceStorage } from "../utils/saved-json"
-import { ALL_STORES, readStoreChoice } from "../utils/store-choice"
 import {
   addTransferCode,
   chooseOrigin,
@@ -45,29 +43,21 @@ const TITLE = "Nova transferência"
 type Change = (edit: (draft: TransferDraft) => TransferDraft) => void
 
 /**
- * Fills what has one answer: the origin she picked last on the stock list
- * (or her only store), the only other store as destination. A draft
- * awaiting "Tentar de novo" keeps what was sent.
+ * Fills what has one answer: the origin (kept while still in use, else the
+ * current store), the only other store as destination. A draft awaiting
+ * "Tentar de novo" keeps what was sent.
  */
 function useRouteDefaults(
   stores: readonly Store[],
   destinations: readonly StoreRef[],
   draft: TransferDraft,
-  change: Change
+  change: Change,
+  currentId: string | null
 ) {
-  const user = useUser()
-  const [remembered] = useState(() =>
-    readStoreChoice(deviceStorage(), user.user_id)
-  )
   useEffect(() => {
     if (draft.uncertain) return
-    const active = activeStores(stores)
-    const kept = active.find((s) => s.id === draft.fromStoreId)
-    const picked = active.find(
-      (s) => s.id === remembered && remembered !== ALL_STORES
-    )
-    const from = (kept ?? picked ?? (active.length === 1 ? active[0] : null))
-      ?.id
+    const kept = stores.find((s) => s.id === draft.fromStoreId)
+    const from = kept?.id ?? currentId
     const others = destinations.filter((s) => s.id !== from)
     const keptTo = others.find((s) => s.id === draft.toStoreId)
     const to = (keptTo ?? (others.length === 1 ? others[0] : null))?.id
@@ -77,7 +67,7 @@ function useRouteDefaults(
     )
       return
     change((d) => ({ ...d, fromStoreId: from ?? null, toStoreId: to ?? null }))
-  }, [stores, destinations, draft, change, remembered])
+  }, [stores, destinations, draft, change, currentId])
 }
 
 /** What's missing before "Transferir", after a first try. */
@@ -95,8 +85,9 @@ function TransferForm(props: {
   destinations: readonly StoreRef[]
 }) {
   const user = useUser()
-  const { draft, change, finish } = useTransferDraft(user.user_id)
-  useRouteDefaults(props.stores, props.destinations, draft, change)
+  const currentId = useCurrentStore().store?.id ?? null
+  const { draft, change, finish } = useTransferDraft(user.user_id, currentId)
+  useRouteDefaults(props.stores, props.destinations, draft, change, currentId)
   const [scanning, setScanning] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [tried, setTried] = useState(false)
@@ -308,25 +299,23 @@ function transferFrame(content: ReactNode) {
  * mistyped code never reaches the API), each row says what it is or why it
  * can't go, and "Transferir" sends them in transit. The draft and its
  * idempotency key survive a reload; a lost answer locks it to "Tentar de
- * novo" with the same key.
+ * novo" with the same key. One with nothing read leaves from the current
+ * store (the route remounts the screen when it switches).
  *
  * @example <NewTransferScreen />
  */
 export function NewTransferScreen() {
-  const stores = useStores()
+  const { store, stores } = useCurrentStore()
   const destinations = useTransferDestinations()
-  if (stores.isPending || destinations.isPending)
+  if (store === null) return transferFrame(<NoStores />)
+  if (destinations.isPending)
     return transferFrame(<ListSkeleton label="Carregando lojas" />)
-  if (stores.isError || destinations.isError)
+  if (destinations.isError)
     return transferFrame(
       <ListFailure
-        error={stores.error ?? destinations.error}
-        onRetry={() => {
-          void stores.refetch()
-          void destinations.refetch()
-        }}
+        error={destinations.error}
+        onRetry={() => void destinations.refetch()}
       />
     )
-  if (activeStores(stores.data).length === 0) return transferFrame(<NoStores />)
-  return <TransferForm stores={stores.data} destinations={destinations.data} />
+  return <TransferForm stores={stores} destinations={destinations.data} />
 }

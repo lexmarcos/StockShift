@@ -70,6 +70,10 @@ pub struct OverviewQueryParams {
 pub struct ProductStockQuery {
     /// Comma-separated product ids (1..100).
     pub product_ids: String,
+    /// Only this store's units (the web app's current store). A store the
+    /// caller can't access counts nothing (zeros), never a 404: the store
+    /// policy hides its units like any other.
+    pub store_id: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -241,9 +245,10 @@ pub async fn overview(
     Ok(Json(stock::overview(&deps, &auth, query).await?))
 }
 
-/// Units in stock and lots per product in the caller's stores, for a page
-/// of the product list: one entry per requested product of the company (in
-/// the order asked, zeros included); unknown ids are absent.
+/// Units in stock and lots per product in the caller's stores (or only in
+/// `store_id`), for a page of the product list: one entry per requested
+/// product of the company (in the order asked, zeros included); unknown ids
+/// are absent.
 #[utoipa::path(get, path = "/stock/products", tag = "inventory", params(ProductStockQuery),
     responses(
         (status = 200, body = Vec<ProductStock>),
@@ -256,6 +261,6 @@ pub async fn product_stock(
 ) -> Result<Json<Vec<ProductStock>>, AppError> {
     let ids = product_stock::parse_product_ids(&query.product_ids)?;
     Ok(Json(
-        product_stock::product_stock(&deps, &auth, &ids).await?,
+        product_stock::product_stock(&deps, &auth, &ids, query.store_id).await?,
     ))
 }

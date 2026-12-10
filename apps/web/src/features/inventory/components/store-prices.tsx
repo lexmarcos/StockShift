@@ -4,11 +4,12 @@ import { Button } from "@/components/ui/button"
 import { useOverlayTask } from "@/hooks/use-overlay-task"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
+import { activeStores } from "@/lib/reachable-stores"
 import type { Store, StorePrice } from "@/types/api"
 import { formatBrl } from "@/utils/money"
 
 import { getStorePricesQueryOptions } from "../api/get-store-prices"
-import { activeStores, useStores } from "../api/get-stores"
+import { useStores } from "../api/get-stores"
 import { StorePriceOverlay } from "./store-price-overlay"
 
 type PriceTask = { store: Store; price: StorePrice }

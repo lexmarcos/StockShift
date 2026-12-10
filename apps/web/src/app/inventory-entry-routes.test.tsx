@@ -218,7 +218,7 @@ describe("Dar entrada", () => {
     expect(expiry).not.toHaveAccessibleDescription()
   })
 
-  it("asks which store received it when there are two", async () => {
+  it("starts on the current store and can go to the other one", async () => {
     const app = openInventory("/estoque/entrada", "phone")
     await scan(app.user, BARCODE.sabonete)
     await closeScanner(app.user)
@@ -228,12 +228,9 @@ describe("Dar entrada", () => {
       "5"
     )
 
-    await app.user.click(
-      screen.getByRole("button", { name: /Revisar entrada/ })
-    )
     expect(
-      screen.getByText("Escolha a loja que recebeu a entrada.")
-    ).toBeVisible()
+      screen.getByRole("combobox", { name: "Loja que recebeu" })
+    ).toHaveDisplayValue("Natal")
 
     await app.user.selectOptions(
       screen.getByRole("combobox", { name: "Loja que recebeu" }),
@@ -242,7 +239,7 @@ describe("Dar entrada", () => {
     await app.user.click(
       screen.getByRole("button", { name: /Revisar entrada/ })
     )
-    expect(await screen.findByText("Janduís")).toBeVisible()
+    expect(await screen.findByText("Janduís", { selector: "p" })).toBeVisible()
   })
 
   it("keeps the half-typed entry across a reload", async () => {

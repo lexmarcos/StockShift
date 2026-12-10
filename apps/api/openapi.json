@@ -3204,7 +3204,7 @@
         "tags": [
           "inventory"
         ],
-        "summary": "Units in stock and lots per product in the caller's stores, for a page\nof the product list: one entry per requested product of the company (in\nthe order asked, zeros included); unknown ids are absent.",
+        "summary": "Units in stock and lots per product in the caller's stores (or only in\n`store_id`), for a page of the product list: one entry per requested\nproduct of the company (in the order asked, zeros included); unknown ids\nare absent.",
         "operationId": "product_stock",
         "parameters": [
           {
@@ -3214,6 +3214,16 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "store_id",
+            "in": "query",
+            "description": "Only this store's units (the web app's current store). A store the\ncaller can't access counts nothing (zeros), never a 404: the store\npolicy hides its units like any other.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],

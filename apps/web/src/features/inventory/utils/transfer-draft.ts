@@ -1,12 +1,13 @@
 import { z } from "zod"
 
-import { randomUuid } from "./random-uuid"
 import {
   readSaved,
   removeSaved,
   writeSaved,
   type KeyValueStorage,
-} from "./saved-json"
+} from "@/lib/device-storage"
+
+import { randomUuid } from "./random-uuid"
 
 // The transfer being prepared ("Nova transferência"), kept on the device
 // after every change like the entry draft: a reload or a call never loses
@@ -118,4 +119,20 @@ export function chooseOrigin(
 ): TransferDraft {
   const toStoreId = draft.toStoreId === fromStoreId ? null : draft.toStoreId
   return { ...draft, fromStoreId, toStoreId }
+}
+
+/**
+ * Where a transfer opened on the screen starts: one with nothing read yet
+ * leaves from the current store; one with units (or awaiting "Tentar de
+ * novo") keeps its origin, since its units are there.
+ *
+ * @example startTransferFrom(newTransferDraft(), "store-natal").fromStoreId // "store-natal"
+ */
+export function startTransferFrom(
+  draft: TransferDraft,
+  currentStoreId: string | null
+): TransferDraft {
+  if (currentStoreId === null || draft.codes.length > 0 || draft.uncertain)
+    return draft
+  return chooseOrigin(draft, currentStoreId)
 }

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { beforeAll, describe, expect, it } from "vitest"
 
+import { saveCurrentStoreId } from "@/lib/current-store"
 import { chooseAction, OWNER_ID, ownerSession } from "@/testing/access-fixtures"
 import { FakeCatalogApi } from "@/testing/fake-catalog-api"
 import { FakeInventoryApi } from "@/testing/fake-inventory-api"
@@ -52,6 +53,8 @@ function teamSession(permissions: string[] = ALL) {
 }
 
 function open(url: string, device: Device, session = teamSession()) {
+  // Ana already works in Natal on this device (after the store picker).
+  saveCurrentStoreId(window.localStorage, OWNER_ID, "store-natal")
   return {
     ...renderApp(url, {
       api: session.auth,
@@ -67,8 +70,10 @@ function open(url: string, device: Device, session = teamSession()) {
 describe.each(DEVICES)("Conta › Lojas (%s)", (device) => {
   it("lists the stores and creates one", async () => {
     const app = open("/conta/lojas", device)
+    // The list, not the store switch (which names the stores too).
+    const list = await screen.findByRole("list", { name: "Lojas" })
 
-    expect(await screen.findByText("Natal")).toBeVisible()
+    expect(within(list).getByText("Natal")).toBeVisible()
     await app.user.click(screen.getByRole("button", { name: "Nova loja" }))
     const dialog = await screen.findByRole("dialog", { name: "Nova loja" })
     await app.user.type(within(dialog).getByLabelText("Nome"), "Caicó")
@@ -77,7 +82,11 @@ describe.each(DEVICES)("Conta › Lojas (%s)", (device) => {
     )
 
     expect(await findToast("Loja Caicó criada")).toBeVisible()
-    expect(await screen.findByText("Caicó")).toBeVisible()
+    expect(
+      await within(screen.getByRole("list", { name: "Lojas" })).findByText(
+        "Caicó"
+      )
+    ).toBeVisible()
   })
 
   it("puts a duplicate name (ignoring case) on the field", async () => {

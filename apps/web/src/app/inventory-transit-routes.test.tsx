@@ -73,7 +73,7 @@ describe("units on their way", () => {
   })
 
   it("show in each store's split across all stores (desktop)", async () => {
-    openInventory("/estoque", "desktop", inTransit().session)
+    openInventory("/estoque?lojas=todas", "desktop", inTransit().session)
 
     const row = await screen.findByRole("link", { name: /Kaiak · 25 ml/ })
     expect(within(row).getByText("1 un.")).toBeVisible()

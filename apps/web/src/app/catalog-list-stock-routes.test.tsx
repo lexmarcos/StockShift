@@ -14,9 +14,9 @@ const DEVICES: Device[] = ["phone", "desktop"]
 beforeAll(preloadCatalogRoutes)
 
 /**
- * Ana's two stores with stock: Kaiak 12 units in 3 lots (two lots in Natal,
- * one in Janduís), Sabonete 1 unit; two perfumes in subcategories, none in
- * stock.
+ * Ana's two stores with stock: Kaiak 12 units in 3 lots (two lots, 5 units,
+ * in Natal; one lot, 7 units, in Janduís), Sabonete 1 unit in Natal; two
+ * perfumes in subcategories, none in stock. Natal is her current store.
  */
 function stocked(session: InventorySession = inventorySession()) {
   session.catalog
@@ -64,7 +64,7 @@ async function rowOf(name: string): Promise<HTMLElement> {
 
 describe("product list stock", () => {
   it.each(DEVICES)(
-    "shows brand · category, price and the stock line on each row (%s)",
+    "shows brand · category, price and the current store's stock on each row (%s)",
     async (device) => {
       const { session } = openInventory("/produtos", device, stocked())
 
@@ -72,8 +72,8 @@ describe("product list stock", () => {
       expect(
         within(kaiak).getByText(`${shownBrl(6990)} a ${shownBrl(13990)}`)
       ).toBeVisible()
-      expect(await within(kaiak).findByText("12 un. · 3 lotes")).toBeVisible()
-      expect(within(kaiak).getByText("12 unidades em 3 lotes")).toHaveClass(
+      expect(await within(kaiak).findByText("5 un. · 2 lotes")).toBeVisible()
+      expect(within(kaiak).getByText("5 unidades em 2 lotes")).toHaveClass(
         "sr-only"
       )
       expect(within(kaiak).getByText("2 variações")).toBeVisible()
@@ -126,7 +126,7 @@ describe("product list stock", () => {
       await within(kaiak).findByTestId("product-stock-loading")
     ).toBeInTheDocument()
     release()
-    expect(await within(kaiak).findByText("12 un. · 3 lotes")).toBeVisible()
+    expect(await within(kaiak).findByText("5 un. · 2 lotes")).toBeVisible()
     expect(within(kaiak).queryByTestId("product-stock-loading")).toBeNull()
   })
 

@@ -139,10 +139,12 @@ pub(crate) struct ProductStockRow {
 }
 
 /// Units in stock (expired included) and their distinct lots, per product,
-/// in the caller's stores (store policy); products with none are absent.
+/// in the caller's stores (store policy), only `store`'s when given;
+/// products with none are absent.
 pub(crate) async fn units_by_product(
     conn: &mut PgConnection,
     products: &[ProductVariants],
+    store: Option<Uuid>,
 ) -> Inventory<Vec<ProductStockRow>> {
     let (variants, owners): (Vec<Uuid>, Vec<Uuid>) = products
         .iter()
@@ -152,11 +154,12 @@ pub(crate) async fn units_by_product(
         "SELECT m.product_id, count(*) AS in_stock, count(DISTINCT u.lot_id) AS lots
          FROM unnest($1::uuid[], $2::uuid[]) AS m(variant_id, product_id)
          JOIN units u ON u.variant_id = m.variant_id
-         WHERE u.status = 'in_stock'
+         WHERE u.status = 'in_stock' AND ($3::uuid IS NULL OR u.store_id = $3)
          GROUP BY m.product_id",
     )
     .bind(&variants)
     .bind(&owners)
+    .bind(store)
     .fetch_all(conn)
     .await?;
     Ok(rows)
