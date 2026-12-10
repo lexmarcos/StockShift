@@ -135,7 +135,7 @@ async fn bad_money_input_is_a_422_naming_it(pool: PgPool) {
         (
             json!([pay("fiado", 15990)]),
             None,
-            "fiado is not available yet",
+            "payments[0].installments is required for fiado",
         ),
         (json!([pay("cheque", 15990)]), None, "payments[0].method"),
         (

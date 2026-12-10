@@ -6,7 +6,7 @@
 use axum::extract::State;
 use axum::http::StatusCode;
 use platform::http::{AppError, Json, Path, ProblemDetails, Query};
-use sales_domain::{Discount, RawPayment};
+use sales_domain::{Discount, RawPayment, RawTerms};
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
@@ -33,12 +33,26 @@ pub enum DiscountRequest {
     Percent(f64),
 }
 
-/// A payment or a refund: method and amount (> 0).
+/// How a fiado amount is split: `count` monthly installments (1..12) from
+/// `first_due_on` (the sale's date up to a year later); the next ones fall
+/// on the same day of the following months, or the month's last day when
+/// shorter. Equal amounts, the leftover cents on the last.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct InstallmentsRequest {
+    pub count: i64,
+    #[schema(format = Date, example = "2027-01-10")]
+    pub first_due_on: String,
+}
+
+/// A payment or a refund: method and amount (> 0). A fiado payment
+/// carries its `installments` (and needs the sale's customer); no other
+/// row does.
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct MoneyRowRequest {
     #[schema(value_type = PaymentMethodView)]
     pub method: String,
     pub amount_cents: i64,
+    pub installments: Option<InstallmentsRequest>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -52,7 +66,8 @@ pub struct CreateSaleRequest {
     pub customer_id: Option<Uuid>,
     pub discount: Option<DiscountRequest>,
     /// 0..10 rows summing exactly to the total the server computes (none
-    /// only for a total of 0). `fiado` is refused for now.
+    /// only for a total of 0); at most one `fiado` row, with its
+    /// `installments` and a `customer_id` on the sale.
     pub payments: Vec<MoneyRowRequest>,
     pub note: Option<String>,
 }
@@ -81,6 +96,10 @@ fn raw_rows(rows: &[MoneyRowRequest]) -> Vec<RawPayment<'_>> {
         .map(|row| RawPayment {
             method: &row.method,
             amount_cents: row.amount_cents,
+            installments: row.installments.as_ref().map(|terms| RawTerms {
+                count: terms.count,
+                first_due_on: &terms.first_due_on,
+            }),
         })
         .collect()
 }
@@ -116,7 +135,8 @@ pub async fn unit_for_sale(
 }
 
 /// Sells units in stock in one store. The server prices them (the store's
-/// effective price now), applies the discount and checks the payments.
+/// effective price now), applies the discount and checks the payments; a
+/// fiado payment becomes the customer's installments.
 #[utoipa::path(post, path = "/sales", tag = "sales", request_body = CreateSaleRequest,
     responses(
         (status = 201, body = Sale, description = "Created"),
@@ -125,7 +145,7 @@ pub async fn unit_for_sale(
         (status = 403, body = ProblemDetails, description = "Missing sales.create"),
         (status = 404, body = ProblemDetails, description = "Unknown store, unit or customer"),
         (status = 409, body = ProblemDetails, description = "A unit can't be sold (already sold, written off, in another store, in transit, expired), the customer is archived, or the key belongs to a sale the caller can't see"),
-        (status = 422, body = ProblemDetails, description = "Bad input, fiado, a discount over the subtotal, or payments not summing to the total")))]
+        (status = 422, body = ProblemDetails, description = "Bad input, a discount over the subtotal, payments not summing to the total, or fiado without a customer, with bad installments or a first due date out of range")))]
 pub async fn create_sale(
     proof: CreateProof,
     State(deps): State<SalesDeps>,
@@ -181,8 +201,10 @@ pub async fn show_sale(
     Ok(Json(sale_read::show_sale(&deps, &proof, id).await?))
 }
 
-/// Cancels the whole sale: its units go back in stock in its store and the
-/// money received is refunded (the refunds must sum to it).
+/// Cancels the whole sale: its units go back in stock in its store, its
+/// installments are voided and the money received is refunded (the refunds
+/// must sum to it: payments but fiado, plus what customers paid of its
+/// installments).
 #[utoipa::path(post, path = "/sales/{id}/cancel", tag = "sales", params(("id" = Uuid, Path)),
     request_body = CancelSaleRequest,
     responses(

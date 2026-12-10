@@ -30,7 +30,7 @@ pub(crate) async fn create_customer(
     customers::insert(tx.conn(), tenant, id, (name.as_str(), phone))
         .await
         .map_err(|error| SalesError::phone_taken(error, phone))?;
-    let customer = load(&mut tx, id).await?;
+    let customer = load_customer(&mut tx, id).await?;
     tx.commit().await?;
     Ok(customer)
 }
@@ -65,7 +65,7 @@ pub(crate) async fn update_customer(
     if !found {
         return Err(SalesError::not_found("customer", id));
     }
-    let customer = load(&mut tx, id).await?;
+    let customer = load_customer(&mut tx, id).await?;
     tx.commit().await?;
     Ok(customer)
 }
@@ -80,7 +80,7 @@ pub(crate) async fn set_customer_archived(
     if !customers::set_archived(tx.conn(), id, archived).await? {
         return Err(SalesError::not_found("customer", id));
     }
-    let customer = load(&mut tx, id).await?;
+    let customer = load_customer(&mut tx, id).await?;
     tx.commit().await?;
     Ok(customer)
 }
@@ -91,12 +91,12 @@ pub(crate) async fn show_customer(
     id: Uuid,
 ) -> Sales<Customer> {
     let mut tx = begin(deps, proof.context()).await?;
-    let customer = load(&mut tx, id).await?;
+    let customer = load_customer(&mut tx, id).await?;
     tx.commit().await?;
     Ok(customer)
 }
 
-async fn load(tx: &mut platform::db::TenantTx, id: Uuid) -> Sales<Customer> {
+pub(crate) async fn load_customer(tx: &mut platform::db::TenantTx, id: Uuid) -> Sales<Customer> {
     let row = customers::by_id(tx.conn(), id)
         .await?
         .ok_or_else(|| SalesError::not_found("customer", id))?;

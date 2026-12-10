@@ -336,7 +336,7 @@ api GET 200 "/stock/units/${UNIT_CODES[0]}" "$SIGNUP_JAR" | jq -e '.status == "i
   || fail "keep wrote the missing unit off"
 echo "ok   count: 1 scan of 2 expected, closed keeping the missing one (then read-only)"
 
-# --- sales: customer, scan, sale (discount, 2 payments), replay, fiado 422, cancel with refund ---
+# --- sales: customer, scan, sale (discount, 2 payments), replay, fiado without customer 422, cancel with refund ---
 CUSTOMER_ID="$(api POST 201 /customers "$SIGNUP_JAR" '{"name":" Maria José ","phone":"+55 (84) 99876-5432"}' \
   | jq -r 'select(.name == "Maria José" and .phone == "84998765432") | .id')"
 [[ -n "$CUSTOMER_ID" ]] || fail "the customer was not stored trimmed with the phone as digits"
@@ -357,12 +357,14 @@ SALE_ID="$(jq -r .id <<<"$SALE")"
 [[ "$(api POST 200 /sales "$SIGNUP_JAR" "$SALE_BODY" | jq -r .id)" == "$SALE_ID" ]] \
   || fail "repeating the sale's idempotency key did not return the same sale"
 api POST 422 /sales "$SIGNUP_JAR" "{\"store_id\":\"$STORE_ID\",\"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\",
-  \"unit_codes\":[\"${UNIT_CODES[0]}\"],\"payments\":[{\"method\":\"fiado\",\"amount_cents\":14990}]}" \
-  | jq -e '.detail | startswith("fiado is not available yet")' >/dev/null || fail "fiado was not refused with a 422"
+  \"unit_codes\":[\"${UNIT_CODES[0]}\"],\"payments\":[{\"method\":\"fiado\",\"amount_cents\":14990,
+  \"installments\":{\"count\":2,\"first_due_on\":\"2099-01-01\"}}]}" \
+  | jq -e '.detail == "fiado needs a customer: set customer_id"' >/dev/null \
+  || fail "fiado without a customer was not refused with a 422"
 api GET 200 "/stock/units/${UNIT_CODES[0]}" "$SIGNUP_JAR" \
   | jq -e --arg sale "$SALE_ID" '.status == "sold" and .history[-1].reference == {"kind": "sale", "id": $sale}' >/dev/null \
   || fail "the sold unit does not name its sale"
-echo "ok   sale of 2 units: 290,00 after the discount, profit 130,20; same key -> same sale; fiado -> 422"
+echo "ok   sale of 2 units: 290,00 after the discount, profit 130,20; same key -> same sale; fiado without customer -> 422"
 api POST 200 "/sales/$SALE_ID/cancel" "$SIGNUP_JAR" '{"refunds":[{"method":"pix","amount_cents":29000}],"reason":"Desistiu"}' \
   | jq -e '.status == "cancelled" and .cancellation.refunds == [{"method":"pix","amount_cents":29000}]
       and ([.lines[].returned] == [true, true])' >/dev/null \
@@ -372,6 +374,56 @@ api GET 200 "/stock/units/${UNIT_CODES[0]}" "$SIGNUP_JAR" \
   | jq -e '.status == "in_stock" and .history[-1].kind == "returned"' >/dev/null \
   || fail "the cancelled sale's unit is not back in stock"
 echo "ok   cancel: refund recorded, units back in stock (then 409)"
+
+# --- fiado: 3 installments, a partial payment, the late list, a cancel refunding what was received ---
+TODAY="$(TZ=America/Fortaleza date +%F)" # the server's clock is the real one
+FIADO="$(api POST 201 /sales "$SIGNUP_JAR" "{\"store_id\":\"$STORE_ID\",
+  \"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\",\"unit_codes\":[\"${UNIT_CODES[0]}\"],
+  \"customer_id\":\"$CUSTOMER_ID\",\"payments\":[{\"method\":\"pix\",\"amount_cents\":2990},
+  {\"method\":\"fiado\",\"amount_cents\":12000,\"installments\":{\"count\":3,\"first_due_on\":\"$TODAY\"}}]}")"
+FIADO_ID="$(jq -r .id <<<"$FIADO")"
+jq -e --arg today "$TODAY" '([.fiado.installments[] | [.number, .amount_cents, .state]]
+    == [[1, 4000, "open"], [2, 4000, "open"], [3, 4000, "open"]])
+    and .fiado.installments[0].due_on == $today and .fiado.open_cents == 12000' <<<"$FIADO" >/dev/null \
+  || fail "the fiado sale did not get 3 open installments of 40,00 from today"
+PAYMENT_BODY="{\"store_id\":\"$STORE_ID\",\"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\",
+  \"method\":\"pix\",\"amount_cents\":5000,\"note\":\"Pagou parte\"}"
+RECEIPT="$(api POST 201 "/customers/$CUSTOMER_ID/payments" "$SIGNUP_JAR" "$PAYMENT_BODY")"
+jq -e '[.allocations[] | [.number, .amount_cents]] == [[1, 4000], [2, 1000]]' <<<"$RECEIPT" >/dev/null \
+  || fail "a payment of 50,00 did not settle the first installment and 10,00 of the second"
+[[ "$(api POST 200 "/customers/$CUSTOMER_ID/payments" "$SIGNUP_JAR" "$PAYMENT_BODY" | jq -r .id)" == "$(jq -r .id <<<"$RECEIPT")" ]] \
+  || fail "repeating the payment's idempotency key did not return the same receipt"
+api POST 422 "/customers/$CUSTOMER_ID/payments" "$SIGNUP_JAR" "{\"store_id\":\"$STORE_ID\",
+  \"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\",\"method\":\"cash\",\"amount_cents\":7001}" \
+  | jq -e '.detail == "a payment of 7001 cents is more than the 7000 cents the customer owes"' >/dev/null \
+  || fail "paying more than owed was not a 422 naming both amounts"
+api GET 200 "/customers/$CUSTOMER_ID/account" "$SIGNUP_JAR" \
+  | jq -e '.balance_cents == 7000 and .late_cents == 0
+      and ([.installments[].installment.state] == ["paid", "open", "open"]) and (.payments | length) == 1' >/dev/null \
+  || fail "the account does not show 70,00 owed with the first installment paid"
+echo "ok   fiado sale in 3 installments; 50,00 paid oldest first (same key -> same receipt); 70,01 -> 422"
+api GET 200 /receivables/late "$SIGNUP_JAR" | jq -e '.items == []' >/dev/null \
+  || fail "something is late on the day it was sold"
+# Nothing can be late on the real clock yet: move this sale's due dates
+# 100 days back, as the superuser (the app role can't touch installments).
+docker compose -p stockshift exec -T postgres psql -U "$DB_USER" -d "$DB_NAME" -qtAc \
+  "UPDATE sale_installments SET due_on = due_on - 100 WHERE sale_id = '$FIADO_ID'" >/dev/null \
+  || fail "could not move the installments' due dates back"
+api GET 200 /receivables/late "$SIGNUP_JAR" \
+  | jq -e --arg id "$CUSTOMER_ID" '.items == [.items[] | select(.customer.id == $id)]
+      and .items[0].late_cents == 7000 and .items[0].late_installments == 2 and .items[0].days_late > 60' >/dev/null \
+  || fail "the late list does not show the customer with 70,00 late in 2 installments"
+echo "ok   late list: empty on the day of the sale; 70,00 in 2 installments once their dates passed"
+api POST 422 "/sales/$FIADO_ID/cancel" "$SIGNUP_JAR" '{"refunds":[{"method":"pix","amount_cents":2990}]}' \
+  | jq -e '.detail == "refunds add up to 2990 cents but 7990 cents were received"' >/dev/null \
+  || fail "a refund leaving out what the customer paid was not refused"
+api POST 200 "/sales/$FIADO_ID/cancel" "$SIGNUP_JAR" \
+  '{"refunds":[{"method":"pix","amount_cents":2990},{"method":"cash","amount_cents":5000}]}' \
+  | jq -e '.status == "cancelled" and ([.fiado.installments[].state] == ["voided", "voided", "voided"])' >/dev/null \
+  || fail "cancelling the fiado sale did not void its installments"
+api GET 200 "/customers/$CUSTOMER_ID/account" "$SIGNUP_JAR" | jq -e '.balance_cents == 0' >/dev/null \
+  || fail "the customer still owes after the sale was cancelled"
+echo "ok   cancel: 29,90 + 50,00 received refunded, installments voided, nothing owed"
 
 status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.test' \
   -H 'Content-Type: application/json' -d '{}' "$BASE_URL/auth/login")"

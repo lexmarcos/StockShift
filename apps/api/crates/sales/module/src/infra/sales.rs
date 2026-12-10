@@ -1,11 +1,12 @@
-//! Writing sales, their lines, payments and refunds (migration 0021).
+//! Writing sales, their lines, payments (fiado terms included, 0024) and
+//! refunds (migration 0021).
 
 use inventory::SaleUnit;
 use kernel::TenantId;
 use platform::auth::cost::CostCents;
 use sales_domain::{Payment, SaleTotals};
 use sqlx::PgConnection;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::app::error::Sales;
@@ -90,35 +91,71 @@ pub(crate) async fn insert_lines(
     Ok(())
 }
 
-/// Payment rows (`table` = sale_payments) or refund rows (sale_refunds), in
-/// the order given.
-pub(crate) async fn insert_money_rows(
+/// Payment rows, in the order given; a fiado row carries its terms (the
+/// database writes its installments from them).
+pub(crate) async fn insert_payments(
     conn: &mut PgConnection,
     tenant: TenantId,
     (sale, store): (Uuid, Uuid),
     rows: &[Payment],
-    refunds: bool,
 ) -> Sales<()> {
-    let positions: Vec<i16> = (0i16..).take(rows.len()).collect();
-    let methods: Vec<&str> = rows.iter().map(|row| row.method.as_str()).collect();
-    let amounts: Vec<i64> = rows.iter().map(|row| row.amount.cents()).collect();
-    let sql = if refunds {
-        "INSERT INTO sale_refunds (tenant_id, sale_id, store_id, position, method, amount_cents)
-         SELECT $1, $2, $3, r.* FROM unnest($4::smallint[], $5::text[], $6::bigint[]) AS r"
-    } else {
-        "INSERT INTO sale_payments (id, tenant_id, sale_id, store_id, position, method, amount_cents)
-         SELECT uuidv7(), $1, $2, $3, r.* FROM unnest($4::smallint[], $5::text[], $6::bigint[]) AS r"
-    };
-    sqlx::query(sql)
-        .bind(tenant.as_uuid())
-        .bind(sale)
-        .bind(store)
-        .bind(positions)
-        .bind(methods)
-        .bind(amounts)
-        .execute(conn)
-        .await?;
+    let (positions, methods, amounts) = money_columns(rows);
+    let counts: Vec<Option<i16>> = rows
+        .iter()
+        .map(|row| row.installments.map(|terms| i16::from(terms.count())))
+        .collect();
+    let firsts: Vec<Option<Date>> = rows
+        .iter()
+        .map(|row| row.installments.map(|terms| terms.first_due_on()))
+        .collect();
+    sqlx::query(
+        "INSERT INTO sale_payments (id, tenant_id, sale_id, store_id, position, method, amount_cents,
+                                    installment_count, first_due_on)
+         SELECT uuidv7(), $1, $2, $3, r.*
+         FROM unnest($4::smallint[], $5::text[], $6::bigint[], $7::smallint[], $8::date[]) AS r",
+    )
+    .bind(tenant.as_uuid())
+    .bind(sale)
+    .bind(store)
+    .bind(positions)
+    .bind(methods)
+    .bind(amounts)
+    .bind(counts)
+    .bind(firsts)
+    .execute(conn)
+    .await?;
     Ok(())
+}
+
+/// Refund rows of a cancellation, in the order given.
+pub(crate) async fn insert_refunds(
+    conn: &mut PgConnection,
+    tenant: TenantId,
+    (sale, store): (Uuid, Uuid),
+    rows: &[Payment],
+) -> Sales<()> {
+    let (positions, methods, amounts) = money_columns(rows);
+    sqlx::query(
+        "INSERT INTO sale_refunds (tenant_id, sale_id, store_id, position, method, amount_cents)
+         SELECT $1, $2, $3, r.* FROM unnest($4::smallint[], $5::text[], $6::bigint[]) AS r",
+    )
+    .bind(tenant.as_uuid())
+    .bind(sale)
+    .bind(store)
+    .bind(positions)
+    .bind(methods)
+    .bind(amounts)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// (position, method, amount) columns of money rows.
+fn money_columns(rows: &[Payment]) -> (Vec<i16>, Vec<&'static str>, Vec<i64>) {
+    let positions: Vec<i16> = (0i16..).take(rows.len()).collect();
+    let methods = rows.iter().map(|row| row.method.as_str()).collect();
+    let amounts = rows.iter().map(|row| row.amount.cents()).collect();
+    (positions, methods, amounts)
 }
 
 /// The cancellation: locks the sale row (lock order: sale, then its units).

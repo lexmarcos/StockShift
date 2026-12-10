@@ -1,8 +1,9 @@
 //! sales-domain agrees with the database: the phone rule exactly (Rust and
 //! `sales_phone_is_valid` accept the same canonical digits), customer names
 //! at least as strictly as `catalog_text_ok`, totals the sales CHECKs
-//! accept, payment methods the CHECKs accept (fiado refused by both), and
-//! the status transition the update guard allows.
+//! accept, payment methods the CHECKs accept (fiado only with its
+//! installment terms, since 0024), and the status transition the update
+//! guard allows.
 
 #![allow(
     clippy::unwrap_used,
@@ -127,8 +128,14 @@ async fn payment_methods_and_the_status_match_the_schema(pool: PgPool) {
              VALUES (uuidv7(), current_tenant_id(), '{sale}', '{natal}', 0, '{}', 1)",
             method.as_str()
         );
-        let accepted = run(&mut tx, &sql).await.is_ok();
-        assert_eq!(accepted, method != PaymentMethod::Fiado, "{method:?}");
+        match run(&mut tx, &sql).await {
+            Ok(()) => assert_ne!(method, PaymentMethod::Fiado, "fiado without its terms"),
+            Err(refused) => assert_eq!(
+                (method, refused.as_database_error().unwrap().constraint()),
+                (PaymentMethod::Fiado, Some("sale_payments_fiado_terms")),
+                "the method CHECK takes every method; fiado needs its terms"
+            ),
+        }
     }
     for from in SaleStatus::ALL {
         let mut tx = as_superuser(&pool, &acme).await;

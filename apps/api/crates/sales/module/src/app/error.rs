@@ -1,6 +1,6 @@
 //! The sales error type and its mapping to HTTP.
 //!
-//! Rules live in the database (migrations 0020–0022) and come back as
+//! Rules live in the database (migrations 0020–0024) and come back as
 //! SQLSTATEs or constraint names; they are mapped here. `sales-domain` gives
 //! field-level 422s on input before anything is written.
 
@@ -20,6 +20,12 @@ const SALE_SUMS: &str = "SSSUM";
 const CUSTOMER_ARCHIVED: &str = "SSCUS";
 /// A unit change the unit guard refused (inventory's code).
 const UNIT_TRANSITION: &str = "SSUNT";
+/// Fiado without a customer, or a first due date out of range.
+const FIADO_RULE: &str = "SSFIA";
+/// A customer payment more than what they owe (names both).
+const OVERPAYMENT: &str = "SSPAY";
+/// A second fiado row on one sale (the domain refuses it first).
+const ONE_FIADO_KEY: &str = "sale_payments_one_fiado_key";
 const UNIQUE_VIOLATION: &str = "23505";
 const PHONE_KEY: &str = "customers_phone_key";
 
@@ -79,8 +85,11 @@ impl From<DbError> for SalesError {
         let Some(db) = sqlx_error.as_database_error() else {
             return Self::Db(error);
         };
+        if db.constraint() == Some(ONE_FIADO_KEY) {
+            return Self::Invalid("a sale takes at most one fiado payment row".to_owned());
+        }
         match db.code().as_deref() {
-            Some(SALE_SUMS) => Self::Invalid(db.message().to_owned()),
+            Some(SALE_SUMS | FIADO_RULE | OVERPAYMENT) => Self::Invalid(db.message().to_owned()),
             Some(SALE_STATE | CUSTOMER_ARCHIVED | UNIT_TRANSITION) => {
                 Self::StateConflict(db.message().to_owned())
             }

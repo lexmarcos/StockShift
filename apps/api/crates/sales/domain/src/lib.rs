@@ -1,19 +1,27 @@
 //! Sales rules with no I/O: money arithmetic of a sale (subtotal, discount,
-//! total, payments, refunds, profit), payment methods, the sale status, and
-//! what a valid customer is. Each rule is at least as strict as the matching
-//! table CHECK or trigger (migrations 0020–0022); tests in the sales module
-//! run these values through the database.
+//! total, payments, refunds, profit), payment methods, the sale status,
+//! what a valid customer is, and fiado (installment plans, late days, how a
+//! customer's payment settles their installments). Each rule is at least as
+//! strict as the matching table CHECK or trigger (migrations 0020–0024);
+//! tests in the sales module run these values through the database.
 
+mod allocation;
 mod customer;
+mod installments;
 mod money;
 mod payment;
 mod status;
 
+pub use allocation::{DueOrder, allocate};
 pub use customer::{CustomerName, MAX_CUSTOMER_NAME_CHARS, Phone, parse_note};
+pub use installments::{
+    Installment, InstallmentTerms, MAX_FIRST_DUE_MONTHS, MAX_INSTALLMENTS, RawTerms, days_late,
+    months_after, plan,
+};
 pub use money::{Discount, MAX_PERCENT_BASIS_POINTS, PercentBasisPoints, SaleTotals, profit_cents};
 pub use payment::{
-    MAX_PAYMENTS, Payment, PaymentMethod, RawPayment, parse_payments, parse_refunds,
-    settle_payments, settle_refunds,
+    MAX_PAYMENTS, Payment, PaymentMethod, RawPayment, check_fiado, fiado_of, parse_payments,
+    parse_received, parse_refunds, settle_payments, settle_refunds,
 };
 pub use status::{SaleAlreadyCancelled, SaleStatus};
 
@@ -51,8 +59,37 @@ pub enum SalesRuleError {
         index: usize,
         value: i64,
     },
-    #[error("fiado is not available yet: pay with cash, pix, debit_card or credit_card")]
-    FiadoNotYet,
+    #[error("payments has {0} fiado rows; put the whole fiado amount in one")]
+    TooManyFiado(usize),
+    #[error("payments[{index}].installments is required for fiado: {{count, first_due_on}}")]
+    FiadoTerms { index: usize },
+    #[error("{field}[{index}].installments only goes with method fiado")]
+    TermsWithoutFiado { field: &'static str, index: usize },
+    #[error("payments[{index}].installments.count must be 1..{MAX_INSTALLMENTS}, got {value}")]
+    InstallmentCount { index: usize, value: i64 },
+    #[error(
+        "payments[{index}].installments.first_due_on {value:?} is not a date in YYYY-MM-DD form"
+    )]
+    DueDate { index: usize, value: String },
+    #[error(
+        "the first installment is due on {first}; it must be between {today} (the sale's date) \
+         and {latest}"
+    )]
+    FirstDueOutOfRange {
+        first: String,
+        today: String,
+        latest: String,
+    },
+    #[error("fiado of {amount} cents can't be split into {count} installments of at least 1 cent")]
+    FiadoTooSmall { amount: i64, count: u8 },
+    #[error("fiado needs a customer: set customer_id")]
+    FiadoNeedsCustomer,
+    #[error("method {0:?} is unknown, expected cash, pix, debit_card or credit_card")]
+    ReceivedMethod(String),
+    #[error("amount_cents must be > 0, got {0}")]
+    ReceivedAmount(i64),
+    #[error("a payment of {amount} cents is more than the {owed} cents the customer owes")]
+    Overpayment { amount: i64, owed: i64 },
     #[error("payments add up to {paid} cents but the total is {total} cents")]
     PaymentsMismatch { paid: i64, total: i64 },
     #[error("refunds add up to {refunded} cents but {received} cents were received")]

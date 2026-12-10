@@ -10,8 +10,8 @@
 use kernel::Money;
 use proptest::prelude::*;
 use sales_domain::{
-    Discount, MAX_PAYMENTS, PercentBasisPoints, Phone, RawPayment, SaleTotals, SalesRuleError,
-    parse_payments, parse_refunds, profit_cents, settle_payments, settle_refunds,
+    Discount, MAX_PAYMENTS, PercentBasisPoints, Phone, RawPayment, RawTerms, SaleTotals,
+    SalesRuleError, parse_payments, parse_refunds, profit_cents, settle_payments, settle_refunds,
 };
 
 /// Hits 0, ±1 and the type limits, where `<` vs `<=` slips live.
@@ -116,7 +116,7 @@ proptest! {
     ) {
         let raw: Vec<RawPayment<'_>> = amounts
             .iter()
-            .map(|&amount_cents| RawPayment { method: "pix", amount_cents })
+            .map(|&amount_cents| RawPayment { method: "pix", amount_cents, installments: None })
             .collect();
         let payments = parse_payments(&raw).unwrap();
         let sum: i64 = amounts.iter().sum();
@@ -133,9 +133,9 @@ proptest! {
         amount in edge_biased_i64(),
         count in 0usize..=12,
     ) {
-        let one = [RawPayment { method: "cash", amount_cents: amount }];
+        let one = [RawPayment { method: "cash", amount_cents: amount, installments: None }];
         prop_assert_eq!(parse_payments(&one).is_ok(), amount > 0);
-        let many = vec![RawPayment { method: "cash", amount_cents: 1 }; count];
+        let many = vec![RawPayment { method: "cash", amount_cents: 1, installments: None }; count];
         prop_assert_eq!(parse_payments(&many).is_ok(), count <= MAX_PAYMENTS);
     }
 
@@ -187,15 +187,41 @@ fn regex_like(digits: &str) -> bool {
     })
 }
 
+/// Fiado (since migration 0024) needs its terms, takes at most one row and
+/// is never a refund (no store credit).
 #[test]
-fn fiado_is_refused_with_a_clear_message() {
-    let fiado = [RawPayment {
-        method: "fiado",
+fn fiado_needs_its_terms_and_is_never_a_refund() {
+    let terms = Some(RawTerms {
+        count: 2,
+        first_due_on: "2027-01-10",
+    });
+    let row = |method, installments| RawPayment {
+        method,
         amount_cents: 100,
-    }];
+        installments,
+    };
     assert_eq!(
-        parse_payments(&fiado).unwrap_err().to_string(),
-        "fiado is not available yet: pay with cash, pix, debit_card or credit_card"
+        parse_payments(&[row("fiado", None)])
+            .unwrap_err()
+            .to_string(),
+        "payments[0].installments is required for fiado: {count, first_due_on}"
     );
-    assert!(parse_refunds(&fiado).is_err(), "no store credit either");
+    assert_eq!(
+        parse_payments(&[row("pix", terms)])
+            .unwrap_err()
+            .to_string(),
+        "payments[0].installments only goes with method fiado"
+    );
+    assert_eq!(
+        parse_payments(&[row("fiado", terms), row("fiado", terms)])
+            .unwrap_err()
+            .to_string(),
+        "payments has 2 fiado rows; put the whole fiado amount in one"
+    );
+    assert!(parse_payments(&[row("pix", None), row("fiado", terms)]).is_ok());
+    assert!(
+        parse_refunds(&[row("fiado", terms)]).is_err(),
+        "no store credit"
+    );
+    assert!(parse_refunds(&[row("pix", terms)]).is_err());
 }

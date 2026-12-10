@@ -1,9 +1,13 @@
 //! Cancelling a whole sale: its units go back in stock in its store and the
-//! money received is refunded, by method, summing to what was received.
+//! money received is refunded, by method, summing to what was received
+//! (payments but fiado, plus what customer payments settled of its
+//! installments; the database voids the installments, 0024).
 //!
 //! Lock order: the sale row first (the UPDATE to cancelled: a second cancel
-//! queues behind it, then the guard refuses it, SSSAL 409), then its units
-//! in code order (inventory's `return_sold_units`).
+//! queues behind it, then the guard refuses it, SSSAL 409), then, for a
+//! sale with installments, the customer's lock (taken by the voiding
+//! trigger in that UPDATE: what was received is read after it), then its
+//! units in code order (inventory's `return_sold_units`).
 
 use kernel::Money;
 use platform::db::TenantTx;
@@ -38,7 +42,7 @@ pub(crate) async fn cancel_sale(
         return Err(SalesError::not_found("sale", id));
     }
     give_back(&mut tx, proof, id, &refunds).await?;
-    let sale = sale_view(&mut tx, id).await?;
+    let sale = sale_view(&mut tx, id, deps.clock.now()).await?;
     tx.commit().await?;
     Ok(sale)
 }
@@ -59,5 +63,5 @@ async fn give_back(
         .await?
         .ok_or_else(|| SalesError::not_found("sale", id))?;
     let tenant = proof.context().tenant_id();
-    sales::insert_money_rows(tx.conn(), tenant, (id, store), refunds, true).await
+    sales::insert_refunds(tx.conn(), tenant, (id, store), refunds).await
 }

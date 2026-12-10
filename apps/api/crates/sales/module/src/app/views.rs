@@ -11,6 +11,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::customer_views::CustomerRef;
+use super::fiado_views::{FiadoSummary, FiadoView};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -19,7 +20,7 @@ pub enum PaymentMethodView {
     Pix,
     DebitCard,
     CreditCard,
-    /// Not accepted yet (installments come in a later version).
+    /// On credit, in installments (needs a customer; see `fiado` on the sale).
     Fiado,
 }
 
@@ -115,6 +116,9 @@ pub struct Sale {
     pub profit_cents: ShownCost,
     /// `null` unless cancelled.
     pub cancellation: Option<Cancellation>,
+    /// The fiado payment's installments and what was paid; `null` without
+    /// fiado.
+    pub fiado: Option<FiadoView>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -128,6 +132,8 @@ pub struct SaleSummary {
     pub customer: Option<CustomerRef>,
     pub unit_count: i64,
     pub total_cents: i64,
+    /// `null` without fiado.
+    pub fiado: Option<FiadoSummary>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]

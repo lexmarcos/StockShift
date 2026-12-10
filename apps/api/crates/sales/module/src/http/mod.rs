@@ -1,10 +1,14 @@
-//! `/sales/*` and `/customers/*` routes.
+//! `/sales/*`, `/customers/*` and `/receivables/*` routes.
 
 mod customers;
+mod fiado;
 mod sales;
 
 pub use customers::{CreateCustomerRequest, UpdateCustomerRequest};
-pub use sales::{CancelSaleRequest, CreateSaleRequest, DiscountRequest, MoneyRowRequest};
+pub use fiado::CustomerPaymentRequest;
+pub use sales::{
+    CancelSaleRequest, CreateSaleRequest, DiscountRequest, InstallmentsRequest, MoneyRowRequest,
+};
 
 use axum::extract::FromRef;
 use platform::auth::store::AuthStore;
@@ -34,4 +38,7 @@ where
         ))
         .routes(routes!(customers::archive_customer))
         .routes(routes!(customers::unarchive_customer))
+        .routes(routes!(fiado::customer_account))
+        .routes(routes!(fiado::receive_payment))
+        .routes(routes!(fiado::late_receivables))
 }
