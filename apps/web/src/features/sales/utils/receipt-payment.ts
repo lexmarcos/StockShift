@@ -22,7 +22,21 @@ import {
 // the customer still owes. The balance printed is the account's today,
 // dated: the API doesn't keep the balance right after each payment, and
 // later sales or cancellations change it, so an old payment's receipt
-// can't say what was owed then.
+// can't say what was owed then. The account covers only the stores she
+// reaches (a seller in Natal doesn't see what is owed in Janduís), so the
+// balance names them.
+
+const STORE_LIST = new Intl.ListFormat("pt-BR", { type: "conjunction" })
+
+/**
+ * The balance's label, saying the day and the stores it covers.
+ *
+ * @example balanceLabel("2027-01-15", ["Natal", "Janduís"]) // "Saldo do fiado (Natal e Janduís) em 15/01/2027"
+ */
+export function balanceLabel(today: string, stores: readonly string[]): string {
+  const scope = stores.length > 0 ? ` (${STORE_LIST.format(stores)})` : ""
+  return `Saldo do fiado${scope} em ${formatDay(today)}`
+}
 
 /**
  * What the customer owes now, with `payment` counted: the account read
@@ -42,18 +56,20 @@ export function balanceAfter(
 
 /**
  * The receipt of a payment towards a customer's fiado. `today` is the
- * company's day (`companyToday()`), the date of the balance printed.
+ * company's day (`companyToday()`), the date of the balance printed;
+ * `stores` the names of the stores she reaches (`useCurrentStore().stores`),
+ * the ones the account's balance covers.
  *
- * @example paymentReceipt(payment, account, { company: "Ana Cosméticos", today: "2026-12-10" })
+ * @example paymentReceipt(payment, account, { company: "Ana Cosméticos", today: "2026-12-10", stores: ["Natal"] })
  */
 export function paymentReceipt(
   payment: ReceivedPayment,
   account: CustomerAccount,
-  context: { company: string; today: string }
+  context: { company: string; today: string; stores: readonly string[] }
 ): ReceiptDocument {
   const reference = saleReference(payment.id)
   const balance = receiptRow(
-    `Saldo do fiado em ${formatDay(context.today)}`,
+    balanceLabel(context.today, context.stores),
     formatBrl(balanceAfter(payment, account)),
     { strong: true }
   )
@@ -70,6 +86,7 @@ export function paymentReceipt(
         kind: "rows",
         heading: "Referente a",
         rows: payment.allocations.map((each) => allocationRow(each, account)),
+        more: { singular: "parcela", plural: "parcelas" },
       },
       { kind: "rows", heading: null, rows: [balance] },
     ],

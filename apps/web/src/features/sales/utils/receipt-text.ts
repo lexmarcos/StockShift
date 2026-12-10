@@ -10,8 +10,9 @@ import type {
 // A receipt as a WhatsApp message: plain text, `*bold*` for the company,
 // headings, totals and what is still owed. "Copiar texto" copies it whole;
 // the WhatsApp link may need a shorter one (`receipt-whatsapp.ts`), which
-// these options make without ever touching a total, a payment, an
-// installment or what is owed.
+// these options make without ever touching a total, a payment, a sale's
+// installment or what is owed (a payment's list of what it settled may be
+// cut: the amount received is said above it).
 
 export type TextShortening = {
   /** Longest product name, in characters (null: whole). */
@@ -22,6 +23,8 @@ export type TextShortening = {
   heading: number | null
   /** Whether rows keep their small line (due dates, states). */
   notes: boolean
+  /** How many rows of a section with `more` before "e mais N parcelas" (null: all). */
+  rowsShown: number | null
 }
 
 export const WHOLE_TEXT: TextShortening = {
@@ -29,6 +32,7 @@ export const WHOLE_TEXT: TextShortening = {
   itemsShown: null,
   heading: null,
   notes: true,
+  rowsShown: null,
 }
 
 /**
@@ -94,7 +98,19 @@ function sectionLines(
 ): string[] {
   if (section.kind === "items") return itemLines(section.items, shortening)
   const heading = section.heading ? [bold(oneLine(section.heading))] : []
-  return [...heading, ...section.rows.map((row) => rowLine(row, shortening))]
+  const cut =
+    section.more && shortening.rowsShown !== null
+      ? shortening.rowsShown
+      : section.rows.length
+  const rows = section.rows.slice(0, cut)
+  const rest = section.rows.length - rows.length
+  const more =
+    section.more && rest > 0
+      ? [
+          `e mais ${rest} ${rest === 1 ? section.more.singular : section.more.plural}`,
+        ]
+      : []
+  return [...heading, ...rows.map((row) => rowLine(row, shortening)), ...more]
 }
 
 function rowLine(row: ReceiptRow, shortening: TextShortening): string {

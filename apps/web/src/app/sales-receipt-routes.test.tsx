@@ -34,8 +34,8 @@ const FIRST_DUE = dayFromToday(10)
  * Pix and R$ 100,00 on fiado in 2 installments from 10 days ahead; a
  * customer-less sale of 1 by Pix.
  */
-function withReceiptSales() {
-  const session = salesSession()
+function withReceiptSales(options: Parameters<typeof salesSession>[0] = {}) {
+  const session = salesSession(options)
   session.inventory.withStock({
     store: "Natal",
     variantId: "v-kaiak-25",
@@ -296,37 +296,13 @@ describe.each(DEVICES)("Recibo de pagamento do fiado (%s)", (device) => {
       `Parcela 2 de 2 da venda nº EMARIA: R$ 20,00 (vencimento ${shownDay(addMonths(FIRST_DUE, 1))} · parte da parcela de R$ 50,00)`
     )
     expect(message).toContain(
-      `*Saldo do fiado em ${shownDay(companyToday())}: R$ 30,00*`
+      `*Saldo do fiado (Janduís e Natal) em ${shownDay(companyToday())}: R$ 30,00*`
     )
   })
 
   it("for an older payment: its own receipt from the account, PDF too", async () => {
-    const { session } = withReceiptSales()
-    session.sales.withCustomerPayment({
-      customerId: "c-maria",
-      store: "Natal",
-      amountCents: 5000,
-      method: "pix",
-    })
     const delivery = services(true)
-    const app = openSales("/vendas/clientes/c-maria", device, session, {
-      delivery,
-    })
-    const payments = await screen.findByRole("list", {
-      name: "Pagamentos recebidos",
-    })
-
-    await app.user.click(
-      within(payments).getByRole("button", {
-        name: (name) =>
-          name
-            .replace(/\s/g, " ")
-            .startsWith(`Recibo do pagamento de ${shownBrl(5000)} em `),
-      })
-    )
-    const overlay = await screen.findByRole("dialog", {
-      name: "Recibo do pagamento",
-    })
+    const { app, overlay } = await openOlderPaymentReceipt(device, delivery)
     await app.user.click(
       within(overlay).getByRole("button", { name: "Enviar pelo WhatsApp" })
     )
@@ -339,7 +315,7 @@ describe.each(DEVICES)("Recibo de pagamento do fiado (%s)", (device) => {
       "*Valor recebido: R$ 50,00*\nForma de pagamento: Pix"
     )
     expect(message).toContain(
-      `*Saldo do fiado em ${shownDay(companyToday())}: R$ 50,00*`
+      `*Saldo do fiado (Janduís e Natal) em ${shownDay(companyToday())}: R$ 50,00*`
     )
     const pdf =
       device === "phone"
@@ -350,4 +326,55 @@ describe.each(DEVICES)("Recibo de pagamento do fiado (%s)", (device) => {
     expect(pdf).toBeVisible()
     expect(delivery.pdf.created[0]?.type).toBe("application/pdf")
   })
+
+  it("a seller's receipt says the balance covers her store only", async () => {
+    const delivery = services(false)
+    const { app, overlay } = await openOlderPaymentReceipt(device, delivery, {
+      seller: true,
+    })
+
+    await app.user.click(
+      within(overlay).getByRole("button", { name: "Enviar pelo WhatsApp" })
+    )
+
+    expect(sentMessage(delivery.opener)).toContain(
+      `*Saldo do fiado (Natal) em ${shownDay(companyToday())}: R$ 50,00*`
+    )
+  })
 })
+
+/**
+ * Someone received R$ 50,00 by Pix from Maria in Natal; Ana opens its
+ * "Recibo" from Maria's account.
+ */
+async function openOlderPaymentReceipt(
+  device: Device,
+  delivery: ReturnType<typeof services>,
+  options: Parameters<typeof salesSession>[0] = {}
+) {
+  const { session } = withReceiptSales(options)
+  session.sales.withCustomerPayment({
+    customerId: "c-maria",
+    store: "Natal",
+    amountCents: 5000,
+    method: "pix",
+  })
+  const app = openSales("/vendas/clientes/c-maria", device, session, {
+    delivery,
+  })
+  const payments = await screen.findByRole("list", {
+    name: "Pagamentos recebidos",
+  })
+  await app.user.click(
+    within(payments).getByRole("button", {
+      name: (name) =>
+        name
+          .replace(/\s/g, " ")
+          .startsWith(`Recibo do pagamento de ${shownBrl(5000)} em `),
+    })
+  )
+  const overlay = await screen.findByRole("dialog", {
+    name: "Recibo do pagamento",
+  })
+  return { app, overlay }
+}

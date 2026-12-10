@@ -27,7 +27,16 @@ export type ReceiptRow = {
 
 export type ReceiptSection =
   | { kind: "items"; items: ReceiptItem[] }
-  | { kind: "rows"; heading: string | null; rows: ReceiptRow[] }
+  | {
+      kind: "rows"
+      heading: string | null
+      rows: ReceiptRow[]
+      /**
+       * Rows a shortened WhatsApp message may cut to "e mais N parcelas"
+       * (what a payment settled: its amount is said above); absent = never.
+       */
+      more?: { singular: string; plural: string }
+    }
 
 export type ReceiptDocument = {
   /** PDF name without ".pdf". */

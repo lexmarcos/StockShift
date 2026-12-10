@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest"
 
-import { fiadoSale, soldUnit } from "@/testing/receipt-fixtures"
-import type { InstallmentView, Sale } from "@/types/api"
+import {
+  fiadoSale,
+  MARIA_PAYMENT,
+  mariaAccount,
+  soldUnit,
+} from "@/testing/receipt-fixtures"
+import type { AllocationView, InstallmentView, Sale } from "@/types/api"
 
+import { paymentReceipt } from "./receipt-payment"
 import { saleReceipt } from "./receipt-sale"
 import { receiptText } from "./receipt-text"
 import {
@@ -130,5 +136,38 @@ describe("receiptWhatsappLink", () => {
     expect(() =>
       receiptWhatsappLink(saleReceipt(sale, COMPANY), null)
     ).not.toThrow()
+  })
+
+  it("fits a payment that settled two whole 12-installment sales", () => {
+    const allocations: AllocationView[] = Array.from(
+      { length: 24 },
+      (_, at) => ({
+        sale_id:
+          at < 12
+            ? "01939f6e-0000-7000-8000-0000003f9a2c"
+            : "01939f6e-0000-7000-8000-000000b1c2d3",
+        number: (at % 12) + 1,
+        due_on: `2027-${String((at % 12) + 1).padStart(2, "0")}-10`,
+        amount_cents: 12_345,
+      })
+    )
+    const payment = { ...MARIA_PAYMENT, amount_cents: 24 * 12_345, allocations }
+    const receipt = paymentReceipt(payment, mariaAccount(true), {
+      company: "Cosméticos da Conceição Araújo Ltda.",
+      today: "2027-01-15",
+      stores: ["Natal", "Janduís"],
+    })
+
+    const link = receiptWhatsappLink(receipt, "84998765432")
+    const message = messageOf(link)
+
+    expect(link.length).toBeLessThanOrEqual(WHATSAPP_URL_MAX)
+    expect(message).toContain("*Valor recebido: R$ 2.962,80*")
+    expect(message).toContain(
+      "Parcela 10 da venda nº 3F9A2C: R$ 123,45 (vencimento 10/10/2027)\ne mais 14 parcelas\n"
+    )
+    expect(message).toContain(
+      "*Saldo do fiado (Natal e Janduís) em 15/01/2027: R$ 150,00*"
+    )
   })
 })

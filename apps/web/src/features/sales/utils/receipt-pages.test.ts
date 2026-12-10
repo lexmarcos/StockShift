@@ -200,6 +200,7 @@ describe("receiptPages", () => {
     const receipt = paymentReceipt(MARIA_PAYMENT, mariaAccount(true), {
       company: COMPANY,
       today: "2027-01-15",
+      stores: ["Natal"],
     })
     const pages = receiptPages(receipt, ISSUED)
 
@@ -212,7 +213,7 @@ describe("receiptPages", () => {
         "Dinheiro",
         "Referente a",
         "vencimento 10/02/2027 · parte da parcela de R$ 100,00",
-        "Saldo do fiado em 15/01/2027",
+        "Saldo do fiado (Natal) em 15/01/2027",
       ])
     )
     expect(allTexts(pages).join(" ")).toContain(

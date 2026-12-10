@@ -2,6 +2,7 @@ import type { OverlayTaskProps } from "@/components/overlay-task/overlay-task"
 import { ResponsiveOverlay } from "@/components/responsive-overlay/responsive-overlay"
 import { Button } from "@/components/ui/button"
 import { useUser } from "@/lib/auth"
+import { useCurrentStore } from "@/lib/current-store"
 import type { CustomerAccount, ReceivedPayment } from "@/types/api"
 import { companyToday } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
@@ -20,9 +21,11 @@ export function PaymentReceiptActions(props: {
   account: CustomerAccount
 }) {
   const user = useUser()
+  const { stores } = useCurrentStore()
   const receipt = paymentReceipt(props.payment, props.account, {
     company: user.company_name,
     today: companyToday(),
+    stores: stores.map((store) => store.name),
   })
   return (
     <ReceiptActions

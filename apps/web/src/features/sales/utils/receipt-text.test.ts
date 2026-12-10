@@ -13,7 +13,7 @@ import {
   storeWords,
   type ReceiptDocument,
 } from "./receipt-model"
-import { balanceAfter, paymentReceipt } from "./receipt-payment"
+import { balanceAfter, balanceLabel, paymentReceipt } from "./receipt-payment"
 import { saleReceipt } from "./receipt-sale"
 import { clip, receiptText, WHOLE_TEXT } from "./receipt-text"
 
@@ -201,6 +201,7 @@ describe("receiptText shortened", () => {
       itemsShown: 0,
       heading: 5,
       notes: false,
+      rowsShown: null,
     })
 
     expect(text).toContain("*Ana…*\nLoja…")
@@ -219,7 +220,7 @@ describe("clip", () => {
 })
 
 describe("payment receipt", () => {
-  const context = { company: COMPANY, today: "2027-01-15" }
+  const context = { company: COMPANY, today: "2027-01-15", stores: ["Natal"] }
 
   it("says what was received, what it settled and the balance left", () => {
     const text = receiptText(
@@ -239,7 +240,7 @@ Forma de pagamento: Dinheiro
 Parcela 1 de 3 da venda nº 3F9A2C: R$ 100,00 (vencimento 10/01/2027)
 Parcela 2 de 3 da venda nº 3F9A2C: R$ 50,00 (vencimento 10/02/2027 · parte da parcela de R$ 100,00)
 
-*Saldo do fiado em 15/01/2027: R$ 150,00*`)
+*Saldo do fiado (Natal) em 15/01/2027: R$ 150,00*`)
   })
 
   it("says the same balance from the account read before the payment", () => {
@@ -257,5 +258,17 @@ Parcela 2 de 3 da venda nº 3F9A2C: R$ 50,00 (vencimento 10/02/2027 · parte da 
 
     expect(text).not.toContain("balcão")
     expect(text).not.toContain("Ana\n")
+  })
+})
+
+describe("balanceLabel", () => {
+  it("names the stores the balance covers (a seller sees only hers)", () => {
+    expect(balanceLabel("2027-01-15", ["Natal"])).toBe(
+      "Saldo do fiado (Natal) em 15/01/2027"
+    )
+    expect(balanceLabel("2027-01-15", ["Janduís", "Natal", "Caicó"])).toBe(
+      "Saldo do fiado (Janduís, Natal e Caicó) em 15/01/2027"
+    )
+    expect(balanceLabel("2027-01-15", [])).toBe("Saldo do fiado em 15/01/2027")
   })
 })

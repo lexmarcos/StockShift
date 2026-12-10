@@ -6,19 +6,24 @@ import { receiptText, WHOLE_TEXT, type TextShortening } from "./receipt-text"
 // some in-app browsers, link shorteners): 2,000 characters is the long-
 // standing safe length, so a long sale's message is shortened step by step
 // until it fits — product names, then fewer item lines, then the heading's
-// names, then the rows' small lines. Totals, payments, installments and
-// what is owed always stay. "Copiar texto" still has the whole message.
+// names and a payment's list of what it settled (10 lines, then "e mais N
+// parcelas"), then the rows' small lines. Totals, payments, a sale's
+// installments, the amount received and what is owed always stay; if even
+// the shortest version is longer (never seen with the API's limits), it
+// goes anyway. "Copiar texto" still has the whole message.
 
 /** Longest link we open. */
 export const WHATSAPP_URL_MAX = 2000
+
+const SHORTEST_HEADING = { itemName: 24, itemsShown: 0, heading: 40 }
 
 const SHORTER: readonly TextShortening[] = [
   WHOLE_TEXT,
   { ...WHOLE_TEXT, itemName: 32 },
   { ...WHOLE_TEXT, itemName: 24, itemsShown: 8 },
   { ...WHOLE_TEXT, itemName: 24, itemsShown: 0 },
-  { itemName: 24, itemsShown: 0, heading: 40, notes: true },
-  { itemName: 24, itemsShown: 0, heading: 40, notes: false },
+  { ...SHORTEST_HEADING, notes: true, rowsShown: 10 },
+  { ...SHORTEST_HEADING, notes: false, rowsShown: 10 },
 ]
 
 /** Stored phones are Brazilian digits without +55 (`utils/phone.ts`). */
