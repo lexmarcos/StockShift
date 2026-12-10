@@ -110,4 +110,38 @@ describe("units on their way", () => {
     ).toBeVisible()
     expect(screen.queryByRole("button", { name: "Dar baixa" })).toBeNull()
   })
+
+  it("follow the latest transfer of a unit that went and is coming back (phone)", async () => {
+    const session = inventorySession()
+    session.inventory.withStock({
+      store: "Natal",
+      variantId: "v-kaiak-25",
+      quantity: 1,
+    })
+    const [code = ""] = session.inventory.unitCodes("Natal")
+    session.inventory
+      .withTransfer({
+        id: "t-there",
+        from: "Natal",
+        to: "Janduís",
+        codes: [code],
+        received: [code],
+        completed: "return",
+      })
+      .withTransfer({
+        id: "t-back",
+        from: "Janduís",
+        to: "Natal",
+        codes: [code],
+      })
+    openInventory(`/estoque/unidades/${code}`, "phone", session)
+
+    const label = await screen.findByRole("article", {
+      name: `Etiqueta ${code}`,
+    })
+    expect(within(label).getByText("Em transferência para Natal")).toBeVisible()
+    expect(
+      screen.getAllByRole("link", { name: "Ver transferência" })[0]
+    ).toHaveAttribute("href", "/estoque/transferencias/t-back")
+  })
 })

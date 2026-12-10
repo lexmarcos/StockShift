@@ -363,9 +363,12 @@ describe("Concluir transferência", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "Concluir transferência?",
     })
-    expect(
-      within(dialog).getByRole("button", { name: "Cancelar" })
-    ).toHaveFocus()
+    // Base UI moves the initial focus after the dialog opens.
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: "Cancelar" })
+      ).toHaveFocus()
+    )
     await app.user.click(
       within(dialog).getByRole("button", { name: "Concluir transferência" })
     )
