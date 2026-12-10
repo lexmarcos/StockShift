@@ -1,12 +1,12 @@
 //! Variant references for other modules (inventory): names, default price,
-//! sort key, and the variants a search text matches.
+//! sort key, the variants a search text matches, and a product's variants.
 
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::products::named;
 use crate::app::error::Catalog;
-use crate::app::refs::{ProductRef, VariantFacts, VariantRef};
+use crate::app::refs::{ProductRef, ProductVariants, VariantFacts, VariantRef};
 
 #[derive(sqlx::FromRow)]
 struct FactsRow {
@@ -76,4 +76,30 @@ pub(crate) async fn matching(
     .fetch_all(conn)
     .await?;
     Ok(rows.into_iter().map(|(id,)| id).collect())
+}
+
+/// Visible products among `ids` with all their variants, in no particular
+/// order. Every product has a variant (migration 0010), so the inner join
+/// drops none.
+pub(crate) async fn product_variants(
+    conn: &mut PgConnection,
+    ids: &[Uuid],
+) -> Catalog<Vec<ProductVariants>> {
+    let rows: Vec<(Uuid, Vec<Uuid>)> = sqlx::query_as(
+        "SELECT p.id, array_agg(v.id ORDER BY v.id)
+         FROM products p
+         JOIN variants v ON v.tenant_id = p.tenant_id AND v.product_id = p.id
+         WHERE p.id = ANY($1)
+         GROUP BY p.id",
+    )
+    .bind(ids)
+    .fetch_all(conn)
+    .await?;
+    let products = rows
+        .into_iter()
+        .map(|(product_id, variant_ids)| ProductVariants {
+            product_id,
+            variant_ids,
+        });
+    Ok(products.collect())
 }

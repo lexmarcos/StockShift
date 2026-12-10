@@ -8,7 +8,8 @@ mod storage;
 
 pub use app::CatalogDeps;
 pub use app::refs::{
-    CatalogLookupError, ProductRef, VariantFacts, VariantRef, search_variant_ids, variant_facts,
+    CatalogLookupError, ProductRef, ProductVariants, VariantFacts, VariantRef, product_variants,
+    search_variant_ids, variant_facts,
 };
 pub use app::views::{NamedRef, UserRef};
 pub use infra::local_storage::LocalPhotoStorage;

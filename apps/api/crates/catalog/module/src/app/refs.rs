@@ -39,6 +39,14 @@ pub struct VariantFacts {
     pub sort_key: String,
 }
 
+/// A visible product and all its variants, archived ones included (they
+/// may still hold stock).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProductVariants {
+    pub product_id: Uuid,
+    pub variant_ids: Vec<Uuid>,
+}
+
 /// Why a catalog lookup failed.
 #[derive(Debug, thiserror::Error)]
 pub enum CatalogLookupError {
@@ -70,6 +78,19 @@ pub async fn variant_facts(
     ids: &[Uuid],
 ) -> Result<Vec<VariantFacts>, CatalogLookupError> {
     Ok(refs::facts(tx.conn(), ids).await?)
+}
+
+/// The visible products among `ids` (archived included), each with every
+/// variant it has; unknown or other companies' ids are simply absent.
+///
+/// ```ignore
+/// let products = catalog::product_variants(&mut tx, &[product_id]).await?;
+/// ```
+pub async fn product_variants(
+    tx: &mut TenantTx,
+    ids: &[Uuid],
+) -> Result<Vec<ProductVariants>, CatalogLookupError> {
+    Ok(refs::product_variants(tx.conn(), ids).await?)
 }
 
 /// Ids of the variants a search box text matches: product name or variant

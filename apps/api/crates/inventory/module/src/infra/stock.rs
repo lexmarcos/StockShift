@@ -2,6 +2,7 @@
 //! transit by destination (0015). Every query runs under the store and
 //! transfer policies, so counts only ever include the caller's stores.
 
+use catalog::ProductVariants;
 use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -125,6 +126,37 @@ pub(crate) async fn overview(
     .bind(filter.variants)
     .bind(filter.expiring_within_days)
     .bind(filter.now)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows)
+}
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct ProductStockRow {
+    pub product_id: Uuid,
+    pub in_stock: i64,
+    pub lots: i64,
+}
+
+/// Units in stock (expired included) and their distinct lots, per product,
+/// in the caller's stores (store policy); products with none are absent.
+pub(crate) async fn units_by_product(
+    conn: &mut PgConnection,
+    products: &[ProductVariants],
+) -> Inventory<Vec<ProductStockRow>> {
+    let (variants, owners): (Vec<Uuid>, Vec<Uuid>) = products
+        .iter()
+        .flat_map(|p| p.variant_ids.iter().map(|v| (*v, p.product_id)))
+        .unzip();
+    let rows = sqlx::query_as(
+        "SELECT m.product_id, count(*) AS in_stock, count(DISTINCT u.lot_id) AS lots
+         FROM unnest($1::uuid[], $2::uuid[]) AS m(variant_id, product_id)
+         JOIN units u ON u.variant_id = m.variant_id
+         WHERE u.status = 'in_stock'
+         GROUP BY m.product_id",
+    )
+    .bind(&variants)
+    .bind(&owners)
     .fetch_all(conn)
     .await?;
     Ok(rows)

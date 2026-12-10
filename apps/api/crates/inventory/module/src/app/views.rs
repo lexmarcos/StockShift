@@ -55,6 +55,17 @@ pub struct StorePrice {
     pub overridden: bool,
 }
 
+/// One product's stock in the caller's stores (the product list).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ProductStock {
+    pub product_id: Uuid,
+    /// Units in stock over all its variants, expired ones included; units
+    /// in transit count in no store.
+    pub in_stock: i64,
+    /// Distinct lots among those units.
+    pub lots: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Lot {
     pub id: Uuid,

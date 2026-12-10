@@ -13,7 +13,7 @@ use platform::db::DbError;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::products::named;
+use super::products::{category_ref, named};
 use crate::app::error::{Catalog, CatalogError};
 use crate::app::views::{PhotoView, ProductSummary};
 
@@ -44,6 +44,8 @@ struct SummaryRow {
     brand_name: Option<String>,
     category_id: Option<Uuid>,
     category_name: Option<String>,
+    category_parent_id: Option<Uuid>,
+    category_parent_name: Option<String>,
     variant_count: i64,
     price_min: Option<i64>,
     price_max: Option<i64>,
@@ -56,12 +58,14 @@ struct SummaryRow {
 const SUMMARIES: &str = "
 SELECT p.id, p.name, p.name_key, p.archived,
        b.id AS brand_id, b.name AS brand_name, c.id AS category_id, c.name AS category_name,
+       cp.id AS category_parent_id, cp.name AS category_parent_name,
        v.variant_count, v.price_min, v.price_max,
        ph.id AS photo_id, ph.content_type AS photo_type,
        ph.width AS photo_width, ph.height AS photo_height
 FROM products p
 LEFT JOIN brands b ON b.tenant_id = p.tenant_id AND b.id = p.brand_id
 LEFT JOIN categories c ON c.tenant_id = p.tenant_id AND c.id = p.category_id
+LEFT JOIN categories cp ON cp.tenant_id = c.tenant_id AND cp.id = c.parent_id
 CROSS JOIN LATERAL (
   SELECT count(*) AS variant_count, min(sale_price_cents) AS price_min,
          max(sale_price_cents) AS price_max
@@ -120,24 +124,30 @@ fn cover(
     Some(PhotoView::new(id?, content_type?, width?, height?))
 }
 
-fn summary_from_row(row: SummaryRow) -> Catalog<(String, ProductSummary)> {
-    // Every product keeps an active variant (migration 0010), so min/max exist.
-    let (Some(price_min_cents), Some(price_max_cents)) = (row.price_min, row.price_max) else {
+/// Every product keeps an active variant (migration 0010), so min/max exist.
+fn price_range(row: &SummaryRow) -> Catalog<(i64, i64)> {
+    let (Some(min), Some(max)) = (row.price_min, row.price_max) else {
         let detail = format!("product {} has no active variant", row.id);
         return Err(CatalogError::Db(DbError::Corrupt(detail)));
     };
-    let cover_photo = cover(
-        row.photo_id,
-        row.photo_type,
-        row.photo_width,
-        row.photo_height,
-    );
+    Ok((min, max))
+}
+
+fn summary_from_row(row: SummaryRow) -> Catalog<(String, ProductSummary)> {
+    let (price_min_cents, price_max_cents) = price_range(&row)?;
+    let category = named(row.category_id, row.category_name);
+    let parent = named(row.category_parent_id, row.category_parent_name);
     let summary = ProductSummary {
         id: row.id,
         name: row.name,
         brand: named(row.brand_id, row.brand_name),
-        category: named(row.category_id, row.category_name),
-        cover_photo,
+        category: category_ref(category, parent),
+        cover_photo: cover(
+            row.photo_id,
+            row.photo_type,
+            row.photo_width,
+            row.photo_height,
+        ),
         variant_count: row.variant_count,
         price_min_cents,
         price_max_cents,

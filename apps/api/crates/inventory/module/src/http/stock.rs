@@ -14,10 +14,11 @@ use uuid::Uuid;
 use crate::app::entries::{NewEntry, Outcome, StockProof};
 use crate::app::stock::OverviewQuery;
 use crate::app::views::{
-    Entry, EntryPage, OverviewPage, UnitDetail, VariantStock, WriteOff, WriteOffReason,
+    Entry, EntryPage, OverviewPage, ProductStock, UnitDetail, VariantStock, WriteOff,
+    WriteOffReason,
 };
 use crate::app::write_offs::NewWriteOff;
-use crate::app::{InventoryDeps, entries, stock, units, write_offs};
+use crate::app::{InventoryDeps, entries, product_stock, stock, units, write_offs};
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct EntryItemRequest {
@@ -62,6 +63,13 @@ pub struct OverviewQueryParams {
     /// expired included), soonest first.
     pub expiring_within_days: Option<i32>,
     pub cursor: Option<String>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ProductStockQuery {
+    /// Comma-separated product ids (1..100).
+    pub product_ids: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -231,4 +239,23 @@ pub async fn overview(
         cursor: query.cursor.as_deref(),
     };
     Ok(Json(stock::overview(&deps, &auth, query).await?))
+}
+
+/// Units in stock and lots per product in the caller's stores, for a page
+/// of the product list: one entry per requested product of the company (in
+/// the order asked, zeros included); unknown ids are absent.
+#[utoipa::path(get, path = "/stock/products", tag = "inventory", params(ProductStockQuery),
+    responses(
+        (status = 200, body = Vec<ProductStock>),
+        (status = 401, body = ProblemDetails),
+        (status = 422, body = ProblemDetails, description = "Malformed id, or more than 100")))]
+pub async fn product_stock(
+    auth: AuthContext,
+    State(deps): State<InventoryDeps>,
+    Query(query): Query<ProductStockQuery>,
+) -> Result<Json<Vec<ProductStock>>, AppError> {
+    let ids = product_stock::parse_product_ids(&query.product_ids)?;
+    Ok(Json(
+        product_stock::product_stock(&deps, &auth, &ids).await?,
+    ))
 }

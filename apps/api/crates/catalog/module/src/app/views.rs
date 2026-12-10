@@ -112,7 +112,7 @@ pub struct ProductSummary {
     pub id: Uuid,
     pub name: String,
     pub brand: Option<NamedRef>,
-    pub category: Option<NamedRef>,
+    pub category: Option<CategoryRef>,
     pub cover_photo: Option<PhotoView>,
     /// Active variants.
     pub variant_count: i64,

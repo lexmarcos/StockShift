@@ -258,3 +258,41 @@ async fn a_scanned_barcode_finds_its_product_and_variant(pool: PgPool) {
         "archived products still answer the scanner"
     );
 }
+
+/// The list shows "Perfumes Masculino": a subcategory comes with its parent.
+#[sqlx::test(migrations = "../../migrations")]
+async fn summaries_name_a_subcategory_with_its_parent(pool: PgPool) {
+    let app = support::app(pool);
+    let ana = owner_only(&app, "acme").await;
+    let tree = expect(
+        &act(&app, &ana, "/catalog/categories/suggested").await,
+        StatusCode::OK,
+    );
+    let mut roots = tree.as_array().unwrap().iter();
+    let perfumes = roots.find(|c| c["name"] == "Perfumes").unwrap();
+    let mut children = perfumes["children"].as_array().unwrap().iter();
+    let masculino = children.find(|c| c["name"] == "Masculino").unwrap();
+    let kaiak = perfume(&app, &ana).await;
+    let soap = simple_product(&app, &ana, "Sabonete", 500).await;
+    for (product, category) in [(&kaiak, masculino), (&soap, perfumes)] {
+        let path = format!("/catalog/products/{}", id_of(product));
+        let body = json!({ "category_id": category["id"] });
+        expect(&patch(&app, &ana, &path, body).await, StatusCode::OK);
+    }
+
+    let page = expect(&get(&app, "/catalog/products", &ana).await, StatusCode::OK);
+    let parent = json!({ "id": perfumes["id"], "name": "Perfumes" });
+    assert_eq!(
+        page["items"][0]["category"],
+        json!({ "id": masculino["id"], "name": "Masculino", "parent": parent })
+    );
+    assert_eq!(
+        page["items"][1]["category"],
+        json!({ "id": perfumes["id"], "name": "Perfumes", "parent": null })
+    );
+    let found = expect(
+        &get(&app, &format!("/catalog/barcodes/{EAN_A}"), &ana).await,
+        StatusCode::OK,
+    );
+    assert_eq!(found["product"]["category"]["parent"], parent);
+}
