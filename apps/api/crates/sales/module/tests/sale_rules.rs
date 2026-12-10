@@ -178,6 +178,23 @@ async fn a_sale_adds_up_at_commit(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(code_of(&tx.commit().await.unwrap_err()), "SSSUM");
+    // Empty and free: every sum agrees (0 = 0), only the line count refuses.
+    let mut tx = seller_tx(&pool, &shop).await;
+    let empty = format!(
+        "INSERT INTO sales (id, tenant_id, store_id, idempotency_key, subtotal_cents,
+                            discount_cents, total_cents, sold_at)
+         VALUES (uuidv7(), current_tenant_id(), '{}', uuidv7(), 0, 0, 0, now())",
+        shop.natal
+    );
+    run(&mut tx, &empty).await.unwrap();
+    assert_eq!(code_of(&tx.commit().await.unwrap_err()), "SSSUM");
+    // The total is the subtotal less the discount (CHECK, at once).
+    let mut tx = seller_tx(&pool, &shop).await;
+    let off_by_one = empty.replace("0, 0, 0, now()", "1000, 100, 901, now()");
+    assert_eq!(
+        code_of(&run(&mut tx, &off_by_one).await.unwrap_err()),
+        "23514"
+    );
     let mut tx = seller_tx(&pool, &shop).await;
     let sale = sale_in(&mut tx, shop.natal).await.unwrap();
     run(&mut tx, &line(sale, 1000)).await.unwrap();
@@ -233,6 +250,13 @@ async fn a_sold_unit_goes_back_only_once_its_sale_is_cancelled(pool: PgPool) {
         code_of(&tx.commit().await.unwrap_err()),
         "SSSAL",
         "cancelled, but its unit is still sold"
+    );
+    // A live sale changes only by being cancelled: not even to itself.
+    let mut tx = seller_tx(&pool, &shop).await;
+    let still_live = cancel_sql(sale).replace("'cancelled'", "'completed'");
+    assert_eq!(
+        code_of(&run(&mut tx, &still_live).await.unwrap_err()),
+        "SSSAL"
     );
     let mut tx = seller_tx(&pool, &shop).await;
     run(&mut tx, &cancel_sql(sale)).await.unwrap();

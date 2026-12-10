@@ -10,8 +10,25 @@ use uuid::Uuid;
 pub const FAKE_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHQ$aGFzaGhhc2hoYXNo";
 pub const OTHER_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$b3RoZXJzYWx0$b3RoZXJoYXNo";
 /// The whole permission catalog (grows with every module: 0009 added
-/// catalog.manage, 0012 stock.manage and stores.manage).
-pub const CATALOG: [&str; 5] = [
+/// catalog.manage, 0012 stock.manage and stores.manage, 0019 costs.view,
+/// sales.cancel and sales.create). `catalog_is_the_permissions_table`
+/// fails when a migration adds one and this list doesn't.
+pub const CATALOG: [&str; 8] = [
+    "catalog.manage",
+    "costs.view",
+    "roles.manage",
+    "sales.cancel",
+    "sales.create",
+    "stock.manage",
+    "stores.manage",
+    "users.manage",
+];
+
+/// The codes the exhaustive tests take every subset of (pairs of subsets:
+/// 2^5 × 2^5 = 1,024 cases; the whole catalog would be 65,536). The rules
+/// compare permission sets and never name a code, so five codes already
+/// give every shape of ⊆ / ⊊ / disjoint between two sets.
+pub const SUBSET_BASIS: [&str; 5] = [
     "catalog.manage",
     "roles.manage",
     "stock.manage",
