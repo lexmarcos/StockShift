@@ -26,6 +26,7 @@ export type ResponsiveSelectProps = {
   disabled?: boolean
   "aria-label"?: string
   "aria-invalid"?: boolean
+  "aria-describedby"?: string
 }
 
 /**
@@ -49,6 +50,7 @@ function NativePicker(props: ResponsiveSelectProps) {
       disabled={props.disabled}
       aria-label={props["aria-label"]}
       aria-invalid={props["aria-invalid"]}
+      aria-describedby={props["aria-describedby"]}
       className="min-h-11 w-full"
       value={props.value ?? ""}
       onChange={(event) => props.onValueChange(event.target.value || null)}
@@ -82,6 +84,7 @@ function PointerPicker(props: ResponsiveSelectProps) {
         id={props.id}
         aria-label={props["aria-label"]}
         aria-invalid={props["aria-invalid"]}
+        aria-describedby={props["aria-describedby"]}
         className="w-full"
       >
         <SelectValue placeholder={props.placeholder} />

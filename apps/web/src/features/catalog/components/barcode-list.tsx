@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/input-group"
 
 import type { ProductFormValues } from "../utils/product-form"
+import { usePhotoHintNote } from "./photo-reading-hints"
 
 /**
  * SCANNER SLOT. The camera scanner (built separately) plugs in here: the
@@ -47,6 +48,10 @@ export function BarcodeList({
   const form = useFormContext<ProductFormValues>()
   const name = `variants.${variantIndex}.barcodes` as const
   const barcodes = useFieldArray({ control: form.control, name })
+  // A photo reading only ever fills the first code of the only row.
+  const readNote = usePhotoHintNote("barcode")
+  const noteFor = (index: number) =>
+    variantIndex === 0 && index === 0 ? readNote : undefined
   return (
     <FieldSet className="gap-3">
       <FieldLegend variant="label">Código de barras</FieldLegend>
@@ -59,6 +64,7 @@ export function BarcodeList({
             control={form.control}
             name={`${name}.${index}.value`}
             label={label}
+            note={noteFor(index)}
           >
             {(field) => (
               <InputGroup>

@@ -1,6 +1,6 @@
 import { Cancel01Icon, PlusSignIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { useId, useState, type KeyboardEvent } from "react"
+import { useId, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -45,6 +45,8 @@ type TagsFieldProps = {
   value: readonly string[]
   onChange: (tags: string[]) => void
   error?: string
+  /** A line under the field (the photo reading's hint), given its id. */
+  note?: (id: string) => ReactNode
 }
 
 function TagChips(props: {
@@ -85,7 +87,7 @@ function TagChips(props: {
  *
  * @example <TagsField value={tags} onChange={setTags} />
  */
-export function TagsField({ value, onChange, error }: TagsFieldProps) {
+export function TagsField({ value, onChange, error, note }: TagsFieldProps) {
   const id = useId()
   const [typed, setTyped] = useState("")
   const suggestions = useSuggestions(value, typed)
@@ -113,7 +115,7 @@ export function TagsField({ value, onChange, error }: TagsFieldProps) {
           enterKeyHint="done"
           maxLength={MAX_TAG_LENGTH}
           disabled={full}
-          aria-describedby={`${id}-hint`}
+          aria-describedby={note ? `${id}-hint ${id}-note` : `${id}-hint`}
           aria-invalid={error !== undefined}
           placeholder="Amadeirado, Doce, Hipoalergênico…"
           value={typed}
@@ -142,6 +144,7 @@ export function TagsField({ value, onChange, error }: TagsFieldProps) {
           e variações.
         </FieldDescription>
       )}
+      {note?.(`${id}-note`)}
       {suggestions.length > 0 && !full && (
         <ul
           aria-label="Características já usadas"

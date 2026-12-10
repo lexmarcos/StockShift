@@ -1,22 +1,40 @@
-// A photo picked from the gallery or the camera, made ready to upload.
-// Phone cameras write 3–12 MB, 4000 px photos: past the API's 5 MB limit,
-// slow on mobile data, and far bigger than a product photo needs. So photos
-// over RESIZE_ABOVE_BYTES are scaled down in the browser to JPEG first.
-// When the browser can't (old engine, image it can't decode), the original
-// goes as long as it fits the limit.
+// A photo picked from the gallery or the camera, made ready to send. The
+// same compressed file is read by the API's photo reader right away and
+// uploaded with the product when it's saved, so it's made once, here:
+// JPEG, at most 2048 px on the longest side (the model's "high" detail
+// caps images there anyway), about 900 KB (sharp, quick on mobile data).
+// Re-encoding also drops EXIF, GPS included. Only a JPEG already that
+// small goes as it is. When the browser can't decode or encode (old
+// engine, unusual image), the original goes if it fits the API's 5 MB.
 
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024
 export const MAX_PHOTOS = 8
-export const RESIZE_ABOVE_BYTES = 1024 * 1024
+/** What a prepared photo aims for. */
+export const TARGET_PHOTO_BYTES = 900 * 1024
 export const MAX_PHOTO_EDGE = 2048
+/** JPEG qualities tried in order; the last is the floor. */
+export const JPEG_QUALITIES: readonly number[] = [0.85, 0.77, 0.69, 0.6]
+/** Each further step down in size, at the floor quality. */
+const SHRINK_FACTOR = 0.8
+/** Below this a product's label stops being legible: stop shrinking. */
+const MIN_PHOTO_EDGE = 640
 export const ACCEPTED_PHOTO_TYPES: readonly string[] = [
   "image/jpeg",
   "image/png",
   "image/webp",
 ]
 
-/** Scales an image down to fit `maxEdge` (px) and encodes it as JPEG. */
-export type PhotoResizer = (file: Blob, maxEdge: number) => Promise<Blob>
+/** A decoded image, upright, that can be encoded as JPEG at any size. */
+export type DecodedPhoto = {
+  width: number
+  height: number
+  /** JPEG at `quality` (0–1), scaled down to fit `maxEdge` px. */
+  encode: (maxEdge: number, quality: number) => Promise<Blob>
+  close: () => void
+}
+
+/** Decodes a picked file; the browser's is `decodeOnCanvas`, tests inject one. */
+export type PhotoDecoder = (file: Blob) => Promise<DecodedPhoto>
 
 export type PreparedPhoto =
   | { ok: true; blob: Blob }
@@ -47,29 +65,68 @@ function tooLarge(name: string): PreparedPhoto {
   }
 }
 
-async function shrink(
-  file: File,
-  resize: PhotoResizer
-): Promise<PreparedPhoto> {
-  try {
-    const blob = await resize(file, MAX_PHOTO_EDGE)
-    if (blob.size <= MAX_PHOTO_BYTES) return { ok: true, blob }
-  } catch {
-    // Couldn't decode or encode here: fall back to the original below.
-  }
-  return file.size <= MAX_PHOTO_BYTES
-    ? { ok: true, blob: file }
-    : tooLarge(file.name)
+/** A JPEG already within size and pixels: re-encoding would only lose detail. */
+function alreadyPrepared(file: File, photo: DecodedPhoto): boolean {
+  return (
+    file.type === "image/jpeg" &&
+    file.size <= TARGET_PHOTO_BYTES &&
+    Math.max(photo.width, photo.height) <= MAX_PHOTO_EDGE
+  )
 }
 
 /**
- * Checks the type and makes big photos small enough to upload.
+ * Steps the JPEG quality down until the photo fits `TARGET_PHOTO_BYTES`;
+ * at the floor quality, scales it down further. Returns the last attempt
+ * even when it's still over (the upload limit is 5 MB, not 900 KB).
+ *
+ * @example const blob = await compress(await decodeOnCanvas(file))
+ */
+export async function compress(photo: DecodedPhoto): Promise<Blob> {
+  let edge = Math.min(MAX_PHOTO_EDGE, Math.max(photo.width, photo.height))
+  let last: Blob | null = null
+  for (const quality of JPEG_QUALITIES) {
+    last = await photo.encode(edge, quality)
+    if (last.size <= TARGET_PHOTO_BYTES) return last
+  }
+  const floor = JPEG_QUALITIES[JPEG_QUALITIES.length - 1] ?? 0.6
+  while (last && edge * SHRINK_FACTOR >= MIN_PHOTO_EDGE) {
+    edge = Math.round(edge * SHRINK_FACTOR)
+    last = await photo.encode(edge, floor)
+    if (last.size <= TARGET_PHOTO_BYTES) return last
+  }
+  if (!last) throw new Error("no JPEG quality to try")
+  return last
+}
+
+async function reencode(
+  file: File,
+  decode: PhotoDecoder
+): Promise<Blob | null> {
+  let photo: DecodedPhoto
+  try {
+    photo = await decode(file)
+  } catch {
+    return null
+  }
+  try {
+    if (alreadyPrepared(file, photo)) return file
+    return await compress(photo)
+  } catch {
+    return null
+  } finally {
+    photo.close()
+  }
+}
+
+/**
+ * Checks the type and makes the photo small and upright for both the
+ * reading and the upload.
  *
  * @example const prepared = await preparePhoto(file); if (!prepared.ok) show(prepared.message)
  */
 export async function preparePhoto(
   file: File,
-  resize: PhotoResizer = resizeOnCanvas
+  decode: PhotoDecoder = decodeOnCanvas
 ): Promise<PreparedPhoto> {
   if (!ACCEPTED_PHOTO_TYPES.includes(file.type)) {
     return {
@@ -77,38 +134,54 @@ export async function preparePhoto(
       message: `A foto ${file.name} não está em um formato aceito. Use JPEG, PNG ou WebP.`,
     }
   }
-  if (file.size <= RESIZE_ABOVE_BYTES) return { ok: true, blob: file }
-  return shrink(file, resize)
+  const blob = await reencode(file, decode)
+  if (blob && blob.size <= MAX_PHOTO_BYTES) return { ok: true, blob }
+  // Couldn't decode or encode here: the original, if the API takes it.
+  return file.size <= MAX_PHOTO_BYTES
+    ? { ok: true, blob: file }
+    : tooLarge(file.name)
+}
+
+function canvasJpeg(
+  bitmap: ImageBitmap,
+  maxEdge: number,
+  quality: number
+): Promise<Blob> {
+  const size = fitWithin(bitmap.width, bitmap.height, maxEdge)
+  const canvas = document.createElement("canvas")
+  canvas.width = size.width
+  canvas.height = size.height
+  const context = canvas.getContext("2d")
+  if (!context) return Promise.reject(new Error("no 2d canvas context"))
+  // JPEG has no transparency: a PNG's clear pixels would turn black.
+  context.fillStyle = "#fff"
+  context.fillRect(0, 0, size.width, size.height)
+  context.drawImage(bitmap, 0, 0, size.width, size.height)
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("toBlob gave null"))),
+      "image/jpeg",
+      quality
+    )
+  )
 }
 
 /**
- * The browser's resizer: decode (respecting the camera's rotation), draw on
- * a canvas at the fitted size, encode as JPEG 85%. Throws where the browser
- * lacks `createImageBitmap` or canvas encoding (jsdom in tests).
+ * The browser's decoder: `createImageBitmap` applying the camera's EXIF
+ * rotation, then a canvas per encode. Throws where the browser lacks
+ * `createImageBitmap` (jsdom in tests).
  */
-export async function resizeOnCanvas(
-  file: Blob,
-  maxEdge: number
-): Promise<Blob> {
+export async function decodeOnCanvas(file: Blob): Promise<DecodedPhoto> {
   if (typeof createImageBitmap !== "function") {
     throw new Error("createImageBitmap is not available")
   }
   const bitmap = await createImageBitmap(file, {
     imageOrientation: "from-image",
   })
-  const size = fitWithin(bitmap.width, bitmap.height, maxEdge)
-  const canvas = document.createElement("canvas")
-  canvas.width = size.width
-  canvas.height = size.height
-  const context = canvas.getContext("2d")
-  if (!context) throw new Error("no 2d canvas context")
-  context.drawImage(bitmap, 0, 0, size.width, size.height)
-  bitmap.close()
-  return new Promise((resolve, reject) =>
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error("toBlob gave null"))),
-      "image/jpeg",
-      0.85
-    )
-  )
+  return {
+    width: bitmap.width,
+    height: bitmap.height,
+    encode: (maxEdge, quality) => canvasJpeg(bitmap, maxEdge, quality),
+    close: () => bitmap.close(),
+  }
 }
