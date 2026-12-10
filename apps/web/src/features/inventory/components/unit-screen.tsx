@@ -77,6 +77,7 @@ const MOVEMENT_WORDS: Record<Movement["kind"], string> = {
   returned: "Devolução",
   transferred_out: "Saiu em transferência",
   transferred_in: "Chegou por transferência",
+  transfer_returned: "Voltou de transferência",
   sold: "Venda",
   count_adjusted: "Ajuste de contagem",
 }

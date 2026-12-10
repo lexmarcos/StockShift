@@ -70,7 +70,8 @@ pub(crate) fn reason_view(raw: &str) -> Inventory<WriteOffReason> {
     Ok(reason.into())
 }
 
-fn corrupt(what: &str, value: &str) -> InventoryError {
+/// A stored value outside its CHECK: the database and this code disagree.
+pub(crate) fn corrupt(what: &str, value: &str) -> InventoryError {
     InventoryError::Db(DbError::Corrupt(format!(
         "unknown {what} {value:?} in the database"
     )))
@@ -92,6 +93,7 @@ fn movement_kind(raw: &str) -> Inventory<MovementKind> {
         "written_off" => MovementKind::WrittenOff,
         "transferred_out" => MovementKind::TransferredOut,
         "transferred_in" => MovementKind::TransferredIn,
+        "transfer_returned" => MovementKind::TransferReturned,
         "sold" => MovementKind::Sold,
         "returned" => MovementKind::Returned,
         "count_adjusted" => MovementKind::CountAdjusted,

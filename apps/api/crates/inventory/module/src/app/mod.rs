@@ -4,6 +4,9 @@
 //! every statement to the caller's stores, and Rust only turns "not
 //! visible" into a 404.
 
+pub(crate) mod count_read;
+pub(crate) mod count_views;
+pub(crate) mod counts;
 pub(crate) mod cursor;
 pub(crate) mod entries;
 pub(crate) mod error;
@@ -11,6 +14,10 @@ pub(crate) mod prices;
 pub(crate) mod refs;
 pub(crate) mod stock;
 pub(crate) mod stores;
+pub(crate) mod transfer_read;
+pub(crate) mod transfer_views;
+pub(crate) mod transfers;
+pub(crate) mod unit_locks;
 pub(crate) mod units;
 pub(crate) mod views;
 pub(crate) mod write_offs;

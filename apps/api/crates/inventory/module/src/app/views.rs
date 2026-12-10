@@ -123,6 +123,8 @@ pub enum MovementKind {
     WrittenOff,
     TransferredOut,
     TransferredIn,
+    /// Back at the origin: its transfer was completed with `return`.
+    TransferReturned,
     Sold,
     Returned,
     CountAdjusted,
@@ -217,6 +219,8 @@ pub struct StoreStock {
     pub sale_price_cents: i64,
     pub overridden: bool,
     pub in_stock: i64,
+    /// Units of open transfers on their way here (not in `in_stock`).
+    pub in_transit: i64,
     /// Lots with units in stock here, by expiry (no expiry last).
     pub lots: Vec<LotStock>,
 }
@@ -233,12 +237,16 @@ pub struct VariantStock {
 pub struct StoreCount {
     pub store_id: Uuid,
     pub in_stock: i64,
+    /// On their way to this store (not in `in_stock`).
+    pub in_transit: i64,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct OverviewItem {
     pub variant: VariantRef,
     pub in_stock: i64,
+    /// On their way to the caller's stores (not in `in_stock`).
+    pub in_transit: i64,
     /// Earliest expiry among its units in stock (in the filtered stores).
     #[serde(serialize_with = "calendar_date::serialize")]
     #[schema(value_type = Option<String>, format = Date, example = "2027-03-31")]

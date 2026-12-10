@@ -23,6 +23,8 @@ pub mod catalog;
 pub mod client;
 /// Stores, entries and write-offs through the API; inventory fakes.
 pub mod inventory;
+/// Transfers and counts through the API; one operator per store.
+pub mod moves;
 /// Photo uploads and a named in-memory photo storage fake.
 pub mod photos;
 /// Multi-member companies built through the management API.

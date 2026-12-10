@@ -1,6 +1,6 @@
 //! The unit life cycle, the movement history and the archived-store rule
 //! (migration 0014) hold for direct SQL as the app role; each test tries to
-//! break one.
+//! break one. The change-by-change mirror of the guard is in unit_changes.rs.
 
 #![allow(
     clippy::unwrap_used,
@@ -10,7 +10,6 @@
 
 use std::time::Duration;
 
-use inventory_domain::UnitStatus;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -46,57 +45,6 @@ fn set_status(code: &str, status: &str) -> String {
         "store_id"
     };
     format!("UPDATE units SET status = '{status}', store_id = {store} WHERE code = '{code}'")
-}
-
-/// Every pair of statuses: the trigger allows exactly the edges
-/// `UnitStatus::change_to` allows (written-off rows get their write-off).
-/// As the superuser (with an acting user): the guard binds every role, and
-/// the app role's store policy can't hold an in-transit unit until phase B.
-#[sqlx::test(migrations = "../../../migrations")]
-async fn the_trigger_and_the_domain_agree_on_every_transition(pool: PgPool) {
-    let shop = stocked(&pool, &[code(1)]).await;
-    let natal = shop.natal;
-    for from in UnitStatus::ALL {
-        for to in UnitStatus::ALL {
-            let mut tx = as_superuser(&pool, &shop.acme).await;
-            let ready = reach(&mut tx, from, natal).await;
-            let sql = transition_sql(to, natal, &mut tx).await;
-            let changed = run(&mut tx, &sql).await;
-            let allowed = from.change_to(to).is_ok();
-            assert!(ready.is_ok(), "{from}: {ready:?}");
-            assert_eq!(changed.is_ok(), allowed, "{from} -> {to}: {changed:?}");
-            if let Err(error) = changed {
-                assert_eq!(code_of(&error), "SSUNT", "{from} -> {to}");
-            }
-        }
-    }
-}
-
-/// Brings the unit from in_stock to `status` along allowed edges.
-async fn reach(tx: &mut Tx, status: UnitStatus, store: Uuid) -> Result<(), sqlx::Error> {
-    match status {
-        UnitStatus::InStock => Ok(()),
-        other => {
-            let sql = transition_sql(other, store, tx).await;
-            run(tx, &sql).await
-        }
-    }
-}
-
-async fn transition_sql(to: UnitStatus, store: Uuid, tx: &mut Tx) -> String {
-    let unit = code(1);
-    match to {
-        UnitStatus::WrittenOff => {
-            let write_off = write_off_in(tx, store).await.unwrap();
-            format!(
-                "UPDATE units SET status = 'written_off', write_off_id = '{write_off}' WHERE code = '{unit}'"
-            )
-        }
-        UnitStatus::InStock => format!(
-            "UPDATE units SET status = 'in_stock', store_id = '{store}' WHERE code = '{unit}'"
-        ),
-        other => set_status(&unit, other.as_str()),
-    }
 }
 
 #[sqlx::test(migrations = "../../../migrations")]

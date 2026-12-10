@@ -290,6 +290,8 @@ export class InventoryStockRoutes {
           sale_price_cents: this.store.effectivePrice(store.id, variantId),
           overridden: this.store.prices.has(`${store.id}:${variantId}`),
           in_stock: units.length,
+          // No transfers in the fake yet: nothing is ever on its way.
+          in_transit: 0,
           lots,
         }
       })
@@ -352,10 +354,12 @@ export class InventoryStockRoutes {
     return {
       variant: variant.ref,
       in_stock: mine.length,
+      in_transit: 0,
       next_expiry: next,
       stores: storeIds.map((id) => ({
         store_id: id,
         in_stock: mine.filter((u) => u.storeId === id).length,
+        in_transit: 0,
       })),
     }
   }

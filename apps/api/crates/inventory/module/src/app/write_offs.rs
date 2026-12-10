@@ -3,20 +3,18 @@
 //! isn't in stock in the write-off's store (unit guard + foreign key,
 //! 0014); Rust only explains which unit and why.
 
-use inventory_domain::{UnitStatus, parse_write_off};
+use inventory_domain::{UnitChange, parse_write_off};
 use platform::db::TenantTx;
 use uuid::Uuid;
 
 use super::entries::{Outcome, StockProof};
 use super::error::{Inventory, InventoryError};
 use super::stores::require_store;
+use super::unit_locks::{Taking, explain, lock_units};
 use super::units::reason_view;
 use super::views::{WriteOff, WrittenOffUnit};
 use super::{InventoryDeps, begin};
-use crate::infra::write_offs::{self, LockedUnit};
-
-const UNIT_TRANSITION: &str = "SSUNT";
-const WRITE_OFF_STORE_FKEY: &str = "units_write_off_store_fkey";
+use crate::infra::write_offs;
 
 pub(crate) struct NewWriteOff<'a> {
     pub store_id: Uuid,
@@ -43,21 +41,15 @@ pub(crate) async fn create_write_off(
     if !write_offs::insert(tx.conn(), proof.context().tenant_id(), header, details).await? {
         return replay(tx, input.idempotency_key).await;
     }
-    let codes: Vec<String> = request
-        .codes
-        .iter()
-        .map(|code| code.as_str().to_owned())
-        .collect();
-    let locked = write_offs::lock_units(tx.conn(), &codes).await?;
-    if let Some(missing) = codes
-        .iter()
-        .find(|code| !locked.iter().any(|unit| &unit.code == *code))
-    {
-        return Err(InventoryError::not_found("unit", missing));
-    }
+    let taking = Taking {
+        change: UnitChange::WriteOff,
+        action: "written off",
+        store: input.store_id,
+    };
+    let locked = lock_units(&mut tx, &request.codes, taking).await?;
     let ids: Vec<Uuid> = locked.iter().map(|unit| unit.id).collect();
     if let Err(error) = write_offs::take_units(tx.conn(), id, &ids).await {
-        return Err(explain(error, &locked, input.store_id));
+        return Err(explain(error, &locked, taking));
     }
     let view = view(&mut tx, id).await?;
     tx.commit().await?;
@@ -85,33 +77,5 @@ async fn view(tx: &mut TenantTx, id: Uuid) -> Inventory<WriteOff> {
         id,
         reason: reason_view(&reason)?,
         units,
-    })
-}
-
-/// Turns the database's refusal into "unit X: why". Anything else, or a
-/// refusal no locked unit explains, passes through unchanged.
-fn explain(error: sqlx::Error, locked: &[LockedUnit], store: Uuid) -> InventoryError {
-    let refused = error.as_database_error().is_some_and(|db| {
-        db.code().as_deref() == Some(UNIT_TRANSITION)
-            || db.constraint() == Some(WRITE_OFF_STORE_FKEY)
-    });
-    if !refused {
-        return error.into();
-    }
-    locked
-        .iter()
-        .find_map(|unit| why_unavailable(unit, store))
-        .unwrap_or_else(|| error.into())
-}
-
-fn why_unavailable(unit: &LockedUnit, store: Uuid) -> Option<InventoryError> {
-    let why = match UnitStatus::parse(&unit.status).map(UnitStatus::write_off) {
-        Ok(Err(unavailable)) => unavailable.to_string(),
-        Ok(Ok(_)) if unit.store_id != Some(store) => "in another store".to_owned(),
-        _ => return None,
-    };
-    Some(InventoryError::UnitUnavailable {
-        code: unit.code.clone(),
-        why,
     })
 }

@@ -2409,6 +2409,396 @@
         }
       }
     },
+    "/stock/counts": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Counts of the caller's stores, newest first, 30 per page.",
+        "operationId": "list_counts",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CountStatus"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` from the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Opens a count in a store; one open count per store.",
+        "operationId": "create_count",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "This idempotency key's count, created before",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Count"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Count"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing stock.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The store already has an open count (names it), is archived, or the key is another's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stock/counts/{id}": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "A count with what is missing and what was scanned but not expected.\nOpen: compared with the store's stock now; closed: as it closed.",
+        "operationId": "show_count",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Count"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stock/counts/{id}/close": {
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Closes the count and applies the decision; the count becomes read-only.",
+        "operationId": "close_count",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseCountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Count"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing stock.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stock/counts/{id}/scans": {
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Records scanned units (also units of other stores: they are reported).",
+        "operationId": "scan_units",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanUnitsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountProgress"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing stock.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown count, or a code the company doesn't have",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The count is closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Malformed code or wrong check character",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/stock/entries": {
       "get": {
         "tags": [
@@ -2680,6 +3070,430 @@
           },
           "404": {
             "description": "Unknown store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stock/transfer-destinations": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Every active store of the company, by name: where a transfer may go,\nincluding stores the caller can't access.",
+        "operationId": "transfer_destinations",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StoreRef"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stock/transfers": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Transfers from or to the caller's stores, newest first, 30 per page.",
+        "operationId": "list_transfers",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "description": "Transfers from or to this store (one the caller can access).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TransferStatus"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` from the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Sends units from a store to another: they leave stock (in transit)\nuntil the destination receives them.",
+        "operationId": "create_transfer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTransferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "This idempotency key's transfer, created before",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transfer"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transfer"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing stock.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown origin (or one the caller can't access), destination or unit code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A unit isn't in stock at the origin (names it and why), a store is archived, or the key belongs to a transfer the caller can't see",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Same store on both sides, bad codes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stock/transfers/{id}": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "A transfer with every unit and where it stands.",
+        "operationId": "show_transfer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transfer"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, or neither side is the caller's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stock/transfers/{id}/complete": {
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Closes the transfer, settling what never arrived.",
+        "operationId": "complete_transfer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteTransferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transfer"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing stock.manage, or the caller isn't at the destination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already completed, or the origin archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Units still in transit and no `missing`, or an unknown value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stock/transfers/{id}/receive": {
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Confirms units arrived at the destination: they enter stock there.",
+        "operationId": "receive_units",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiveUnitsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transfer"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing stock.manage, or the caller isn't at the destination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Transfer completed, a code not in this transfer (names it), or the destination archived",
             "content": {
               "application/json": {
                 "schema": {
@@ -4218,6 +5032,273 @@
           }
         }
       },
+      "CloseCountRequest": {
+        "type": "object",
+        "required": [
+          "missing",
+          "bring_here"
+        ],
+        "properties": {
+          "bring_here": {
+            "type": "boolean",
+            "description": "Move scanned units in stock in another store the caller can access\ninto this one; units of other stores are only reported."
+          },
+          "missing": {
+            "$ref": "#/components/schemas/CountMissingView",
+            "description": "Expected units not scanned: written off as lost, or kept."
+          }
+        }
+      },
+      "CompleteTransferRequest": {
+        "type": "object",
+        "properties": {
+          "missing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TransferMissingView",
+                "description": "What happens to units still in transit: back in stock at the origin\n(`return`) or written off there as lost (`lost`). May be omitted\nwhen nothing is left in transit."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Count": {
+        "type": "object",
+        "required": [
+          "id",
+          "store",
+          "status",
+          "created_at",
+          "created_by",
+          "scanned_count",
+          "expected_count",
+          "missing",
+          "unexpected"
+        ],
+        "properties": {
+          "closed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "closed_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CountClosingView",
+                "description": "`null` while open."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "expected_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Units in stock in the store: now while open, at closing once closed."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitLine"
+            },
+            "description": "Expected and not scanned, by code."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scanned_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Distinct units scanned."
+          },
+          "status": {
+            "$ref": "#/components/schemas/CountStatus"
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreRef"
+          },
+          "unexpected": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnexpectedUnit"
+            },
+            "description": "Scanned and not expected, by code."
+          }
+        }
+      },
+      "CountClosingView": {
+        "type": "object",
+        "description": "What the closer decided.",
+        "required": [
+          "missing",
+          "bring_here"
+        ],
+        "properties": {
+          "bring_here": {
+            "type": "boolean"
+          },
+          "missing": {
+            "$ref": "#/components/schemas/CountMissingView"
+          }
+        }
+      },
+      "CountMissingView": {
+        "type": "string",
+        "enum": [
+          "write_off",
+          "keep"
+        ]
+      },
+      "CountPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountSummary"
+            },
+            "description": "Newest first."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CountProgress": {
+        "type": "object",
+        "required": [
+          "scanned_count",
+          "expected_count",
+          "missing_count",
+          "unexpected_count",
+          "scanned"
+        ],
+        "properties": {
+          "expected_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "missing_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "scanned": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScannedUnit"
+            },
+            "description": "The units of this request, in the order sent."
+          },
+          "scanned_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unexpected_count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CountStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "closed"
+        ]
+      },
+      "CountSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "store",
+          "status",
+          "created_at",
+          "created_by",
+          "scanned_count"
+        ],
+        "properties": {
+          "closed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "closed_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scanned_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CountStatus"
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreRef"
+          }
+        }
+      },
       "CreateCategoryRequest": {
         "type": "object",
         "required": [
@@ -4234,6 +5315,30 @@
             ],
             "format": "uuid",
             "description": "A top-level category; omit for a top-level one."
+          }
+        }
+      },
+      "CreateCountRequest": {
+        "type": "object",
+        "required": [
+          "store_id",
+          "idempotency_key"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A fresh UUID per count, reused on retries."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "store_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -4330,6 +5435,45 @@
               "type": "string"
             },
             "description": "Permission codes from `GET /permissions`."
+          }
+        }
+      },
+      "CreateTransferRequest": {
+        "type": "object",
+        "required": [
+          "idempotency_key",
+          "from_store_id",
+          "to_store_id",
+          "unit_codes"
+        ],
+        "properties": {
+          "from_store_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A store the caller can access; every unit must be in stock there."
+          },
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A fresh UUID per transfer, reused on retries: the same key again\nreturns the transfer it created (200), never a second one."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "to_store_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Any active store of the company (see `/stock/transfer-destinations`)."
+          },
+          "unit_codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1..200 codes, bare or `SS1:`-prefixed."
           }
         }
       },
@@ -4789,6 +5933,7 @@
           "written_off",
           "transferred_out",
           "transferred_in",
+          "transfer_returned",
           "sold",
           "returned",
           "count_adjusted"
@@ -4876,12 +6021,18 @@
         "required": [
           "variant",
           "in_stock",
+          "in_transit",
           "stores"
         ],
         "properties": {
           "in_stock": {
             "type": "integer",
             "format": "int64"
+          },
+          "in_transit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "On their way to the caller's stores (not in `in_stock`)."
           },
           "next_expiry": {
             "type": [
@@ -5225,6 +6376,21 @@
         "format": "password",
         "description": "A password as it arrives in a request body, before the policy check.\nRequest DTOs use this instead of `String`, so deriving `Debug` on a DTO\ncan't leak it."
       },
+      "ReceiveUnitsRequest": {
+        "type": "object",
+        "required": [
+          "unit_codes"
+        ],
+        "properties": {
+          "unit_codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1..200 codes of this transfer; codes already received are ignored."
+          }
+        }
+      },
       "ReferenceKind": {
         "type": "string",
         "enum": [
@@ -5307,6 +6473,49 @@
           }
         }
       },
+      "ScanUnitsRequest": {
+        "type": "object",
+        "required": [
+          "unit_codes"
+        ],
+        "properties": {
+          "unit_codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1..200 codes, bare or `SS1:`-prefixed; a code scanned before is ignored."
+          }
+        }
+      },
+      "ScannedUnit": {
+        "type": "object",
+        "description": "One unit of a scan request, as the count sees it.",
+        "required": [
+          "unit",
+          "expected"
+        ],
+        "properties": {
+          "expected": {
+            "type": "boolean",
+            "description": "In stock in this store, as expected."
+          },
+          "unit": {
+            "$ref": "#/components/schemas/UnitLine"
+          },
+          "why": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnexpectedWhy",
+                "description": "Why not, when not expected."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "SignupRequest": {
         "type": "object",
         "required": [
@@ -5360,12 +6569,18 @@
         "type": "object",
         "required": [
           "store_id",
-          "in_stock"
+          "in_stock",
+          "in_transit"
         ],
         "properties": {
           "in_stock": {
             "type": "integer",
             "format": "int64"
+          },
+          "in_transit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "On their way to this store (not in `in_stock`)."
           },
           "store_id": {
             "type": "string",
@@ -5462,12 +6677,18 @@
           "sale_price_cents",
           "overridden",
           "in_stock",
+          "in_transit",
           "lots"
         ],
         "properties": {
           "in_stock": {
             "type": "integer",
             "format": "int64"
+          },
+          "in_transit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Units of open transfers on their way here (not in `in_stock`)."
           },
           "lots": {
             "type": "array",
@@ -5531,6 +6752,273 @@
           }
         }
       },
+      "Transfer": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "from_store",
+          "to_store",
+          "created_at",
+          "created_by",
+          "units"
+        ],
+        "properties": {
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completed_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "from_store": {
+            "$ref": "#/components/schemas/StoreRef"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "missing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TransferMissingView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/TransferStatus"
+          },
+          "to_store": {
+            "$ref": "#/components/schemas/StoreRef"
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferUnit"
+            },
+            "description": "By code."
+          }
+        }
+      },
+      "TransferMissingView": {
+        "type": "string",
+        "description": "What a completion did with the units still in transit.",
+        "enum": [
+          "return",
+          "lost"
+        ]
+      },
+      "TransferPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferSummary"
+            },
+            "description": "Newest first."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "TransferStatus": {
+        "type": "string",
+        "enum": [
+          "in_transit",
+          "completed"
+        ]
+      },
+      "TransferSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "from_store",
+          "to_store",
+          "created_at",
+          "created_by",
+          "units"
+        ],
+        "properties": {
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completed_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "from_store": {
+            "$ref": "#/components/schemas/StoreRef"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "missing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TransferMissingView",
+                "description": "Set when completed with units still in transit (or when the caller\nsaid it anyway); `null` otherwise."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/TransferStatus"
+          },
+          "to_store": {
+            "$ref": "#/components/schemas/StoreRef"
+          },
+          "units": {
+            "$ref": "#/components/schemas/TransferUnitCounts"
+          }
+        }
+      },
+      "TransferUnit": {
+        "type": "object",
+        "required": [
+          "code",
+          "variant",
+          "lot",
+          "state"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "lot": {
+            "$ref": "#/components/schemas/Lot"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TransferUnitState"
+          },
+          "variant": {
+            "$ref": "#/components/schemas/VariantRef"
+          }
+        }
+      },
+      "TransferUnitCounts": {
+        "type": "object",
+        "description": "Units per state.",
+        "required": [
+          "in_transit",
+          "received",
+          "returned",
+          "lost"
+        ],
+        "properties": {
+          "in_transit": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lost": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "received": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "returned": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TransferUnitState": {
+        "type": "string",
+        "description": "Where one unit of a transfer stands.",
+        "enum": [
+          "in_transit",
+          "received",
+          "returned",
+          "lost"
+        ]
+      },
+      "UnexpectedUnit": {
+        "type": "object",
+        "required": [
+          "unit",
+          "why"
+        ],
+        "properties": {
+          "unit": {
+            "$ref": "#/components/schemas/UnitLine"
+          },
+          "why": {
+            "$ref": "#/components/schemas/UnexpectedWhy"
+          }
+        }
+      },
+      "UnexpectedWhy": {
+        "type": "string",
+        "description": "Why a scanned unit isn't one the store should hold.",
+        "enum": [
+          "other_store",
+          "in_transit",
+          "sold",
+          "written_off"
+        ]
+      },
       "UnitDetail": {
         "type": "object",
         "required": [
@@ -5588,6 +7076,26 @@
                 "type": "null"
               }
             ]
+          },
+          "variant": {
+            "$ref": "#/components/schemas/VariantRef"
+          }
+        }
+      },
+      "UnitLine": {
+        "type": "object",
+        "description": "A unit as a document lists it: code, variant and lot, readable even when\nthe unit itself is in a store the caller can't access.",
+        "required": [
+          "code",
+          "variant",
+          "lot"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "lot": {
+            "$ref": "#/components/schemas/Lot"
           },
           "variant": {
             "$ref": "#/components/schemas/VariantRef"

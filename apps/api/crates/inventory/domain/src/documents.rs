@@ -13,7 +13,9 @@ use crate::code::UnitCode;
 
 pub const MAX_ENTRY_ITEMS: usize = 100;
 pub const MAX_UNITS_PER_ITEM: i64 = 500;
-pub const MAX_WRITE_OFF_UNITS: usize = 200;
+/// Unit codes per request (write-off, transfer, receipt, count scans).
+pub const MAX_UNIT_CODES: usize = 200;
+pub const MAX_WRITE_OFF_UNITS: usize = MAX_UNIT_CODES;
 /// Lot codes: same length as catalog names (`catalog_text_ok(code, 60, false)`).
 pub const MAX_LOT_CODE_CHARS: usize = MAX_NAME_CHARS;
 /// Expiry dates the lots table accepts (CHECK on `expires_on`).
@@ -202,8 +204,31 @@ pub fn parse_write_off(
     reason: &str,
     note: Option<&str>,
 ) -> Result<WriteOffRequest, InventoryRuleError> {
-    if raw_codes.is_empty() || raw_codes.len() > MAX_WRITE_OFF_UNITS {
-        return Err(InventoryRuleError::WriteOffSize {
+    let codes = parse_unit_codes(raw_codes)?;
+    let reason = WriteOffReason::parse(reason)?;
+    let note = parse_note(note)?;
+    if reason == WriteOffReason::Other && note.is_none() {
+        return Err(InventoryRuleError::NoteRequired);
+    }
+    Ok(WriteOffRequest {
+        codes,
+        reason,
+        note,
+    })
+}
+
+/// 1..=200 distinct unit codes, bare or `SS1:`-prefixed, in the order given:
+/// what a write-off, a transfer, a receipt or a count scan sends.
+///
+/// ```
+/// use inventory_domain::parse_unit_codes;
+/// assert_eq!(parse_unit_codes(&["ss1:7k3qx9m"]).unwrap()[0].as_str(), "7K3QX9M");
+/// assert!(parse_unit_codes(&[]).is_err());
+/// assert!(parse_unit_codes(&["7K3QX9M", "SS1:7K3QX9M"]).is_err());
+/// ```
+pub fn parse_unit_codes(raw_codes: &[&str]) -> Result<Vec<UnitCode>, InventoryRuleError> {
+    if raw_codes.is_empty() || raw_codes.len() > MAX_UNIT_CODES {
+        return Err(InventoryRuleError::UnitCodeCount {
             count: raw_codes.len(),
         });
     }
@@ -215,14 +240,5 @@ pub fn parse_write_off(
     if let Some(repeated) = codes.iter().find(|code| !seen.insert(*code)) {
         return Err(InventoryRuleError::RepeatedCode(repeated.to_string()));
     }
-    let reason = WriteOffReason::parse(reason)?;
-    let note = parse_note(note)?;
-    if reason == WriteOffReason::Other && note.is_none() {
-        return Err(InventoryRuleError::NoteRequired);
-    }
-    Ok(WriteOffRequest {
-        codes,
-        reason,
-        note,
-    })
+    Ok(codes)
 }

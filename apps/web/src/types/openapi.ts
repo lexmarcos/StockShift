@@ -547,6 +547,78 @@ export interface paths {
     patch: operations["update_role"]
     trace?: never
   }
+  "/stock/counts": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Counts of the caller's stores, newest first, 30 per page. */
+    get: operations["list_counts"]
+    put?: never
+    /** Opens a count in a store; one open count per store. */
+    post: operations["create_count"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/stock/counts/{id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * A count with what is missing and what was scanned but not expected.
+     *     Open: compared with the store's stock now; closed: as it closed.
+     */
+    get: operations["show_count"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/stock/counts/{id}/close": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Closes the count and applies the decision; the count becomes read-only. */
+    post: operations["close_count"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/stock/counts/{id}/scans": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Records scanned units (also units of other stores: they are reported). */
+    post: operations["scan_units"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/stock/entries": {
     parameters: {
       query?: never
@@ -596,6 +668,98 @@ export interface paths {
     get: operations["overview"]
     put?: never
     post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/stock/transfer-destinations": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Every active store of the company, by name: where a transfer may go,
+     *     including stores the caller can't access.
+     */
+    get: operations["transfer_destinations"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/stock/transfers": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Transfers from or to the caller's stores, newest first, 30 per page. */
+    get: operations["list_transfers"]
+    put?: never
+    /**
+     * Sends units from a store to another: they leave stock (in transit)
+     *     until the destination receives them.
+     */
+    post: operations["create_transfer"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/stock/transfers/{id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** A transfer with every unit and where it stands. */
+    get: operations["show_transfer"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/stock/transfers/{id}/complete": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Closes the transfer, settling what never arrived. */
+    post: operations["complete_transfer"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/stock/transfers/{id}/receive": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Confirms units arrived at the destination: they enter stock there. */
+    post: operations["receive_units"]
     delete?: never
     options?: never
     head?: never
@@ -928,6 +1092,87 @@ export interface components {
       current_password: components["schemas"]["RawPassword"]
       new_password: components["schemas"]["RawPassword"]
     }
+    CloseCountRequest: {
+      /**
+       * @description Move scanned units in stock in another store the caller can access
+       *     into this one; units of other stores are only reported.
+       */
+      bring_here: boolean
+      /** @description Expected units not scanned: written off as lost, or kept. */
+      missing: components["schemas"]["CountMissingView"]
+    }
+    CompleteTransferRequest: {
+      missing?: components["schemas"]["TransferMissingView"] | null
+    }
+    Count: {
+      /** Format: date-time */
+      closed_at?: string | null
+      closed_by?: components["schemas"]["UserRef"] | null
+      closing?: components["schemas"]["CountClosingView"] | null
+      /** Format: date-time */
+      created_at: string
+      created_by: components["schemas"]["UserRef"]
+      /**
+       * Format: int64
+       * @description Units in stock in the store: now while open, at closing once closed.
+       */
+      expected_count: number
+      /** Format: uuid */
+      id: string
+      /** @description Expected and not scanned, by code. */
+      missing: components["schemas"]["UnitLine"][]
+      note?: string | null
+      /**
+       * Format: int64
+       * @description Distinct units scanned.
+       */
+      scanned_count: number
+      status: components["schemas"]["CountStatus"]
+      store: components["schemas"]["StoreRef"]
+      /** @description Scanned and not expected, by code. */
+      unexpected: components["schemas"]["UnexpectedUnit"][]
+    }
+    /** @description What the closer decided. */
+    CountClosingView: {
+      bring_here: boolean
+      missing: components["schemas"]["CountMissingView"]
+    }
+    /** @enum {string} */
+    CountMissingView: "write_off" | "keep"
+    CountPage: {
+      /** @description Newest first. */
+      items: components["schemas"]["CountSummary"][]
+      next_cursor?: string | null
+    }
+    CountProgress: {
+      /** Format: int64 */
+      expected_count: number
+      /** Format: int64 */
+      missing_count: number
+      /** @description The units of this request, in the order sent. */
+      scanned: components["schemas"]["ScannedUnit"][]
+      /** Format: int64 */
+      scanned_count: number
+      /** Format: int64 */
+      unexpected_count: number
+    }
+    /** @enum {string} */
+    CountStatus: "open" | "closed"
+    CountSummary: {
+      /** Format: date-time */
+      closed_at?: string | null
+      closed_by?: components["schemas"]["UserRef"] | null
+      /** Format: date-time */
+      created_at: string
+      created_by: components["schemas"]["UserRef"]
+      /** Format: uuid */
+      id: string
+      note?: string | null
+      /** Format: int64 */
+      scanned_count: number
+      status: components["schemas"]["CountStatus"]
+      store: components["schemas"]["StoreRef"]
+    }
     CreateCategoryRequest: {
       name: string
       /**
@@ -935,6 +1180,16 @@ export interface components {
        * @description A top-level category; omit for a top-level one.
        */
       parent_id?: string | null
+    }
+    CreateCountRequest: {
+      /**
+       * Format: uuid
+       * @description A fresh UUID per count, reused on retries.
+       */
+      idempotency_key: string
+      note?: string | null
+      /** Format: uuid */
+      store_id: string
     }
     CreateEntryRequest: {
       /**
@@ -965,6 +1220,27 @@ export interface components {
       name: string
       /** @description Permission codes from `GET /permissions`. */
       permissions?: string[]
+    }
+    CreateTransferRequest: {
+      /**
+       * Format: uuid
+       * @description A store the caller can access; every unit must be in stock there.
+       */
+      from_store_id: string
+      /**
+       * Format: uuid
+       * @description A fresh UUID per transfer, reused on retries: the same key again
+       *     returns the transfer it created (200), never a second one.
+       */
+      idempotency_key: string
+      note?: string | null
+      /**
+       * Format: uuid
+       * @description Any active store of the company (see `/stock/transfer-destinations`).
+       */
+      to_store_id: string
+      /** @description 1..200 codes, bare or `SS1:`-prefixed. */
+      unit_codes: string[]
     }
     CreateUserRequest: {
       display_name: string
@@ -1117,6 +1393,7 @@ export interface components {
       | "written_off"
       | "transferred_out"
       | "transferred_in"
+      | "transfer_returned"
       | "sold"
       | "returned"
       | "count_adjusted"
@@ -1147,6 +1424,11 @@ export interface components {
     OverviewItem: {
       /** Format: int64 */
       in_stock: number
+      /**
+       * Format: int64
+       * @description On their way to the caller's stores (not in `in_stock`).
+       */
+      in_transit: number
       /**
        * Format: date
        * @description Earliest expiry among its units in stock (in the filtered stores).
@@ -1254,6 +1536,10 @@ export interface components {
      *     can't leak it.
      */
     RawPassword: string
+    ReceiveUnitsRequest: {
+      /** @description 1..200 codes of this transfer; codes already received are ignored. */
+      unit_codes: string[]
+    }
     /** @enum {string} */
     ReferenceKind: "entry" | "write_off" | "transfer" | "sale" | "count"
     /**
@@ -1286,6 +1572,17 @@ export interface components {
        */
       user_count: number
     }
+    ScanUnitsRequest: {
+      /** @description 1..200 codes, bare or `SS1:`-prefixed; a code scanned before is ignored. */
+      unit_codes: string[]
+    }
+    /** @description One unit of a scan request, as the count sees it. */
+    ScannedUnit: {
+      /** @description In stock in this store, as expected. */
+      expected: boolean
+      unit: components["schemas"]["UnitLine"]
+      why?: components["schemas"]["UnexpectedWhy"] | null
+    }
     SignupRequest: {
       company_name: string
       display_name: string
@@ -1306,6 +1603,11 @@ export interface components {
     StoreCount: {
       /** Format: int64 */
       in_stock: number
+      /**
+       * Format: int64
+       * @description On their way to this store (not in `in_stock`).
+       */
+      in_transit: number
       /** Format: uuid */
       store_id: string
     }
@@ -1341,6 +1643,11 @@ export interface components {
     StoreStock: {
       /** Format: int64 */
       in_stock: number
+      /**
+       * Format: int64
+       * @description Units of open transfers on their way here (not in `in_stock`).
+       */
+      in_transit: number
       /** @description Lots with units in stock here, by expiry (no expiry last). */
       lots: components["schemas"]["LotStock"][]
       overridden: boolean
@@ -1365,6 +1672,82 @@ export interface components {
       /** @description Shown only in this response. */
       temporary_password: components["schemas"]["RevealedPassword"]
     }
+    Transfer: {
+      /** Format: date-time */
+      completed_at?: string | null
+      completed_by?: components["schemas"]["UserRef"] | null
+      /** Format: date-time */
+      created_at: string
+      created_by: components["schemas"]["UserRef"]
+      from_store: components["schemas"]["StoreRef"]
+      /** Format: uuid */
+      id: string
+      missing?: components["schemas"]["TransferMissingView"] | null
+      note?: string | null
+      status: components["schemas"]["TransferStatus"]
+      to_store: components["schemas"]["StoreRef"]
+      /** @description By code. */
+      units: components["schemas"]["TransferUnit"][]
+    }
+    /**
+     * @description What a completion did with the units still in transit.
+     * @enum {string}
+     */
+    TransferMissingView: "return" | "lost"
+    TransferPage: {
+      /** @description Newest first. */
+      items: components["schemas"]["TransferSummary"][]
+      next_cursor?: string | null
+    }
+    /** @enum {string} */
+    TransferStatus: "in_transit" | "completed"
+    TransferSummary: {
+      /** Format: date-time */
+      completed_at?: string | null
+      completed_by?: components["schemas"]["UserRef"] | null
+      /** Format: date-time */
+      created_at: string
+      created_by: components["schemas"]["UserRef"]
+      from_store: components["schemas"]["StoreRef"]
+      /** Format: uuid */
+      id: string
+      missing?: components["schemas"]["TransferMissingView"] | null
+      note?: string | null
+      status: components["schemas"]["TransferStatus"]
+      to_store: components["schemas"]["StoreRef"]
+      units: components["schemas"]["TransferUnitCounts"]
+    }
+    TransferUnit: {
+      code: string
+      lot: components["schemas"]["Lot"]
+      state: components["schemas"]["TransferUnitState"]
+      variant: components["schemas"]["VariantRef"]
+    }
+    /** @description Units per state. */
+    TransferUnitCounts: {
+      /** Format: int64 */
+      in_transit: number
+      /** Format: int64 */
+      lost: number
+      /** Format: int64 */
+      received: number
+      /** Format: int64 */
+      returned: number
+    }
+    /**
+     * @description Where one unit of a transfer stands.
+     * @enum {string}
+     */
+    TransferUnitState: "in_transit" | "received" | "returned" | "lost"
+    UnexpectedUnit: {
+      unit: components["schemas"]["UnitLine"]
+      why: components["schemas"]["UnexpectedWhy"]
+    }
+    /**
+     * @description Why a scanned unit isn't one the store should hold.
+     * @enum {string}
+     */
+    UnexpectedWhy: "other_store" | "in_transit" | "sold" | "written_off"
     UnitDetail: {
       code: string
       /** Format: int64 */
@@ -1383,6 +1766,15 @@ export interface components {
       sale_price_cents: number
       status: components["schemas"]["UnitStatusView"]
       store?: components["schemas"]["StoreRef"] | null
+      variant: components["schemas"]["VariantRef"]
+    }
+    /**
+     * @description A unit as a document lists it: code, variant and lot, readable even when
+     *     the unit itself is in a store the caller can't access.
+     */
+    UnitLine: {
+      code: string
+      lot: components["schemas"]["Lot"]
       variant: components["schemas"]["VariantRef"]
     }
     /** @enum {string} */
@@ -3453,6 +3845,304 @@ export interface operations {
       }
     }
   }
+  list_counts: {
+    parameters: {
+      query?: {
+        store_id?: string
+        status?: components["schemas"]["CountStatus"]
+        /** @description `next_cursor` from the previous page. */
+        cursor?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["CountPage"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown store */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  create_count: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateCountRequest"]
+      }
+    }
+    responses: {
+      /** @description This idempotency key's count, created before */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Count"]
+        }
+      }
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Count"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing stock.manage */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown store */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description The store already has an open count (names it), is archived, or the key is another's */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  show_count: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Count"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  close_count: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CloseCountRequest"]
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Count"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing stock.manage */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Already closed */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  scan_units: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ScanUnitsRequest"]
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["CountProgress"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing stock.manage */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown count, or a code the company doesn't have */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description The count is closed */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Malformed code or wrong check character */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
   list_entries: {
     parameters: {
       query?: {
@@ -3652,6 +4342,333 @@ export interface operations {
       }
       /** @description Unknown store */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  transfer_destinations: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["StoreRef"][]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  list_transfers: {
+    parameters: {
+      query?: {
+        /** @description Transfers from or to this store (one the caller can access). */
+        store_id?: string
+        status?: components["schemas"]["TransferStatus"]
+        /** @description `next_cursor` from the previous page. */
+        cursor?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["TransferPage"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown store */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  create_transfer: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateTransferRequest"]
+      }
+    }
+    responses: {
+      /** @description This idempotency key's transfer, created before */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Transfer"]
+        }
+      }
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Transfer"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing stock.manage */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown origin (or one the caller can't access), destination or unit code */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description A unit isn't in stock at the origin (names it and why), a store is archived, or the key belongs to a transfer the caller can't see */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Same store on both sides, bad codes */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  show_transfer: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Transfer"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown, or neither side is the caller's */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  complete_transfer: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CompleteTransferRequest"]
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Transfer"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing stock.manage, or the caller isn't at the destination */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Already completed, or the origin archived */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Units still in transit and no `missing`, or an unknown value */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  receive_units: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReceiveUnitsRequest"]
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Transfer"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing stock.manage, or the caller isn't at the destination */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Transfer completed, a code not in this transfer (names it), or the destination archived */
+      409: {
         headers: {
           [name: string]: unknown
         }

@@ -1,10 +1,15 @@
-//! `/stores/*`, `/users/{id}/stores` and `/stock/*` routes.
+//! `/stores/*`, `/users/{id}/stores` and `/stock/*` routes (entries,
+//! write-offs, views, transfers, counts).
 
+mod counts;
 mod stock;
 mod stores;
+mod transfers;
 
+pub use counts::{CloseCountRequest, CreateCountRequest, ScanUnitsRequest};
 pub use stock::{CreateEntryRequest, CreateWriteOffRequest, EntryItemRequest};
 pub use stores::{MembersRequest, StoreNameRequest, StorePriceRequest};
+pub use transfers::{CompleteTransferRequest, CreateTransferRequest, ReceiveUnitsRequest};
 
 use axum::extract::FromRef;
 use platform::auth::store::AuthStore;
@@ -34,4 +39,16 @@ where
         .routes(routes!(stock::create_write_off))
         .routes(routes!(stock::variant_stock))
         .routes(routes!(stock::overview))
+        .routes(routes!(
+            transfers::create_transfer,
+            transfers::list_transfers
+        ))
+        .routes(routes!(transfers::show_transfer))
+        .routes(routes!(transfers::receive_units))
+        .routes(routes!(transfers::complete_transfer))
+        .routes(routes!(transfers::transfer_destinations))
+        .routes(routes!(counts::create_count, counts::list_counts))
+        .routes(routes!(counts::show_count))
+        .routes(routes!(counts::scan_units))
+        .routes(routes!(counts::close_count))
 }

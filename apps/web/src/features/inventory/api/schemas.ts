@@ -118,6 +118,7 @@ const movementSchema: z.ZodType<Movement> = z.object({
     "written_off",
     "transferred_out",
     "transferred_in",
+    "transfer_returned",
     "sold",
     "returned",
     "count_adjusted",
@@ -157,6 +158,7 @@ export const variantStockSchema: z.ZodType<VariantStock> = z.object({
       sale_price_cents: z.number().int(),
       overridden: z.boolean(),
       in_stock: z.number().int(),
+      in_transit: z.number().int(),
       lots: z.array(
         z.object({
           lot: lotSchema,
@@ -173,9 +175,14 @@ export const stockOverviewPageSchema: z.ZodType<OverviewPage> = z.object({
     z.object({
       variant: variantRefSchema,
       in_stock: z.number().int(),
+      in_transit: z.number().int(),
       next_expiry: isoDate.nullable(),
       stores: z.array(
-        z.object({ store_id: z.string(), in_stock: z.number().int() })
+        z.object({
+          store_id: z.string(),
+          in_stock: z.number().int(),
+          in_transit: z.number().int(),
+        })
       ),
     })
   ),

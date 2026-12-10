@@ -77,7 +77,7 @@ pub struct CreateWriteOffRequest {
     pub note: Option<String>,
 }
 
-fn outcome_status<T>(outcome: Outcome<T>) -> (StatusCode, Json<T>) {
+pub(super) fn outcome_status<T>(outcome: Outcome<T>) -> (StatusCode, Json<T>) {
     match outcome {
         Outcome::Created(value) => (StatusCode::CREATED, Json(value)),
         Outcome::Replayed(value) => (StatusCode::OK, Json(value)),
