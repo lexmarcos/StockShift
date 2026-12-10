@@ -94,7 +94,7 @@ export function PhotoReadingLine({ status }: { status: PhotoReadingStatus }) {
   return (
     <output
       aria-live="polite"
-      className="flex items-center gap-2 text-sm text-muted-foreground empty:hidden"
+      className="flex items-center gap-2 text-sm text-muted-foreground empty:sr-only"
     >
       {status === "reading" && <Spinner />}
       {status !== "idle" && STATUS_TEXT[status]}

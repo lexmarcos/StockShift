@@ -163,6 +163,22 @@ describe.each(DEVICES)("reading the photo on %s", (device) => {
     expect(label).toHaveAccessibleDescription(DOUBTFUL)
   })
 
+  it("clears the error of a field she had left blank once it's filled", async () => {
+    const session = readerSession()
+    session.catalog.photoReader.answer(essencialDuo(session))
+    const app = openCatalog("/produtos/novo", device, session)
+    await app.user.click(await screen.findByLabelText("Nome"))
+    await app.user.tab()
+    expect(await screen.findByText("Informe o nome do produto.")).toBeVisible()
+
+    await addPhoto(app.user)
+
+    expect(await screen.findByDisplayValue("Essencial Duo")).toBeVisible()
+    await waitFor(() =>
+      expect(screen.queryByText("Informe o nome do produto.")).toBeNull()
+    )
+  })
+
   it("names a brand on the package that she hasn't registered", async () => {
     const session = readerSession()
     session.catalog.photoReader.answer({

@@ -1,3 +1,5 @@
+import type { FieldPath } from "react-hook-form"
+
 import type { PhotoReading, ReadingField } from "@/types/api"
 
 import type { ProductFormValues } from "./product-form"
@@ -33,7 +35,10 @@ export const HINT_FIELDS: readonly HintField[] = [
 ]
 
 /** The form path whose edits clear each hint. */
-export const HINT_FIELD_PATHS: Record<HintField, string> = {
+export const HINT_FIELD_PATHS: Record<
+  HintField,
+  FieldPath<ProductFormValues>
+> = {
   name: "name",
   brandId: "brandId",
   categoryId: "categoryId",

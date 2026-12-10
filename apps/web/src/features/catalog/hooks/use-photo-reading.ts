@@ -45,6 +45,19 @@ function writeFill(form: Form, fill: ReadingFill): void {
   }
   if (fill.barcode !== undefined)
     form.setValue("variants.0.barcodes", [{ value: fill.barcode }], set)
+  revalidateFilled(form, fill)
+}
+
+/**
+ * A field she left blank shows "Informe o nome do produto."; once the
+ * reading fills it, that error must go. Only fields already showing an
+ * error are checked again, so filling never raises new ones.
+ */
+function revalidateFilled(form: Form, fill: ReadingFill): void {
+  const stale = HINT_FIELDS.filter((field) => fill.hints[field])
+    .map((field) => HINT_FIELD_PATHS[field])
+    .filter((path) => form.getFieldState(path).invalid)
+  if (stale.length > 0) void form.trigger(stale)
 }
 
 /** The hint whose field `path` is; barcodes and tags answer for their rows. */
