@@ -129,6 +129,7 @@ describe.each(DEVICES)("Vendas (%s)", (device) => {
   it("cancels the whole sale: refunds must add up to what was received, units go back", async () => {
     const { session, natal } = withSales()
     const app = openSales("/vendas/sale-natal", device, session)
+    expect(await screen.findByText("Lucro")).toBeVisible()
     await app.user.click(
       await screen.findByRole("button", { name: "Cancelar venda" })
     )
@@ -176,6 +177,9 @@ describe.each(DEVICES)("Vendas (%s)", (device) => {
     expect(within(cancelled).getByText(`Pix · ${shownBrl(9000)}`)).toBeVisible()
     expect(within(cancelled).getByText(`Pix · ${shownBrl(4980)}`)).toBeVisible()
     expect(screen.getAllByText("Voltou ao estoque")).toHaveLength(2)
+    // A cancelled sale shows no cost or profit, even to the owner.
+    expect(screen.queryByText("Lucro")).toBeNull()
+    expect(screen.queryByText("Custo")).toBeNull()
     expect(session.sales.requestsTo("cancelSale")[0]?.body).toEqual({
       refunds: [
         { method: "pix", amount_cents: 9000 },

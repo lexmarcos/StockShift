@@ -100,7 +100,9 @@ function Money({ sale }: { sale: Sale }) {
         rows={sale.payments.map(paymentWords)}
         empty="Nada a receber: o desconto cobriu a venda toda."
       />
-      {sale.profit_cents !== null && (
+      {/* A cancelled sale made no money: its cost and profit would only
+          mislead (the user's decision, 2026-12-10). */}
+      {sale.status !== "cancelled" && sale.profit_cents !== null && (
         <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-base tabular-nums">
           {sale.cost_cents !== null && (
             <>
@@ -228,7 +230,7 @@ function SaleContent({ sale }: { sale: Sale }) {
 /**
  * One sale: when, where, who sold and who bought, the units (with lot and
  * expiry) and their prices, subtotal, discount, total and payments; the
- * profit only when the API sends it (`costs.view`). A cancelled sale says
+ * profit only when the API sends it (`costs.view`) and the sale stands. A cancelled sale says
  * so first, with the refunds. "Cancelar venda" with `sales.cancel`; "Nova
  * venda" (pinned at the bottom on phones) with `sales.create`.
  *
