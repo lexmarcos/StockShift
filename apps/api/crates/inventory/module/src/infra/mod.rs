@@ -2,10 +2,13 @@
 //! stores). Crate-private: other modules never reach the inventory's
 //! tables. The code source adapter is public only so the server can build it.
 
+pub(crate) mod counts;
+pub(crate) mod directory;
 pub(crate) mod entries;
 pub mod os_codes;
 pub(crate) mod prices;
 pub(crate) mod stock;
 pub(crate) mod stores;
+pub(crate) mod transfers;
 pub(crate) mod units;
 pub(crate) mod write_offs;

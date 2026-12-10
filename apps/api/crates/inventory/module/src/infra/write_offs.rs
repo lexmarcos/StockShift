@@ -71,6 +71,25 @@ pub(crate) async fn lock_units(
     Ok(units.collect())
 }
 
+/// The visible unit with `code`, unlocked: one the caller may read but not
+/// lock (a unit in transit seen from its origin).
+pub(crate) async fn visible_unit(
+    conn: &mut PgConnection,
+    code: &str,
+) -> Inventory<Option<LockedUnit>> {
+    let row: Option<(Uuid, String, String, Option<Uuid>)> =
+        sqlx::query_as("SELECT id, code, status, store_id FROM units WHERE code = $1")
+            .bind(code)
+            .fetch_optional(conn)
+            .await?;
+    Ok(row.map(|(id, code, status, store_id)| LockedUnit {
+        id,
+        code,
+        status,
+        store_id,
+    }))
+}
+
 /// The status change; the unit guard and the write-off store foreign key
 /// (0014) refuse any unit that isn't in stock in the write-off's store.
 pub(crate) async fn take_units(

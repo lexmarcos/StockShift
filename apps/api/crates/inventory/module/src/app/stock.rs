@@ -64,6 +64,7 @@ fn store_stock(row: StoreStockRow, default_price: i64, lots: &[LotStockRow]) -> 
         sale_price_cents: row.price_override.unwrap_or(default_price),
         overridden: row.price_override.is_some(),
         in_stock: row.in_stock,
+        in_transit: row.in_transit,
         lots,
     }
 }
@@ -130,8 +131,10 @@ fn expiring_days(raw: Option<i32>) -> Inventory<Option<i32>> {
 struct Pending {
     variant_id: Uuid,
     in_stock: i64,
+    in_transit: i64,
     next_expiry: Option<Date>,
-    stores: Vec<(Uuid, i64)>,
+    /// (store, in stock, in transit to it)
+    stores: Vec<(Uuid, i64, i64)>,
 }
 
 impl Pending {
@@ -139,10 +142,15 @@ impl Pending {
         let stores = self
             .stores
             .into_iter()
-            .map(|(store_id, in_stock)| StoreCount { store_id, in_stock });
+            .map(|(store_id, in_stock, in_transit)| StoreCount {
+                store_id,
+                in_stock,
+                in_transit,
+            });
         Ok(OverviewItem {
             variant: variants.reference(self.variant_id)?,
             in_stock: self.in_stock,
+            in_transit: self.in_transit,
             next_expiry: self.next_expiry,
             stores: stores.collect(),
         })
@@ -155,12 +163,16 @@ fn group_by_variant(rows: Vec<OverviewRow>) -> BTreeMap<Uuid, Pending> {
         let entry = grouped.entry(row.variant_id).or_insert_with(|| Pending {
             variant_id: row.variant_id,
             in_stock: 0,
+            in_transit: 0,
             next_expiry: None,
             stores: Vec::new(),
         });
         entry.in_stock += row.in_stock;
+        entry.in_transit += row.in_transit;
         entry.next_expiry = earliest(entry.next_expiry, row.next_expiry);
-        entry.stores.push((row.store_id, row.in_stock));
+        entry
+            .stores
+            .push((row.store_id, row.in_stock, row.in_transit));
     }
     grouped
 }

@@ -64,7 +64,8 @@ pub(crate) struct MovementRow {
     pub note: Option<String>,
 }
 
-/// A unit's movements, oldest first.
+/// A unit's movements, oldest first. Store names from the company's
+/// directory: the caller saw the unit move, so they see where it went.
 pub(crate) async fn history(conn: &mut PgConnection, unit: Uuid) -> Inventory<Vec<MovementRow>> {
     let rows = sqlx::query_as(
         "SELECT m.kind, m.at, m.by_user, u.display_name AS by_name,
@@ -72,8 +73,8 @@ pub(crate) async fn history(conn: &mut PgConnection, unit: Uuid) -> Inventory<Ve
                 m.reference_kind, m.reference_id, m.reason, m.note
          FROM unit_movements m
          JOIN users u ON u.tenant_id = m.tenant_id AND u.id = m.by_user
-         LEFT JOIN stores fs ON fs.tenant_id = m.tenant_id AND fs.id = m.from_store
-         LEFT JOIN stores ts ON ts.tenant_id = m.tenant_id AND ts.id = m.to_store
+         LEFT JOIN inventory_store_directory() fs ON fs.id = m.from_store
+         LEFT JOIN inventory_store_directory() ts ON ts.id = m.to_store
          WHERE m.unit_id = $1 ORDER BY m.at, m.id",
     )
     .bind(unit)

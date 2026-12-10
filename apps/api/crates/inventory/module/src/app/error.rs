@@ -15,6 +15,12 @@ const ESCALATION: &str = "SSESC";
 const STORE_STATE: &str = "SSSTA";
 /// Unit status change outside the life cycle.
 const UNIT_TRANSITION: &str = "SSUNT";
+/// Transfer already completed.
+const TRANSFER_STATE: &str = "SSTRF";
+/// Completing with units in transit and no `missing`.
+const TRANSFER_MISSING: &str = "SSTRM";
+/// Count already closed (scan or close).
+const COUNT_STATE: &str = "SSCNT";
 const UNIQUE_VIOLATION: &str = "23505";
 
 #[derive(Debug, thiserror::Error)]
@@ -27,12 +33,26 @@ pub(crate) enum InventoryError {
     Invalid(String),
     #[error("a store with this name already exists (names ignore case)")]
     StoreNameTaken,
-    /// The database refused a stock or store change (SSSTA / SSUNT); its
+    /// The database refused a stock, store, transfer or count change
+    /// (SSSTA / SSUNT / SSTRF / SSCNT); its
     /// message is ours (a RAISE in the migration) and names the row.
     #[error("{0}")]
     StateConflict(String),
-    #[error("unit {code} can't be written off: {why}")]
-    UnitUnavailable { code: String, why: String },
+    /// `action`: "written off", "transferred".
+    #[error("unit {code} can't be {action}: {why}")]
+    UnitUnavailable {
+        code: String,
+        action: &'static str,
+        why: String,
+    },
+    #[error("unit {0} can't be received: it is not part of this transfer")]
+    NotInTransfer(String),
+    /// The transfer is visible (origin) but receiving and completing
+    /// belong to the destination's people.
+    #[error("only people of the destination store {0} can receive or complete this transfer")]
+    NotDestination(String),
+    #[error("store {store} already has an open count {count}; close it first")]
+    CountOpen { store: String, count: uuid::Uuid },
     #[error("idempotency key {0} was already used by another request")]
     KeyReused(uuid::Uuid),
     #[error("{0}")]
@@ -66,7 +86,8 @@ impl From<DbError> for InventoryError {
         };
         match (db.code().as_deref(), db.constraint()) {
             (Some(ESCALATION), _) => Self::Outranked(db.message().to_owned()),
-            (Some(STORE_STATE | UNIT_TRANSITION), _) => {
+            (Some(TRANSFER_MISSING), _) => Self::Invalid(db.message().to_owned()),
+            (Some(STORE_STATE | UNIT_TRANSITION | TRANSFER_STATE | COUNT_STATE), _) => {
                 Self::StateConflict(db.message().to_owned())
             }
             (Some(UNIQUE_VIOLATION), Some("stores_name_key")) => Self::StoreNameTaken,
@@ -100,8 +121,11 @@ impl From<InventoryError> for AppError {
             InventoryError::StoreNameTaken
             | InventoryError::StateConflict(_)
             | InventoryError::UnitUnavailable { .. }
+            | InventoryError::NotInTransfer(_)
+            | InventoryError::CountOpen { .. }
             | InventoryError::KeyReused(_) => Self::Conflict(error.to_string()),
             InventoryError::Outranked(message) => Self::Refused(message),
+            InventoryError::NotDestination(_) => Self::Refused(error.to_string()),
             InventoryError::Internal(cause) => Self::Internal(cause),
             InventoryError::Db(db) => Self::Internal(db.to_string()),
         }

@@ -275,6 +275,52 @@ api GET 200 "/stock/variants/$VARIANT_ID" "$SIGNUP_JAR" \
   || fail "the stock view does not count 1 unit left in the store"
 echo "ok   unit lookup by SS1: code, typo -> 422, write-off once (then 409), stock view counts 1"
 
+# --- transfer: 2 units to a second store, 1 received, the other returned on completion ---
+JANDUIS_ID="$(api POST 201 /stores "$SIGNUP_JAR" "{\"name\":\"Janduís $RUN_ID\"}" | jq -r .id)"
+MOVE_ENTRY="$(api POST 201 /stock/entries "$SIGNUP_JAR" "{\"store_id\":\"$STORE_ID\",
+  \"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\",
+  \"items\":[{\"variant_id\":\"$VARIANT_ID\",\"quantity\":2,\"unit_cost_cents\":7990}]}")"
+mapfile -t MOVE_CODES < <(jq -r '.items[0].unit_codes[]' <<<"$MOVE_ENTRY")
+TRANSFER_ID="$(api POST 201 /stock/transfers "$SIGNUP_JAR" \
+  "{\"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\",\"from_store_id\":\"$STORE_ID\",
+    \"to_store_id\":\"$JANDUIS_ID\",\"unit_codes\":[\"${MOVE_CODES[0]}\",\"${MOVE_CODES[1]}\"]}" \
+  | jq -r 'select(.status == "in_transit" and ([.units[].state] == ["in_transit", "in_transit"])) | .id')"
+[[ -n "$TRANSFER_ID" ]] || fail "the transfer did not put its 2 units in transit"
+api GET 200 "/stock/units/${MOVE_CODES[0]}" "$SIGNUP_JAR" \
+  | jq -e '.status == "in_transit" and .store == null and .history[-1].kind == "transferred_out"' >/dev/null \
+  || fail "a unit in transit is not shown as such"
+api POST 200 "/stock/transfers/$TRANSFER_ID/receive" "$SIGNUP_JAR" "{\"unit_codes\":[\"SS1:${MOVE_CODES[0]}\"]}" \
+  | jq -e '[.units[] | select(.state == "received")] | length == 1' >/dev/null \
+  || fail "receiving 1 unit did not mark it received"
+api POST 200 "/stock/transfers/$TRANSFER_ID/complete" "$SIGNUP_JAR" '{"missing":"return"}' \
+  | jq -e '.status == "completed" and ([.units[].state] | sort) == ["received", "returned"]' >/dev/null \
+  || fail "completing with return did not settle the unit still in transit"
+api POST 409 "/stock/transfers/$TRANSFER_ID/complete" "$SIGNUP_JAR" '{"missing":"lost"}' >/dev/null
+api GET 200 "/stock/units/${MOVE_CODES[0]}" "$SIGNUP_JAR" \
+  | jq -e --arg store "$JANDUIS_ID" '.status == "in_stock" and .store.id == $store
+      and ([.history[].kind] == ["received", "transferred_out", "transferred_in"])' >/dev/null \
+  || fail "the received unit is not in stock at the destination with its history"
+api GET 200 "/stock/units/${MOVE_CODES[1]}" "$SIGNUP_JAR" \
+  | jq -e --arg store "$STORE_ID" '.status == "in_stock" and .store.id == $store
+      and .history[-1].kind == "transfer_returned"' >/dev/null \
+  || fail "the unit never received is not back in stock at the origin"
+echo "ok   transfer of 2 units: 1 received at the destination, 1 back at the origin on completion (then 409)"
+
+# --- count: one scan, close keeping what is missing ---
+COUNT_ID="$(api POST 201 /stock/counts "$SIGNUP_JAR" \
+  "{\"store_id\":\"$STORE_ID\",\"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\"}" | jq -r .id)"
+api POST 200 "/stock/counts/$COUNT_ID/scans" "$SIGNUP_JAR" "{\"unit_codes\":[\"${MOVE_CODES[1]}\"]}" \
+  | jq -e '.scanned_count == 1 and .expected_count == 2 and .missing_count == 1 and .scanned[0].expected' >/dev/null \
+  || fail "the scan was not counted against the 2 units in stock"
+api POST 200 "/stock/counts/$COUNT_ID/close" "$SIGNUP_JAR" '{"missing":"keep","bring_here":false}' \
+  | jq -e --arg code "${UNIT_CODES[0]}" '.status == "closed" and .closing.missing == "keep"
+      and ([.missing[].code] == [$code]) and .unexpected == []' >/dev/null \
+  || fail "closing the count did not record the missing unit"
+api POST 409 "/stock/counts/$COUNT_ID/scans" "$SIGNUP_JAR" "{\"unit_codes\":[\"${UNIT_CODES[0]}\"]}" >/dev/null
+api GET 200 "/stock/units/${UNIT_CODES[0]}" "$SIGNUP_JAR" | jq -e '.status == "in_stock"' >/dev/null \
+  || fail "keep wrote the missing unit off"
+echo "ok   count: 1 scan of 2 expected, closed keeping the missing one (then read-only)"
+
 status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.test' \
   -H 'Content-Type: application/json' -d '{}' "$BASE_URL/auth/login")"
 [[ "$status" == 403 ]] || fail "cross-origin POST /auth/login returned $status, expected 403"

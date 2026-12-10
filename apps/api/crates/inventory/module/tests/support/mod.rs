@@ -253,6 +253,75 @@ pub async fn write_off_in(tx: &mut Tx, store: Uuid) -> Result<Uuid, sqlx::Error>
     Ok(id)
 }
 
+/// An open transfer header from `from` to `to`, inside `tx` (its units are
+/// sent by later statements).
+pub async fn transfer_in(tx: &mut Tx, from: Uuid, to: Uuid) -> Result<Uuid, sqlx::Error> {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO transfers (id, tenant_id, from_store_id, to_store_id, idempotency_key)
+         VALUES ($1, current_tenant_id(), $2, $3, uuidv7())",
+    )
+    .bind(id)
+    .bind(from)
+    .bind(to)
+    .execute(&mut **tx)
+    .await?;
+    Ok(id)
+}
+
+/// The statement a transfer uses to send `code` into `transfer`.
+pub fn send_sql(code: &str, transfer: Uuid) -> String {
+    format!(
+        "UPDATE units SET status = 'in_transit', store_id = NULL, transfer_id = '{transfer}' WHERE code = '{code}'"
+    )
+}
+
+/// An open count of `store`, inside `tx`.
+pub async fn count_in(tx: &mut Tx, store: Uuid) -> Result<Uuid, sqlx::Error> {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO stock_counts (id, tenant_id, store_id, idempotency_key)
+         VALUES ($1, current_tenant_id(), $2, uuidv7())",
+    )
+    .bind(id)
+    .bind(store)
+    .execute(&mut **tx)
+    .await?;
+    Ok(id)
+}
+
+/// The statement a scan uses.
+pub fn scan_sql(count: Uuid, store: Uuid, code: &str) -> String {
+    format!(
+        "INSERT INTO stock_count_scans (tenant_id, count_id, store_id, code)
+         VALUES (current_tenant_id(), '{count}', '{store}', '{code}')"
+    )
+}
+
+/// Returns once `task` waits on a lock (pg_stat_activity, never a sleep);
+/// fails if it finished first.
+pub async fn until_waiting_on_a_lock<T>(pool: &PgPool, task: &tokio::task::JoinHandle<T>) {
+    let waiting = async {
+        loop {
+            let (blocked,): (bool,) = sqlx::query_as(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                 WHERE datname = current_database() AND wait_event_type = 'Lock')",
+            )
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            if blocked || task.is_finished() {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(10), waiting)
+        .await
+        .unwrap();
+    assert!(!task.is_finished(), "the statement must wait for the lock");
+}
+
 /// Runs one statement and returns its error, if any.
 pub async fn run(tx: &mut Tx, sql: &str) -> Result<(), sqlx::Error> {
     sqlx::query(sqlx::AssertSqlSafe(sql.to_owned()))
