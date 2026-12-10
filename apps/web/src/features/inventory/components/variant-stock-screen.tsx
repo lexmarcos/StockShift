@@ -25,8 +25,15 @@ function StoreLabel({ stock, today }: { stock: StoreStock; today: string }) {
     >
       <div className="flex min-h-11 items-center justify-between gap-2">
         <h2 className="text-base font-medium">{stock.store.name}</h2>
-        <span className="text-base tabular-nums">
-          {stock.in_stock > 0 ? unitCount(stock.in_stock) : "Sem estoque"}
+        <span className="flex flex-col items-end gap-0.5 text-right">
+          <span className="text-base tabular-nums">
+            {stock.in_stock > 0 ? unitCount(stock.in_stock) : "Sem estoque"}
+          </span>
+          {stock.in_transit > 0 && (
+            <span className="text-sm text-muted-foreground tabular-nums">
+              +{stock.in_transit} a caminho
+            </span>
+          )}
         </span>
       </div>
       <div className="flex flex-col gap-0.5">

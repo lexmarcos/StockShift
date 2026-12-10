@@ -12,12 +12,18 @@ import { companyToday } from "../utils/expiry"
 import { variantTitle } from "../utils/variant-words"
 import { ExpiryNote } from "./expiry-note"
 
-/** "Natal 8 · Janduís 4", in the stores' order. */
+/**
+ * "Natal 8 · Janduís 4 (+2 a caminho)", in the stores' order: a store with
+ * only units on their way still shows (they aren't in its stock yet).
+ */
 function perStore(item: OverviewItem, stores: readonly Store[]): string {
   return stores
     .map((store) => {
-      const count = item.stores.find((s) => s.store_id === store.id)?.in_stock
-      return count ? `${store.name} ${count}` : null
+      const count = item.stores.find((s) => s.store_id === store.id)
+      if (!count || (count.in_stock === 0 && count.in_transit === 0))
+        return null
+      const coming = count.in_transit ? ` (+${count.in_transit} a caminho)` : ""
+      return `${store.name} ${count.in_stock}${coming}`
     })
     .filter(Boolean)
     .join(" · ")
@@ -50,6 +56,11 @@ function StockRow(props: {
         </span>
         <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
           <span className="text-base tabular-nums">{item.in_stock} un.</span>
+          {item.in_transit > 0 && !split && (
+            <span className="text-sm text-muted-foreground tabular-nums">
+              +{item.in_transit} a caminho
+            </span>
+          )}
           {split && (
             <span className="text-sm text-muted-foreground tabular-nums">
               {split}

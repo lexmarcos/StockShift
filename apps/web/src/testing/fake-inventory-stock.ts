@@ -6,25 +6,16 @@ import {
   addDays,
   expiryProblem,
   foldText,
+  noteOf,
   parseUnitCode,
   textProblem,
-  WRITE_OFF_REASONS,
 } from "@/testing/fake-inventory-rules"
 import type { InventoryStore, StoredUnit } from "@/testing/fake-inventory-store"
-import type {
-  InventoryCall,
-  InventoryRoute,
-} from "@/testing/fake-inventory-types"
+import type { InventoryCall, On } from "@/testing/fake-inventory-types"
+import { STOCK_MANAGE_MISSING } from "@/testing/fake-inventory-write-offs"
 import type { Entry, EntryItemView, Movement } from "@/types/api"
 
-// Entries, units, stock views and write-offs of FakeInventoryApi.
-
-type On = (
-  method: "get" | "post",
-  path: string,
-  route: InventoryRoute,
-  answer: (call: InventoryCall) => Response
-) => HttpHandler
+// Entries, units and stock views of FakeInventoryApi.
 
 /** Units for a test: received in `store` through an entry like any other. */
 export type StockFixture = {
@@ -51,24 +42,7 @@ const entryBody = z.strictObject({
   ),
 })
 
-const writeOffBody = z.strictObject({
-  idempotency_key: z.string(),
-  store_id: z.string(),
-  unit_codes: z.array(z.string()),
-  reason: z.string(),
-  note: z.string().nullable().optional(),
-})
-
 const OVERVIEW_PAGE_SIZE = 30
-
-// Why a unit can't be written off (apps/api inventory domain status.rs).
-const STATUS_CONFLICT: Partial<Record<StoredUnit["status"], string>> = {
-  sold: "already sold",
-  written_off: "already written off",
-  in_transit: "in transit between stores",
-}
-
-const STOCK_MANAGE_MISSING = "missing permission stock.manage"
 
 export class InventoryStockRoutes {
   /** Smaller pages make "Carregar mais" testable. */
@@ -89,7 +63,6 @@ export class InventoryStockRoutes {
         this.variantStock(c)
       ),
       on("get", "/stock/overview", "overview", (c) => this.overview(c)),
-      on("post", "/stock/write-offs", "writeOff", (c) => this.writeOff(c)),
     ]
   }
 
@@ -250,10 +223,8 @@ export class InventoryStockRoutes {
     const parsed = parseUnitCode(raw)
     if (!parsed.ok) return problem(422, parsed.detail)
     const unit = this.store.units.find((u) => u.code === parsed.code)
-    const visible =
-      unit?.storeId != null &&
-      this.store.canAccess(call.me.user_id, unit.storeId)
-    if (!unit || !visible) return problem(404, `unit ${parsed.code} not found`)
+    if (!unit || !this.store.unitVisible(call.me.user_id, unit))
+      return problem(404, `unit ${parsed.code} not found`)
     return HttpResponse.json(this.store.unitView(unit, call.today))
   }
 
@@ -290,8 +261,9 @@ export class InventoryStockRoutes {
           sale_price_cents: this.store.effectivePrice(store.id, variantId),
           overridden: this.store.prices.has(`${store.id}:${variantId}`),
           in_stock: units.length,
-          // No transfers in the fake yet: nothing is ever on its way.
-          in_transit: 0,
+          in_transit: this.headedTo(store.id).filter(
+            (u) => u.variantId === variantId
+          ).length,
           lots,
         }
       })
@@ -304,6 +276,32 @@ export class InventoryStockRoutes {
     )
   }
 
+  /** Units of open transfers on their way to `storeId`. */
+  private headedTo(storeId: string): StoredUnit[] {
+    return this.store.units.filter(
+      (u) => this.store.openTransferOf(u)?.toStoreId === storeId
+    )
+  }
+
+  /**
+   * The API's `placed`: units in stock in her stores, and units in transit
+   * placed at their destination when she reaches it (never in `next_expiry`).
+   */
+  private placed(storeIds: readonly string[]): Placed[] {
+    return storeIds.flatMap((storeId) => [
+      ...this.inStock(storeId).map((unit) => ({
+        unit,
+        storeId,
+        moving: false,
+      })),
+      ...this.headedTo(storeId).map((unit) => ({
+        unit,
+        storeId,
+        moving: true,
+      })),
+    ])
+  }
+
   private overview(call: InventoryCall): Response {
     const storeId = call.query.get("store_id")
     if (storeId && !this.store.canAccess(call.me.user_id, storeId))
@@ -311,11 +309,11 @@ export class InventoryStockRoutes {
     const storeIds = storeId
       ? [storeId]
       : this.store.accessibleStores(call.me.user_id).map((s) => s.id)
-    const units = storeIds.flatMap((id) => this.inStock(id))
+    const units = this.placed(storeIds)
     const within = call.query.get("expiring_within_days")
     const limit = within === null ? null : addDays(call.today, Number(within))
     const search = foldText(call.query.get("search")?.trim() ?? "")
-    const rows = [...new Set(units.map((u) => u.variantId))]
+    const rows = [...new Set(units.map((p) => p.unit.variantId))]
       .map((variantId) => this.overviewRow(variantId, units, limit))
       .filter((row) => row !== null)
       .filter(
@@ -338,135 +336,39 @@ export class InventoryStockRoutes {
 
   private overviewRow(
     variantId: string,
-    units: StoredUnit[],
+    units: readonly Placed[],
     limit: string | null
   ) {
-    const mine = units.filter((u) => u.variantId === variantId)
-    const expiries = mine
-      .map((u) => this.store.lot(u.lotId).expires_on)
+    const mine = units.filter((p) => p.unit.variantId === variantId)
+    const here = mine.filter((p) => !p.moving)
+    const expiries = here
+      .map((p) => this.store.lot(p.unit.lotId).expires_on)
       .filter((d): d is string => d != null)
       .toSorted()
     const next = expiries[0] ?? null
     if (limit !== null && (next === null || next > limit)) return null
     const variant = this.store.variant(variantId)
     if (!variant) return null
-    const storeIds = [...new Set(mine.map((u) => u.storeId ?? ""))]
+    const storeIds = [...new Set(mine.map((p) => p.storeId))]
+    const count = (list: readonly Placed[], id: string) =>
+      list.filter((p) => p.storeId === id).length
+    const moving = mine.filter((p) => p.moving)
     return {
       variant: variant.ref,
-      in_stock: mine.length,
-      in_transit: 0,
+      in_stock: here.length,
+      in_transit: moving.length,
       next_expiry: next,
       stores: storeIds.map((id) => ({
         store_id: id,
-        in_stock: mine.filter((u) => u.storeId === id).length,
-        in_transit: 0,
+        in_stock: count(here, id),
+        in_transit: count(moving, id),
       })),
     }
   }
-
-  // --- write-offs
-
-  private writeOff(call: InventoryCall): Response {
-    if (!call.me.permissions.includes("stock.manage"))
-      return problem(403, STOCK_MANAGE_MISSING)
-    const input = writeOffBody.parse(call.body)
-    const request = writeOffRequest(input)
-    if (typeof request === "string") return problem(422, request)
-    if (!this.store.canAccess(call.me.user_id, input.store_id))
-      return problem(404, `store ${input.store_id} not found`)
-    const repeated = this.store.writeOffKeys.get(input.idempotency_key)
-    if (repeated) return HttpResponse.json(repeated, { status: 200 })
-    const units = this.unitsToWriteOff(call, request.codes, input.store_id)
-    if (units instanceof Response) return units
-    const id = this.store.nextId("write-off")
-    const by = { id: call.me.user_id, display_name: call.me.display_name }
-    for (const unit of units) {
-      unit.status = "written_off"
-      unit.history.push({
-        kind: "written_off",
-        at: `${call.today}T16:00:00Z`,
-        by,
-        from_store: this.store.storeRef(unit.storeId),
-        to_store: null,
-        reference: { kind: "write_off", id },
-        reason: request.reason,
-        note: request.note,
-      })
-    }
-    const answer = {
-      id,
-      reason: request.reason,
-      units: units.map((u) => ({ code: u.code })),
-    }
-    this.store.writeOffKeys.set(input.idempotency_key, answer)
-    return HttpResponse.json(answer, { status: 201 })
-  }
-
-  /** The units, or the API's 404 (first unknown code) / 409 (first by code). */
-  private unitsToWriteOff(
-    call: InventoryCall,
-    codes: string[],
-    storeId: string
-  ): StoredUnit[] | Response {
-    const units: StoredUnit[] = []
-    for (const code of codes) {
-      const unit = this.store.units.find((u) => u.code === code)
-      const visible =
-        unit?.storeId != null &&
-        this.store.canAccess(call.me.user_id, unit.storeId)
-      if (!unit || !visible) return problem(404, `unit ${code} not found`)
-      units.push(unit)
-    }
-    for (const unit of units.toSorted((a, b) => a.code.localeCompare(b.code))) {
-      const why =
-        STATUS_CONFLICT[unit.status] ??
-        (unit.storeId === storeId ? null : "in another store")
-      if (why)
-        return problem(409, `unit ${unit.code} can't be written off: ${why}`)
-    }
-    return units
-  }
 }
 
-type WriteOffRequest = {
-  codes: string[]
-  reason: (typeof WRITE_OFF_REASONS)[number]
-  note: string | null
-}
-
-/** The API's `parse_write_off`, in its order; the 422 detail otherwise. */
-function writeOffRequest(
-  input: z.infer<typeof writeOffBody>
-): WriteOffRequest | string {
-  const count = input.unit_codes.length
-  if (count < 1 || count > 200)
-    return `unit_codes must have between 1 and 200 codes, got ${count}`
-  const codes: string[] = []
-  for (const raw of input.unit_codes) {
-    const parsed = parseUnitCode(raw)
-    if (!parsed.ok) return parsed.detail
-    if (codes.includes(parsed.code))
-      return `unit code ${parsed.code} is listed more than once`
-    codes.push(parsed.code)
-  }
-  const reason = WRITE_OFF_REASONS.find((r) => r === input.reason)
-  if (!reason)
-    return `reason ${JSON.stringify(input.reason)} is unknown, expected damaged, expired, gift, own_use, lost or other`
-  const note = noteOf(input.note)
-  if (typeof note === "object" && note !== null) return note.problem
-  if (reason === "other" && note === null)
-    return 'reason "other" needs a note saying what happened'
-  return { codes, reason, note }
-}
-
-/** A document note: blank = none, at most 500 characters. */
-function noteOf(
-  raw: string | null | undefined
-): string | null | { problem: string } {
-  if (raw == null || raw.trim() === "") return null
-  const invalid = textProblem("note", raw, 500)
-  return invalid ? { problem: invalid } : raw.trim()
-}
+/** A unit counted for a store: in stock there, or on its way there. */
+type Placed = { unit: StoredUnit; storeId: string; moving: boolean }
 
 /** The API's `parse_entry_items` + note; the 422 detail, or null. */
 function entryProblem(input: z.infer<typeof entryBody>): string | null {

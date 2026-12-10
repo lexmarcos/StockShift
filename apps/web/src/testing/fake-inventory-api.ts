@@ -6,17 +6,30 @@ import { apiUrl } from "@/testing/api-url"
 import type { FakeAuthApi } from "@/testing/fake-auth-api"
 import type { FakeCatalogApi } from "@/testing/fake-catalog-api"
 import { createHold, problem, type Hold } from "@/testing/fake-http"
+import {
+  InventoryCountRoutes,
+  type CountFixture,
+} from "@/testing/fake-inventory-counts"
 import { textProblem } from "@/testing/fake-inventory-rules"
 import {
   InventoryStockRoutes,
   type StockFixture,
 } from "@/testing/fake-inventory-stock"
-import { InventoryStore, type Person } from "@/testing/fake-inventory-store"
+import {
+  InventoryStore,
+  type Person,
+  type StoredStore,
+} from "@/testing/fake-inventory-store"
+import {
+  InventoryTransferRoutes,
+  type TransferFixture,
+} from "@/testing/fake-inventory-transfers"
 import type {
   InventoryCall,
   InventoryFailure,
   InventoryRoute,
 } from "@/testing/fake-inventory-types"
+import { InventoryWriteOffRoutes } from "@/testing/fake-inventory-write-offs"
 
 export type { InventoryCall, InventoryFailure, InventoryRoute }
 
@@ -27,14 +40,17 @@ const membersBody = z.strictObject({ user_ids: z.array(z.string()) })
 const priceBody = z.strictObject({ sale_price_cents: z.number() })
 
 /**
- * In-memory stand-in for the inventory API (contract v1, phase A), on the
- * session of a `FakeAuthApi` and the products of a `FakeCatalogApi`. It
- * keeps the contract's rules: store scope (owners reach every store, anyone
- * else only their stores; another store's ids answer 404), `stores.manage`
- * and `stock.manage` on writes, store names unique ignoring case, archive
- * refused while units are in stock, unit codes with a check character (422
- * malformed, 404 unknown), idempotent entries and write-offs, unit status
- * rules (409 naming the unit and why) and "other" needing a note.
+ * In-memory stand-in for the inventory API (contract v1, phases A and B),
+ * on the session of a `FakeAuthApi` and the products of a `FakeCatalogApi`.
+ * It keeps the contract's rules: store scope (owners reach every store,
+ * anyone else only their stores; another store's ids answer 404),
+ * `stores.manage` and `stock.manage` on writes, store names unique ignoring
+ * case, archive refused while units are in stock or a transfer or count is
+ * open, unit codes with a check character (422 malformed, 404 unknown),
+ * idempotent entries, write-offs, transfers and counts, unit status rules
+ * (409 naming the unit and why), "other" needing a note, transfers seen by
+ * both sides and received/completed only by the destination, one open
+ * count per store, and in-transit units counted for their destination.
  *
  * @example
  * const inventory = new FakeInventoryApi(auth, catalog).withStore("Natal", { owner: true })
@@ -51,12 +67,16 @@ export class FakeInventoryApi {
   private readonly holds = new Map<InventoryRoute, Hold>()
   private readonly auth: FakeAuthApi
   private readonly stock: InventoryStockRoutes
+  private readonly transfers: InventoryTransferRoutes
+  private readonly counts: InventoryCountRoutes
   private today: string = companyToday()
 
   constructor(auth: FakeAuthApi, catalog?: FakeCatalogApi) {
     this.auth = auth
     this.store = new InventoryStore(catalog)
     this.stock = new InventoryStockRoutes(this.store)
+    this.transfers = new InventoryTransferRoutes(this.store)
+    this.counts = new InventoryCountRoutes(this.store)
   }
 
   /** The company's "today" (`YYYY-MM-DD`), for expiry. */
@@ -98,6 +118,18 @@ export class FakeInventoryApi {
   /** Units received in `fixture.store` through a recorded entry. */
   withStock(fixture: StockFixture): this {
     this.stock.seed(fixture, this.today)
+    return this
+  }
+
+  /** An open transfer someone already sent (`codes` must be in stock at `from`). */
+  withTransfer(fixture: TransferFixture): this {
+    this.transfers.seed(fixture, this.today)
+    return this
+  }
+
+  /** An open count someone already started, with `scans` read. */
+  withCount(fixture: CountFixture): this {
+    this.counts.seed(fixture, this.today)
     return this
   }
 
@@ -175,6 +207,9 @@ export class FakeInventoryApi {
         this.clearPrice(c)
       ),
       ...this.stock.handlers(on),
+      ...new InventoryWriteOffRoutes(this.store).handlers(on),
+      ...this.transfers.handlers(on),
+      ...this.counts.handlers(on),
     ]
   }
 
@@ -269,13 +304,29 @@ export class FakeInventoryApi {
     if (denied) return denied
     const store = this.visibleStore(call)
     if (store instanceof Response) return store
-    if (archived && !store.archived && this.store.storeView(store).unit_count)
-      return problem(
-        409,
-        `store ${store.name} still has units in stock; write them off or move them first`
-      )
+    const refused = archived && !store.archived && this.archiveRefusal(store)
+    if (refused) return problem(409, refused)
     store.archived = archived
     return HttpResponse.json(this.store.storeView(store))
+  }
+
+  /** Migration 0017's archive guard, in its order. */
+  private archiveRefusal(store: StoredStore): string | null {
+    if (this.store.storeView(store).unit_count > 0)
+      return `store ${store.name} still has units in stock; write them off or move them first`
+    const transferOpen = this.store.transfers.some(
+      (t) =>
+        t.status === "in_transit" &&
+        [t.fromStoreId, t.toStoreId].includes(store.id)
+    )
+    if (transferOpen)
+      return `store ${store.name} has an open transfer; complete it first`
+    const countOpen = this.store.counts.some(
+      (c) => c.status === "open" && c.storeId === store.id
+    )
+    if (countOpen)
+      return `store ${store.name} has an open count; close it first`
+    return null
   }
 
   /** Members, by name; owners reach every store and are never listed. */

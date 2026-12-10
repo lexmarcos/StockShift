@@ -32,8 +32,8 @@ export function unitBlock(
 }
 
 /**
- * One scanned label in "Dar baixa em várias": what it is, or why it can't
- * leave (in words), and "Tirar da lista".
+ * One scanned label in "Dar baixa em várias" or "Nova transferência": what
+ * it is, or why it can't leave (in words), and "Tirar da lista".
  *
  * @example <BatchUnitRow code="7K3QX9A" storeId={storeId} conflict={null} onBlock={…} onRemove={…} />
  */
@@ -43,7 +43,8 @@ export function BatchUnitRow(props: {
   /** Why the API refused this code (409 or 404), when the last try named it. */
   conflict: UnitConflictReason | null
   onBlock: (code: string, blocked: boolean) => void
-  onRemove: () => void
+  /** "Tirar da lista"; absent while the list is locked (a transfer awaiting "Tentar de novo"). */
+  onRemove?: () => void
 }) {
   const unit = useUnit(props.code)
   const missing = unit.error instanceof ApiError && unit.error.status === 404
@@ -74,14 +75,16 @@ export function BatchUnitRow(props: {
           </span>
         )}
       </span>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`Tirar ${props.code} da lista`}
-        onClick={props.onRemove}
-      >
-        <HugeiconsIcon icon={Cancel01Icon} aria-hidden />
-      </Button>
+      {props.onRemove && (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`Tirar ${props.code} da lista`}
+          onClick={props.onRemove}
+        >
+          <HugeiconsIcon icon={Cancel01Icon} aria-hidden />
+        </Button>
+      )}
     </li>
   )
 }

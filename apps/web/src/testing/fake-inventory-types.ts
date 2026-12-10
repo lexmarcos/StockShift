@@ -1,3 +1,5 @@
+import type { HttpHandler } from "msw"
+
 import type { MeResponse } from "@/types/api"
 
 // Shapes shared by FakeInventoryApi and its stock routes (a separate file,
@@ -22,6 +24,17 @@ export type InventoryRoute =
   | "variantStock"
   | "overview"
   | "writeOff"
+  | "transfers"
+  | "transfer"
+  | "createTransfer"
+  | "receiveTransfer"
+  | "completeTransfer"
+  | "transferDestinations"
+  | "counts"
+  | "count"
+  | "createCount"
+  | "scanCount"
+  | "closeCount"
 
 /**
  * A scripted failure: an API error, no answer at all (`network`), or
@@ -41,3 +54,11 @@ export type InventoryCall = {
   me: MeResponse
   today: string
 }
+
+/** Registers one route of FakeInventoryApi (its failures, holds and session check included). */
+export type On = (
+  method: "get" | "post",
+  path: string,
+  route: InventoryRoute,
+  answer: (call: InventoryCall) => Response
+) => HttpHandler

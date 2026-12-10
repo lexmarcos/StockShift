@@ -9,7 +9,7 @@ import { paths } from "@/config/paths"
 import { useOverlayTask } from "@/hooks/use-overlay-task"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
-import type { Movement, UnitDetail } from "@/types/api"
+import type { Movement, StoreRef, UnitDetail } from "@/types/api"
 import { formatBrl } from "@/utils/money"
 
 import { useUnit } from "../api/get-unit"
@@ -26,11 +26,28 @@ import { WriteOffOverlay } from "./write-off-overlay"
 
 const BACK = { to: paths.stock.home.getHref(), label: "Estoque" }
 
-/** "Em estoque em Natal", "Baixada", "Vendida". */
+/**
+ * Where a unit in transit is headed and in which transfer: the API's unit
+ * has no such field, its last "Saiu em transferência" says both.
+ *
+ * @example unitTransit(unit) // { to: { id: "s2", name: "Janduís" }, transferId: "t-1" }
+ */
+export function unitTransit(
+  unit: Pick<UnitDetail, "status" | "history">
+): { to: StoreRef | null; transferId: string } | null {
+  if (unit.status !== "in_transit") return null
+  const sent = unit.history.findLast((m) => m.kind === "transferred_out")
+  if (sent?.reference?.kind !== "transfer") return null
+  return { to: sent.to_store ?? null, transferId: sent.reference.id }
+}
+
+/** "Em estoque em Natal", "Em transferência para Janduís", "Baixada", "Vendida". */
 function statusLine(unit: UnitDetail): string {
   const words = unitStatusWords(unit.status)
   if (unit.status === "in_stock" && unit.store)
     return `${words} em ${unit.store.name}`
+  const to = unitTransit(unit)?.to
+  if (to) return `${words} para ${to.name}`
   return words
 }
 
@@ -82,13 +99,52 @@ const MOVEMENT_WORDS: Record<Movement["kind"], string> = {
   count_adjusted: "Ajuste de contagem",
 }
 
+/**
+ * Where a movement happened: "Natal → Janduís" when it went between stores
+ * (a transfer, a count bringing it over), else the one store.
+ */
+function movementPlace(movement: Movement): string | null {
+  const from = movement.from_store?.name
+  const to = movement.to_store?.name
+  if (from && to && from !== to) return `${from} → ${to}`
+  return to ?? from ?? null
+}
+
+/** The document behind a movement, when it has a page: entry, transfer, count. */
+function ReferenceLink({ movement }: { movement: Movement }) {
+  const reference = movement.reference
+  const target =
+    reference?.kind === "entry"
+      ? { to: paths.stock.entry.getHref(reference.id), label: "Ver entrada" }
+      : reference?.kind === "transfer"
+        ? {
+            to: paths.stock.transfer.getHref(reference.id),
+            label: "Ver transferência",
+          }
+        : reference?.kind === "count"
+          ? {
+              to: paths.stock.count.getHref(reference.id),
+              label: "Ver contagem",
+            }
+          : null
+  if (!target) return null
+  return (
+    <Link
+      to={target.to}
+      className="self-start text-sm text-link underline-offset-4 hover:underline"
+    >
+      {target.label}
+    </Link>
+  )
+}
+
 function History({ history }: { history: readonly Movement[] }) {
   return (
     <section className="flex flex-col gap-3">
       <h2 className="text-lg font-medium">Histórico</h2>
       <ol className="flex flex-col overflow-hidden rounded-2xl border">
         {history.toReversed().map((movement) => {
-          const store = movement.to_store ?? movement.from_store
+          const store = movementPlace(movement)
           return (
             <li
               key={`${movement.kind}-${movement.at}`}
@@ -98,7 +154,7 @@ function History({ history }: { history: readonly Movement[] }) {
                 {MOVEMENT_WORDS[movement.kind]}
                 {movement.reason &&
                   ` (${writeOffReasonWords(movement.reason)})`}
-                {store && ` · ${store.name}`}
+                {store && ` · ${store}`}
               </span>
               <span className="text-sm text-muted-foreground tabular-nums">
                 {formatMoment(movement.at)} · {movement.by.display_name}
@@ -106,14 +162,7 @@ function History({ history }: { history: readonly Movement[] }) {
               {movement.note && (
                 <span className="text-sm">{movement.note}</span>
               )}
-              {movement.reference?.kind === "entry" && (
-                <Link
-                  to={paths.stock.entry.getHref(movement.reference.id)}
-                  className="self-start text-sm text-link underline-offset-4 hover:underline"
-                >
-                  Ver entrada
-                </Link>
-              )}
+              <ReferenceLink movement={movement} />
             </li>
           )
         })}
@@ -132,6 +181,7 @@ function UnitContent({ unit }: { unit: UnitDetail }) {
     unit.status === "in_stock" &&
     store !== null
   const title = variantTitle(unit.variant)
+  const transit = unitTransit(unit)
   return (
     <Page
       title={title}
@@ -165,6 +215,14 @@ function UnitContent({ unit }: { unit: UnitDetail }) {
         </Alert>
       )}
       <UnitLabel unit={unit} today={today} />
+      {transit && (
+        <Link
+          to={paths.stock.transfer.getHref(transit.transferId)}
+          className={buttonVariants({ variant: "outline", size: "lg" })}
+        >
+          Ver transferência
+        </Link>
+      )}
       <Link
         to={paths.stock.variant.getHref(unit.variant.id)}
         className={buttonVariants({ variant: "outline", size: "lg" })}

@@ -177,6 +177,26 @@ function inventoryRoutes(): RouteObject[] {
       lazy: () => lazyRoute(() => import("./routes/inventory/write-off")),
     },
     {
+      path: paths.stock.transfers.path,
+      lazy: () => lazyRoute(() => import("./routes/inventory/transfers")),
+    },
+    {
+      path: paths.stock.newTransfer.path,
+      lazy: () => lazyRoute(() => import("./routes/inventory/new-transfer")),
+    },
+    {
+      path: paths.stock.transfer.path,
+      lazy: () => lazyRoute(() => import("./routes/inventory/transfer")),
+    },
+    {
+      path: paths.stock.counts.path,
+      lazy: () => lazyRoute(() => import("./routes/inventory/counts")),
+    },
+    {
+      path: paths.stock.count.path,
+      lazy: () => lazyRoute(() => import("./routes/inventory/count")),
+    },
+    {
       path: paths.account.stores.path,
       lazy: () => lazyRoute(() => import("./routes/account/stores")),
     },

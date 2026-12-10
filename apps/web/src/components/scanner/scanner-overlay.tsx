@@ -4,7 +4,7 @@ import {
   KeyboardIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 
 import { ResponsiveOverlay } from "@/components/responsive-overlay/responsive-overlay"
 import { Button } from "@/components/ui/button"
@@ -34,6 +34,12 @@ export type BarcodeScannerProps = {
   onClose: () => void
   formats?: readonly ScanFormat[]
   title?: string
+  /**
+   * What the screen says about the reads so far, shown under the camera
+   * (and under "Digitar código"): a running tally, the last verdict. The
+   * scanner covers the screen on phones, and overlays never stack.
+   */
+  feedback?: ReactNode
   /** Tests pass a fake camera and decoder; the app uses the browser's. */
   camera?: CameraAccess | CameraProblem
   decoderSources?: DecoderSources
@@ -83,15 +89,18 @@ export function ScannerOverlay(props: BarcodeScannerProps) {
         )
       }
     >
-      {manual ? (
-        <ManualEntry
-          formId={MANUAL_FORM_ID}
-          accepted={formats}
-          onEntered={props.onDetected}
-        />
-      ) : (
-        <CameraView scanner={scanner} />
-      )}
+      <div className="flex h-full min-h-0 flex-col gap-4">
+        {manual ? (
+          <ManualEntry
+            formId={MANUAL_FORM_ID}
+            accepted={formats}
+            onEntered={props.onDetected}
+          />
+        ) : (
+          <CameraView scanner={scanner} />
+        )}
+        {props.feedback}
+      </div>
     </ResponsiveOverlay>
   )
 }

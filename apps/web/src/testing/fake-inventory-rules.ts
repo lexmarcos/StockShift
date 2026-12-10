@@ -122,6 +122,39 @@ export function foldText(text: string): string {
   return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
 }
 
+/**
+ * The API's `parse_unit_codes`: 1..200 codes, each valid, none repeated
+ * (after normalizing). The normalized codes, or the 422 detail.
+ *
+ * @example parseUnitCodes(["ss1:7k3qx9m"]) // ["7K3QX9M"]
+ */
+export function parseUnitCodes(raw: readonly string[]): string[] | string {
+  if (raw.length < 1 || raw.length > 200)
+    return `unit_codes must have between 1 and 200 codes, got ${raw.length}`
+  const codes: string[] = []
+  for (const text of raw) {
+    const parsed = parseUnitCode(text)
+    if (!parsed.ok) return parsed.detail
+    if (codes.includes(parsed.code))
+      return `unit code ${parsed.code} is listed more than once`
+    codes.push(parsed.code)
+  }
+  return codes
+}
+
+/**
+ * A document note: blank = none, at most 500 characters.
+ *
+ * @example noteOf("  ") // null
+ */
+export function noteOf(
+  raw: string | null | undefined
+): string | null | { problem: string } {
+  if (raw == null || raw.trim() === "") return null
+  const invalid = textProblem("note", raw, 500)
+  return invalid ? { problem: invalid } : raw.trim()
+}
+
 /** `YYYY-MM-DD` plus `days`, on the calendar. */
 export function addDays(iso: string, days: number): string {
   const [year, month, day] = iso.split("-").map(Number)

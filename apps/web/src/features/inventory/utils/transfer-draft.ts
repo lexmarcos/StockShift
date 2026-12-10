@@ -1,0 +1,121 @@
+import { z } from "zod"
+
+import { randomUuid } from "./random-uuid"
+import {
+  readSaved,
+  removeSaved,
+  writeSaved,
+  type KeyValueStorage,
+} from "./saved-json"
+
+// The transfer being prepared ("Nova transferência"), kept on the device
+// after every change like the entry draft: a reload or a call never loses
+// the labels read. The idempotency key is born with the draft and lives as
+// long as it does, so every send of this draft (retries after a lost answer
+// included) is one transfer.
+
+/** The API's `MAX_UNIT_CODES` per transfer. */
+export const MAX_TRANSFER_UNITS = 200
+
+export type TransferDraft = {
+  idempotencyKey: string
+  fromStoreId: string | null
+  toStoreId: string | null
+  /** Unit codes read, in order, once each. */
+  codes: string[]
+  /**
+   * A send got no answer (network, 5xx): the transfer may exist. The draft
+   * stays locked to "Tentar de novo" with the same key until an answer
+   * settles it.
+   */
+  uncertain: boolean
+}
+
+const transferDraftSchema: z.ZodType<TransferDraft> = z.object({
+  idempotencyKey: z.string().min(1),
+  fromStoreId: z.string().nullable(),
+  toStoreId: z.string().nullable(),
+  codes: z.array(z.string()).max(MAX_TRANSFER_UNITS),
+  uncertain: z.boolean(),
+})
+
+/** One draft per person on a device. */
+export function transferDraftKey(userId: string): string {
+  return `stockshift:transfer-draft:${userId}`
+}
+
+/** @example newTransferDraft() // { idempotencyKey: "3b24…", fromStoreId: null, toStoreId: null, codes: [], uncertain: false } */
+export function newTransferDraft(
+  newKey: () => string = randomUuid
+): TransferDraft {
+  return {
+    idempotencyKey: newKey(),
+    fromStoreId: null,
+    toStoreId: null,
+    codes: [],
+    uncertain: false,
+  }
+}
+
+/** The saved draft, or a new one when there's none or it doesn't parse. */
+export function loadTransferDraft(
+  storage: KeyValueStorage,
+  userId: string,
+  newKey: () => string = randomUuid
+): TransferDraft {
+  return (
+    readSaved(storage, transferDraftKey(userId), transferDraftSchema) ??
+    newTransferDraft(newKey)
+  )
+}
+
+export function saveTransferDraft(
+  storage: KeyValueStorage,
+  userId: string,
+  draft: TransferDraft
+): void {
+  writeSaved(storage, transferDraftKey(userId), draft)
+}
+
+export function clearTransferDraft(
+  storage: KeyValueStorage,
+  userId: string
+): void {
+  removeSaved(storage, transferDraftKey(userId))
+}
+
+/**
+ * Adds a code read: a repeat counts once; past 200 nothing is added.
+ *
+ * @example addTransferCode(draft, "7K3QX9M")
+ */
+export function addTransferCode(
+  draft: TransferDraft,
+  code: string
+): TransferDraft {
+  if (draft.codes.includes(code)) return draft
+  if (draft.codes.length >= MAX_TRANSFER_UNITS) return draft
+  return { ...draft, codes: [...draft.codes, code] }
+}
+
+export function removeTransferCode(
+  draft: TransferDraft,
+  code: string
+): TransferDraft {
+  return { ...draft, codes: draft.codes.filter((c) => c !== code) }
+}
+
+/**
+ * Another origin: the destination can't be the same store, and the labels
+ * read belong to the old origin's shelf, so they stay (each row says
+ * whether its unit is there).
+ *
+ * @example chooseOrigin(draft, "store-natal")
+ */
+export function chooseOrigin(
+  draft: TransferDraft,
+  fromStoreId: string
+): TransferDraft {
+  const toStoreId = draft.toStoreId === fromStoreId ? null : draft.toStoreId
+  return { ...draft, fromStoreId, toStoreId }
+}
