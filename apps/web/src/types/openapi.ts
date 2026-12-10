@@ -674,6 +674,27 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/stock/products": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Units in stock and lots per product in the caller's stores, for a page
+     *     of the product list: one entry per requested product of the company (in
+     *     the order asked, zeros included); unknown ids are absent.
+     */
+    get: operations["product_stock"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/stock/transfer-destinations": {
     parameters: {
       query?: never
@@ -1508,10 +1529,26 @@ export interface components {
       id: string
       name: string
     }
+    /** @description One product's stock in the caller's stores (the product list). */
+    ProductStock: {
+      /**
+       * Format: int64
+       * @description Units in stock over all its variants, expired ones included; units
+       *     in transit count in no store.
+       */
+      in_stock: number
+      /**
+       * Format: int64
+       * @description Distinct lots among those units.
+       */
+      lots: number
+      /** Format: uuid */
+      product_id: string
+    }
     ProductSummary: {
       archived: boolean
       brand?: components["schemas"]["NamedRef"] | null
-      category?: components["schemas"]["NamedRef"] | null
+      category?: components["schemas"]["CategoryRef"] | null
       cover_photo?: components["schemas"]["Photo"] | null
       /** Format: uuid */
       id: string
@@ -4349,6 +4386,45 @@ export interface operations {
           "application/json": components["schemas"]["ProblemDetails"]
         }
       }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  product_stock: {
+    parameters: {
+      query: {
+        /** @description Comma-separated product ids (1..100). */
+        product_ids: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProductStock"][]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Malformed id, or more than 100 */
       422: {
         headers: {
           [name: string]: unknown

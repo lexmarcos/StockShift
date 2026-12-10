@@ -3090,6 +3090,59 @@
         }
       }
     },
+    "/stock/products": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Units in stock and lots per product in the caller's stores, for a page\nof the product list: one entry per requested product of the company (in\nthe order asked, zeros included); unknown ids are absent.",
+        "operationId": "product_stock",
+        "parameters": [
+          {
+            "name": "product_ids",
+            "in": "query",
+            "description": "Comma-separated product ids (1..100).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProductStock"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Malformed id, or more than 100",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/stock/transfer-destinations": {
       "get": {
         "tags": [
@@ -6304,6 +6357,31 @@
           }
         }
       },
+      "ProductStock": {
+        "type": "object",
+        "description": "One product's stock in the caller's stores (the product list).",
+        "required": [
+          "product_id",
+          "in_stock",
+          "lots"
+        ],
+        "properties": {
+          "in_stock": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Units in stock over all its variants, expired ones included; units\nin transit count in no store."
+          },
+          "lots": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Distinct lots among those units."
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "ProductSummary": {
         "type": "object",
         "required": [
@@ -6331,7 +6409,7 @@
           "category": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/NamedRef"
+                "$ref": "#/components/schemas/CategoryRef"
               },
               {
                 "type": "null"

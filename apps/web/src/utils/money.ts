@@ -43,12 +43,14 @@ export function formatAmount(cents: number): string {
 
 /**
  * One price, or "R$ 29,90 a R$ 49,90" for a product whose variants differ.
+ * A no-break space keeps "a" with the first price, so a narrow column
+ * breaks the range in one place only: "R$ 29,90 a" / "R$ 49,90".
  *
  * @example formatPriceRange(2990, 4990) // "R$ 29,90 a R$ 49,90"
  */
 export function formatPriceRange(minCents: number, maxCents: number): string {
   if (minCents === maxCents) return formatBrl(minCents)
-  return `${formatBrl(minCents)} a ${formatBrl(maxCents)}`
+  return `${formatBrl(minCents)} a ${formatBrl(maxCents)}`
 }
 
 export type MoneyParse =

@@ -273,7 +273,10 @@ api POST 409 /stock/write-offs "$SIGNUP_JAR" \
 api GET 200 "/stock/variants/$VARIANT_ID" "$SIGNUP_JAR" \
   | jq -e --arg store "$STORE_ID" '.stores[] | select(.store.id == $store) | .in_stock == 1 and (.lots | length) == 1' >/dev/null \
   || fail "the stock view does not count 1 unit left in the store"
-echo "ok   unit lookup by SS1: code, typo -> 422, write-off once (then 409), stock view counts 1"
+api GET 200 "/stock/products?product_ids=$PRODUCT_ID" "$SIGNUP_JAR" \
+  | jq -e --arg id "$PRODUCT_ID" '. == [{"product_id": $id, "in_stock": 1, "lots": 1}]' >/dev/null \
+  || fail "the product list's stock does not count 1 unit in 1 lot"
+echo "ok   unit lookup by SS1: code, typo -> 422, write-off once (then 409), stock view counts 1, product stock 1 un. / 1 lot"
 
 # --- transfer: 2 units to a second store, 1 received, the other returned on completion ---
 JANDUIS_ID="$(api POST 201 /stores "$SIGNUP_JAR" "{\"name\":\"Janduís $RUN_ID\"}" | jq -r .id)"

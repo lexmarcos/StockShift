@@ -35,8 +35,10 @@ describe("formatPriceRange", () => {
     expect(formatPriceRange(2990, 2990)).toBe(`R$${NBSP}29,90`)
   })
 
-  it("shows the range otherwise", () => {
-    expect(formatPriceRange(2990, 4990)).toBe(`R$${NBSP}29,90 a R$${NBSP}49,90`)
+  it("shows the range otherwise, breakable only before the second price", () => {
+    expect(formatPriceRange(2990, 4990)).toBe(
+      `R$${NBSP}29,90${NBSP}a R$${NBSP}49,90`
+    )
   })
 })
 

@@ -33,3 +33,27 @@ export function categoryPath(category: {
   if (!category.parent) return category.name
   return `${category.parent.name}${CATEGORY_SEPARATOR}${category.name}`
 }
+
+/** Lowercase without accents: "Perfumes masculinos" ~ "PERFUMES". */
+function folded(text: string): string {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR")
+}
+
+/**
+ * A category as the list row says it, the way she'd say it at the counter:
+ * the parent and the subcategory together ("Perfume" + "Masculino" →
+ * "Perfume Masculino"); the subcategory alone when it already starts with
+ * the parent's name, ignoring case and accents ("Perfumes" + "Perfumes
+ * masculinos" → "Perfumes masculinos"); a top-level category alone.
+ *
+ * @example categoryPhrase({ name: "Masculino", parent: { name: "Perfume" } }) // "Perfume Masculino"
+ */
+export function categoryPhrase(category: {
+  name: string
+  parent?: { name: string } | null
+}): string {
+  const parent = category.parent?.name
+  if (!parent || folded(category.name).startsWith(folded(parent)))
+    return category.name
+  return `${parent} ${category.name}`
+}

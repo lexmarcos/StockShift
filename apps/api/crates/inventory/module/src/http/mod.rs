@@ -39,6 +39,7 @@ where
         .routes(routes!(stock::create_write_off))
         .routes(routes!(stock::variant_stock))
         .routes(routes!(stock::overview))
+        .routes(routes!(stock::product_stock))
         .routes(routes!(
             transfers::create_transfer,
             transfers::list_transfers

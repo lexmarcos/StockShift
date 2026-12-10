@@ -165,12 +165,7 @@ fn nest(r: FlatCoreRow) -> CoreRow {
 fn core_from_row(row: CoreRow) -> ProductCore {
     let (id, name, description, archived, created_at, updated_at) = row.0;
     let ((b_id, b_name), (c_id, c_name), (p_id, p_name)) = row.1;
-    let parent = named(p_id, p_name);
-    let category = named(c_id, c_name).map(|c| CategoryRef {
-        id: c.id,
-        name: c.name,
-        parent,
-    });
+    let category = category_ref(named(c_id, c_name), named(p_id, p_name));
     ProductCore {
         id,
         name,
@@ -188,5 +183,17 @@ pub(crate) fn named(id: Option<Uuid>, name: Option<String>) -> Option<NamedRef> 
     Some(NamedRef {
         id: id?,
         name: name?,
+    })
+}
+
+/// A LEFT JOINed category with its LEFT JOINed parent (top-level: none).
+pub(crate) fn category_ref(
+    category: Option<NamedRef>,
+    parent: Option<NamedRef>,
+) -> Option<CategoryRef> {
+    category.map(|c| CategoryRef {
+        id: c.id,
+        name: c.name,
+        parent,
     })
 }

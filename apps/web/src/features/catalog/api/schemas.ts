@@ -65,22 +65,22 @@ export const variantSchema: z.ZodType<Variant> = z.object({
   archived: z.boolean(),
 })
 
+const categoryRefSchema: z.ZodType<CategoryRef> = z.object({
+  id: z.string(),
+  name: z.string(),
+  parent: namedRefSchema.nullable(),
+})
+
 export const productSummarySchema: z.ZodType<ProductSummary> = z.object({
   id: z.string(),
   name: z.string(),
   brand: namedRefSchema.nullable(),
-  category: namedRefSchema.nullable(),
+  category: categoryRefSchema.nullable(),
   cover_photo: photoSchema.nullable(),
   variant_count: z.number().int(),
   price_min_cents: z.number().int(),
   price_max_cents: z.number().int(),
   archived: z.boolean(),
-})
-
-const categoryRefSchema: z.ZodType<CategoryRef> = z.object({
-  id: z.string(),
-  name: z.string(),
-  parent: namedRefSchema.nullable(),
 })
 
 export const productSchema: z.ZodType<Product> = z.object({

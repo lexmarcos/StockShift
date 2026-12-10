@@ -23,6 +23,7 @@ export type InventoryRoute =
   | "unit"
   | "variantStock"
   | "overview"
+  | "productStock"
   | "writeOff"
   | "transfers"
   | "transfer"

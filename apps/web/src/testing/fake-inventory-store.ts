@@ -184,6 +184,19 @@ export class InventoryStore {
     return null
   }
 
+  /**
+   * The catalog's `product_variants`: every variant of a product of the
+   * company, archived ones included; null for a product it doesn't have.
+   */
+  productVariantIds(productId: string): string[] | null {
+    const product = this.catalog?.store.products.find((p) => p.id === productId)
+    const extra = [...this.extraVariants.values()]
+      .filter((v) => v.ref.product.id === productId)
+      .map((v) => v.ref.id)
+    const ids = [...(product?.variants.map((v) => v.id) ?? []), ...extra]
+    return ids.length > 0 ? ids : null
+  }
+
   effectivePrice(storeId: string, variantId: string): number {
     const override = this.prices.get(`${storeId}:${variantId}`)
     return override ?? this.variant(variantId)?.defaultPriceCents ?? 0

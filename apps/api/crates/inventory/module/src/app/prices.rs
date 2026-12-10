@@ -6,6 +6,7 @@ use platform::auth::AuthContext;
 use uuid::Uuid;
 
 use super::error::{Inventory, InventoryError};
+use super::id_list::parse_id_list;
 use super::refs::Variants;
 use super::stores::{StoresProof, require_store};
 use super::views::StorePrice;
@@ -17,24 +18,7 @@ pub(crate) const MAX_PRICE_VARIANTS: usize = 200;
 
 /// `variant_ids=a,b,c` → ids (1..=200, each a UUID).
 pub(crate) fn parse_variant_ids(raw: &str) -> Inventory<Vec<Uuid>> {
-    let ids: Vec<Uuid> = raw
-        .split(',')
-        .map(|part| {
-            Uuid::parse_str(part.trim()).map_err(|_| {
-                InventoryError::Invalid(format!(
-                    "variant_ids: {part:?} is not a UUID; expected comma-separated UUIDs"
-                ))
-            })
-        })
-        .collect::<Inventory<_>>()?;
-    if ids.len() > MAX_PRICE_VARIANTS {
-        let message = format!(
-            "variant_ids: at most {MAX_PRICE_VARIANTS} ids, got {}",
-            ids.len()
-        );
-        return Err(InventoryError::Invalid(message));
-    }
-    Ok(ids)
+    parse_id_list("variant_ids", raw, MAX_PRICE_VARIANTS)
 }
 
 /// Effective prices in `store`, in the order asked.
