@@ -220,6 +220,10 @@ function salesRoutes(): RouteObject[] {
       lazy: () => lazyRoute(() => import("./routes/sales/sale")),
     },
     {
+      path: paths.sales.late.path,
+      lazy: () => lazyRoute(() => import("./routes/sales/late")),
+    },
+    {
       path: paths.sales.customers.path,
       lazy: () => lazyRoute(() => import("./routes/sales/customers")),
     },

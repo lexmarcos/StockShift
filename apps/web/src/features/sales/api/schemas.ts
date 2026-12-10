@@ -1,13 +1,22 @@
 import { z } from "zod"
 
 import type {
+  AllocationView,
   Cancellation,
   Customer,
+  CustomerAccount,
   CustomerPage,
   CustomerRef,
+  FiadoSummary,
+  FiadoView,
+  InstallmentState,
+  InstallmentView,
+  LateCustomer,
+  LatePage,
   Lot,
   PaymentMethodView,
   PaymentView,
+  ReceivedPayment,
   Sale,
   SaleLine,
   SalePage,
@@ -94,6 +103,37 @@ const cancellationSchema: z.ZodType<Cancellation> = z.object({
   refunds: z.array(paymentSchema),
 })
 
+const isoDaySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+
+const installmentStateSchema: z.ZodType<InstallmentState> = z.enum([
+  "open",
+  "late",
+  "paid",
+  "voided",
+])
+
+const installmentSchema: z.ZodType<InstallmentView> = z.object({
+  number: z.number().int(),
+  due_on: isoDaySchema,
+  amount_cents: z.number().int(),
+  paid_cents: z.number().int(),
+  state: installmentStateSchema,
+  days_late: z.number().int(),
+})
+
+const fiadoSchema: z.ZodType<FiadoView> = z.object({
+  amount_cents: z.number().int(),
+  paid_cents: z.number().int(),
+  open_cents: z.number().int(),
+  installments: z.array(installmentSchema),
+})
+
+const fiadoSummarySchema: z.ZodType<FiadoSummary> = z.object({
+  amount_cents: z.number().int(),
+  paid_cents: z.number().int(),
+  installment_count: z.number().int(),
+})
+
 export const saleSchema: z.ZodType<Sale> = z.object({
   id: z.string(),
   store: storeRefSchema,
@@ -110,6 +150,7 @@ export const saleSchema: z.ZodType<Sale> = z.object({
   cost_cents: shownCostSchema,
   profit_cents: shownCostSchema,
   cancellation: cancellationSchema.nullable(),
+  fiado: fiadoSchema.nullable(),
 })
 
 const saleSummarySchema: z.ZodType<SaleSummary> = z.object({
@@ -121,6 +162,7 @@ const saleSummarySchema: z.ZodType<SaleSummary> = z.object({
   customer: customerRefSchema.nullable(),
   unit_count: z.number().int(),
   total_cents: z.number().int(),
+  fiado: fiadoSummarySchema.nullable(),
 })
 
 export const salePageSchema: z.ZodType<SalePage> = z.object({
@@ -149,5 +191,55 @@ export const customerSchema: z.ZodType<Customer> = z.object({
 
 export const customerPageSchema: z.ZodType<CustomerPage> = z.object({
   items: z.array(customerSchema),
+  next_cursor: z.string().nullable(),
+})
+
+const allocationSchema: z.ZodType<AllocationView> = z.object({
+  sale_id: z.string(),
+  number: z.number().int(),
+  due_on: isoDaySchema,
+  amount_cents: z.number().int(),
+})
+
+export const receivedPaymentSchema: z.ZodType<ReceivedPayment> = z.object({
+  id: z.string(),
+  customer_id: z.string(),
+  store: storeRefSchema,
+  method: paymentMethodSchema,
+  amount_cents: z.number().int(),
+  note: z.string().nullable(),
+  received_at: z.string(),
+  received_by: userRefSchema,
+  allocations: z.array(allocationSchema),
+})
+
+export const customerAccountSchema: z.ZodType<CustomerAccount> = z.object({
+  customer: customerSchema,
+  balance_cents: z.number().int(),
+  late_cents: z.number().int(),
+  installments: z.array(
+    z.object({
+      sale_id: z.string(),
+      store: storeRefSchema,
+      sold_at: z.string(),
+      installment_count: z.number().int(),
+      installment: installmentSchema,
+    })
+  ),
+  payments: z.array(receivedPaymentSchema),
+})
+
+const lateCustomerSchema: z.ZodType<LateCustomer> = z.object({
+  customer: customerRefSchema,
+  phone: z.string().nullable(),
+  balance_cents: z.number().int(),
+  late_cents: z.number().int(),
+  late_installments: z.number().int(),
+  oldest_due_on: isoDaySchema,
+  days_late: z.number().int(),
+})
+
+export const latePageSchema: z.ZodType<LatePage> = z.object({
+  items: z.array(lateCustomerSchema),
   next_cursor: z.string().nullable(),
 })

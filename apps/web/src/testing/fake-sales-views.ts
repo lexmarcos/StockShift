@@ -3,6 +3,8 @@ import type { InventoryStore } from "@/testing/fake-inventory-store"
 import type { SalesCustomerRoutes } from "@/testing/fake-sales-customers"
 import type { MoneyRow } from "@/testing/fake-sales-rules"
 import type {
+  FiadoSummary,
+  FiadoView,
   PaymentMethodView,
   PaymentView,
   Sale,
@@ -11,7 +13,14 @@ import type {
 } from "@/types/api"
 
 // How FakeSalesApi stores a sale and shows it (apps/api sales
-// `sale_read.rs`): costs and profit only for `costs.view`.
+// `sale_read.rs`): costs and profit only for `costs.view`; the fiado part
+// from the fiado book (`fake-sales-fiado.ts`).
+
+/** The fiado book, as the views read it. */
+export type FiadoReader = {
+  saleView: (sale: StoredSale, today: string) => FiadoView | null
+  summary: (sale: StoredSale) => FiadoSummary | null
+}
 
 /** Who asks: their permissions decide whether costs show. */
 type Viewer = { permissions: readonly string[] }
@@ -51,15 +60,21 @@ const PAYMENT_VIEWS: readonly PaymentMethodView[] = [
 /**
  * Stored sales as the API's DTOs, reading units and customers.
  *
- * @example new SaleViews(store, customers).view(sale, me).profit_cents
+ * @example new SaleViews(store, customers, fiado).view(sale, me, today).profit_cents
  */
 export class SaleViews {
   private readonly store: InventoryStore
   private readonly customers: SalesCustomerRoutes
+  private readonly fiado: FiadoReader
 
-  constructor(store: InventoryStore, customers: SalesCustomerRoutes) {
+  constructor(
+    store: InventoryStore,
+    customers: SalesCustomerRoutes,
+    fiado: FiadoReader
+  ) {
     this.store = store
     this.customers = customers
+    this.fiado = fiado
   }
 
   summary(sale: StoredSale): SaleSummary {
@@ -76,10 +91,11 @@ export class SaleViews {
       customer: customer ? { id: customer.id, name: customer.name } : null,
       unit_count: sale.lines.length,
       total_cents: sale.total,
+      fiado: this.fiado.summary(sale),
     }
   }
 
-  view(sale: StoredSale, me: Viewer): Sale {
+  view(sale: StoredSale, me: Viewer, today: string): Sale {
     const cost = sale.lines.reduce(
       (sum, line) => sum + this.store.unitByCode(line.code).costCents,
       0
@@ -100,9 +116,8 @@ export class SaleViews {
         ...sale.cancellation,
         refunds: sale.cancellation.refunds.map(asPayment),
       },
-      // The fake sells no fiado yet; a sale's fiado (installments) differs
-      // from the summary's, so it can't come from the spread above.
-      fiado: null,
+      // A sale's fiado (installments) differs from the summary's.
+      fiado: this.fiado.saleView(sale, today),
     }
   }
 

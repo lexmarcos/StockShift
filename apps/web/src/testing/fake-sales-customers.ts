@@ -39,6 +39,9 @@ export type SalesRoute =
   | "updateCustomer"
   | "archiveCustomer"
   | "unarchiveCustomer"
+  | "customerAccount"
+  | "receivePayment"
+  | "lateReceivables"
 
 export type StoredCustomer = Customer
 

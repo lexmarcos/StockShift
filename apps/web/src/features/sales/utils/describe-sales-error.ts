@@ -3,6 +3,7 @@ import { apiErrorMessage } from "@/lib/api-error-message"
 import { formatDay } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
 
+import { fiadoMessage } from "./describe-fiado-error"
 import { formatPhone } from "./phone"
 
 // pt-BR for the sales API's failures, picked by the English detail. Keep the
@@ -10,7 +11,8 @@ import { formatPhone } from "./phone"
 // `domain/src/lib.rs` (SalesRuleError), inventory's selling refusals
 // (`domain/src/status.rs`, `app/selling.rs`: "unit X can't be sold: why")
 // and the RAISEs of migrations 0021 (sales guards, "adds up") and 0014
-// (archived store). The tests quote those details.
+// (archived store); fiado's in `describe-fiado-error.ts`. The tests quote
+// those details.
 
 const UNIT_CODE = "[2-9A-HJKMNP-Z]{7}"
 
@@ -136,6 +138,22 @@ export function salesErrorMessage(error: unknown): string {
   return apiErrorMessage(error)
 }
 
+/**
+ * A failed "Receber pagamento" in pt-BR: like `salesErrorMessage`, but a
+ * reused key (409) speaks of the payment, not of a sale.
+ *
+ * @example receiveErrorMessage(new ApiError(409, "idempotency key k was already used by another request", null)) // "Não deu para registrar o pagamento…"
+ */
+export function receiveErrorMessage(error: unknown): string {
+  if (
+    error instanceof ApiError &&
+    error.status === 409 &&
+    /^idempotency key \S+ was already used/.test(error.detail)
+  )
+    return "Não deu para registrar o pagamento. Toque em “Receber pagamento” de novo."
+  return salesErrorMessage(error)
+}
+
 function unitMessage(error: ApiError): string | null {
   const conflict = saleUnitConflict(error)
   if (conflict) return `A unidade ${conflict.code} ${conflict.why}.`
@@ -188,8 +206,8 @@ function invalidMessage(detail: string): string | null {
 }
 
 function fieldMessage(detail: string): string | null {
-  if (detail.startsWith("fiado is not available yet"))
-    return "Fiado ainda não está disponível. Escolha outra forma de pagamento."
+  const fiado = fiadoMessage(detail)
+  if (fiado) return fiado
   if (detail.startsWith("discount.percent"))
     return "Desconto em % vai de 0 a 100, com até 2 casas."
   if (detail.startsWith("phone "))

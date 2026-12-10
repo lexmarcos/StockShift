@@ -1,25 +1,28 @@
+import { defaultFirstDue } from "./installment-plan"
 import {
   DEFAULT_METHOD,
   MAX_PAYMENT_ROWS,
   OFFERED_METHODS,
+  paymentMethodLabel,
   type OfferedMethod,
+  type PaymentMethod,
 } from "./payment-methods"
-import type { PaymentRow } from "./sale-money"
+import type { FiadoTerms, PaymentRow } from "./sale-money"
 
 // Editing a money list (a sale's payments, a cancellation's refunds): one
 // row covers the whole amount; "Dividir pagamento" turns it into rows with
-// their own amounts.
+// their own amounts. Only a sale's payments may have a fiado row (one).
 
 /**
  * "Dividir pagamento" / "Adicionar forma de pagamento": a new row with the
- * next method not used yet. A first split also clears the first row's
- * amount, so both show what's missing instead of one covering it all.
+ * next money-now method not used yet. A first split also clears the first
+ * row's amount, so both show what's missing instead of one covering it all.
  *
  * @example addRow([{ method: "pix", amount: "" }]) // [pix "", cash ""]
  */
 export function addRow(rows: readonly PaymentRow[]): PaymentRow[] {
   if (rows.length >= MAX_PAYMENT_ROWS) return [...rows]
-  const used = new Set(rows.map((row) => row.method))
+  const used = new Set<PaymentMethod>(rows.map((row) => row.method))
   const next: OfferedMethod =
     OFFERED_METHODS.find((method) => !used.has(method.value))?.value ??
     DEFAULT_METHOD
@@ -37,11 +40,70 @@ export function removeRow(
   return rows.filter((_, at) => at !== index)
 }
 
-/** Changes one row. */
+/** Changes one row's typed amount (`changeMethod` changes its method). */
 export function changeRow(
   rows: readonly PaymentRow[],
   index: number,
-  change: Partial<PaymentRow>
+  { amount }: { amount: string }
 ): PaymentRow[] {
-  return rows.map((row, at) => (at === index ? { ...row, ...change } : row))
+  return rows.map((row, at) => (at === index ? { ...row, amount } : row))
+}
+
+/**
+ * Changes one row's method. Becoming fiado starts its terms at one
+ * installment due the same day next month (`today` is the sale's day);
+ * leaving fiado drops them; a fiado row keeps its own.
+ *
+ * @example changeMethod([{ method: "pix", amount: "" }], 0, "fiado", "2027-01-31") // [fiado, 1 × 2027-02-28]
+ */
+export function changeMethod(
+  rows: readonly PaymentRow[],
+  index: number,
+  method: PaymentMethod,
+  today: string
+): PaymentRow[] {
+  return rows.map((row, at) => {
+    if (at !== index) return row
+    if (method !== "fiado") return { method, amount: row.amount }
+    const installments: FiadoTerms =
+      row.method === "fiado"
+        ? row.installments
+        : { count: 1, firstDueOn: defaultFirstDue(today) }
+    return { method, amount: row.amount, installments }
+  })
+}
+
+/** Changes the fiado row's terms (other rows have none). */
+export function changeTerms(
+  rows: readonly PaymentRow[],
+  index: number,
+  change: Partial<FiadoTerms>
+): PaymentRow[] {
+  return rows.map((row, at) =>
+    at === index && row.method === "fiado"
+      ? { ...row, installments: { ...row.installments, ...change } }
+      : row
+  )
+}
+
+/**
+ * The methods row `index` can pick: money now always; fiado only when the
+ * list takes it (`withFiado`, a sale's payments) and no other row is fiado.
+ *
+ * @example rowMethods([{ method: "fiado", … }, { method: "pix", … }], 1, true) // no fiado
+ */
+export function rowMethods(
+  rows: readonly PaymentRow[],
+  index: number,
+  withFiado: boolean
+): { value: PaymentMethod; label: string }[] {
+  const options: { value: PaymentMethod; label: string }[] = [
+    ...OFFERED_METHODS,
+  ]
+  const fiadoElsewhere = rows.some(
+    (row, at) => at !== index && row.method === "fiado"
+  )
+  if (withFiado && !fiadoElsewhere)
+    options.push({ value: "fiado", label: paymentMethodLabel("fiado") })
+  return options
 }

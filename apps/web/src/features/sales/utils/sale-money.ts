@@ -97,16 +97,49 @@ function percentDiscount(
   }
 }
 
+/** How a fiado row is split: 1..12 monthly installments from a first due date. */
+export type FiadoTerms = { count: number; firstDueOn: string }
+
 /**
- * One payment (or refund) as typed. Only offered methods are rows today;
- * fiado will be a row of its own shape (with its installments) once the
- * API takes it, added to this union.
+ * One payment (or refund) as typed: money now (cash, Pix, cards), or fiado
+ * with its installments (a sale's payments only, at most one row).
  */
-export type PaymentRow = { method: OfferedMethod; amount: string }
+export type PaymentRow =
+  | { method: OfferedMethod; amount: string }
+  | { method: "fiado"; amount: string; installments: FiadoTerms }
+
+/** The row's request: fiado carries its terms, no other row does. */
+function rowRequest(row: PaymentRow, cents: number): MoneyRowRequest {
+  if (row.method !== "fiado") return { method: row.method, amount_cents: cents }
+  return {
+    method: "fiado",
+    amount_cents: cents,
+    installments: {
+      count: row.installments.count,
+      first_due_on: row.installments.firstDueOn,
+    },
+  }
+}
 
 export type RowsSettlement =
   | { ok: true; rows: MoneyRowRequest[] }
   | { ok: false; message: string }
+
+/**
+ * What row `index` pays: the whole target when it's the only row, else
+ * what was typed in it.
+ *
+ * @example rowAmountCents([{ method: "fiado", amount: "", installments }], 0, 10_000) // 10000
+ */
+export function rowAmountCents(
+  rows: readonly PaymentRow[],
+  index: number,
+  targetCents: number
+): number {
+  const row = rows[index]
+  if (!row) return 0
+  return rows.length === 1 ? targetCents : rowCents(row)
+}
 
 /** The words of one money list: a sale's payments or a cancellation's refunds. */
 export type RowsWords = {
@@ -145,10 +178,7 @@ export function settleRows(
   if (targetCents === 0) return { ok: true, rows: [] }
   const [only] = rows
   if (rows.length === 1 && only)
-    return {
-      ok: true,
-      rows: [{ method: only.method, amount_cents: targetCents }],
-    }
+    return { ok: true, rows: [rowRequest(only, targetCents)] }
   if (rows.some((row) => rowCents(row) <= 0))
     return { ok: false, message: words.blank }
   const paid = rowsCents(rows)
@@ -158,10 +188,7 @@ export function settleRows(
     return { ok: false, message: words.over(formatBrl(paid - targetCents)) }
   return {
     ok: true,
-    rows: rows.map((row) => ({
-      method: row.method,
-      amount_cents: rowCents(row),
-    })),
+    rows: rows.map((row) => rowRequest(row, rowCents(row))),
   }
 }
 

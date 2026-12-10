@@ -79,6 +79,7 @@ export async function preloadSalesRoutes(): Promise<void> {
     import("@/app/routes/sales/new-customer"),
     import("@/app/routes/sales/customer"),
     import("@/app/routes/sales/edit-customer"),
+    import("@/app/routes/sales/late"),
     import("@/components/scanner/scanner-overlay"),
   ])
 }

@@ -1,4 +1,4 @@
-import { UserMultipleIcon } from "@hugeicons/core-free-icons"
+import { Calendar03Icon, UserMultipleIcon } from "@hugeicons/core-free-icons"
 import type { ReactNode } from "react"
 import { Link } from "react-router"
 
@@ -54,6 +54,17 @@ export function SalesScreen() {
             description: "Quem compra: nome e telefone",
             icon: UserMultipleIcon,
             to: paths.sales.customers.getHref(),
+          },
+        ]}
+      />
+      <NavigationList
+        label="A receber"
+        items={[
+          {
+            label: "Fiado atrasado",
+            description: "Quem tem parcela vencida, e há quantos dias",
+            icon: Calendar03Icon,
+            to: paths.sales.late.getHref(),
           },
         ]}
       />

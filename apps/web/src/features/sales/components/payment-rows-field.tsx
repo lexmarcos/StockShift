@@ -9,14 +9,22 @@ import { FieldError, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import { formatAmount, formatBrl } from "@/utils/money"
 
+import { MAX_PAYMENT_ROWS, paymentMethodLabel } from "../utils/payment-methods"
 import {
-  isOfferedMethod,
-  MAX_PAYMENT_ROWS,
-  OFFERED_METHODS,
-  paymentMethodLabel,
-} from "../utils/payment-methods"
-import { addRow, changeRow, removeRow } from "../utils/payment-rows"
-import { rowCents, rowsCents, type PaymentRow } from "../utils/sale-money"
+  addRow,
+  changeRow,
+  changeMethod,
+  changeTerms,
+  removeRow,
+  rowMethods,
+} from "../utils/payment-rows"
+import {
+  rowAmountCents,
+  rowCents,
+  rowsCents,
+  type PaymentRow,
+} from "../utils/sale-money"
+import { FiadoTermsField, type FiadoContext } from "./fiado-terms-field"
 
 /** The words of one money list: a sale's payments or a cancellation's refunds. */
 export type PaymentRowsWords = {
@@ -34,6 +42,8 @@ type Props = {
   targetCents: number
   problem: string | null
   disabled?: boolean
+  /** Offers "Fiado" (a sale's payments only, one row at most). */
+  fiado?: FiadoContext
   onChange: (rows: PaymentRow[]) => void
 }
 
@@ -41,7 +51,8 @@ type Props = {
  * How the money moves: one method covering `targetCents` by default;
  * "Dividir pagamento" gives each method its own amount and says what's
  * still missing (or over), with "Completar com Pix" to fill the gap.
- * Shared by the sale's payments and a cancellation's refunds.
+ * Shared by the sale's payments (with `fiado`: a fiado row asks for its
+ * installments and shows the plan) and a cancellation's refunds.
  *
  * @example <PaymentRowsField words={PAYMENT_ROWS_WORDS} rows={draft.payments} targetCents={total} problem={null} onChange={setRows} />
  */
@@ -60,30 +71,58 @@ export function PaymentRowsField(props: Props) {
   )
 }
 
-function methodOptions() {
-  return OFFERED_METHODS.map(({ value, label }) => ({ value, label }))
+function MethodSelect(props: Props & { id: string; index: number }) {
+  const row = props.rows[props.index]
+  const options = rowMethods(props.rows, props.index, props.fiado !== undefined)
+  return (
+    <ResponsiveSelect
+      id={props.id}
+      options={options}
+      value={row?.method ?? null}
+      placeholder="Escolha a forma"
+      disabled={props.disabled}
+      onValueChange={(value) => {
+        const method = options.find((option) => option.value === value)?.value
+        if (method)
+          props.onChange(
+            changeMethod(
+              props.rows,
+              props.index,
+              method,
+              props.fiado?.today ?? ""
+            )
+          )
+      }}
+    />
+  )
+}
+
+/** The fiado row's installments, when this row is fiado. */
+function RowTerms(props: Props & { index: number }) {
+  const row = props.rows[props.index]
+  if (!props.fiado || row?.method !== "fiado") return null
+  return (
+    <FiadoTermsField
+      {...props.fiado}
+      amountCents={rowAmountCents(props.rows, props.index, props.targetCents)}
+      terms={row.installments}
+      disabled={props.disabled}
+      onChange={(change) =>
+        props.onChange(changeTerms(props.rows, props.index, change))
+      }
+    />
+  )
 }
 
 function SingleMethod(props: Props) {
   const id = useId()
-  const [row] = props.rows
-  if (!row) return null
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-2">
         <Label htmlFor={id}>{props.words.legend}</Label>
-        <ResponsiveSelect
-          id={id}
-          options={methodOptions()}
-          value={row.method}
-          placeholder="Escolha a forma"
-          disabled={props.disabled}
-          onValueChange={(method) => {
-            if (method && isOfferedMethod(method))
-              props.onChange(changeRow(props.rows, 0, { method }))
-          }}
-        />
+        <MethodSelect {...props} id={id} index={0} />
       </div>
+      <RowTerms {...props} index={0} />
       {props.problem && <FieldError>{props.problem}</FieldError>}
       {!props.disabled && (
         <Button
@@ -131,39 +170,33 @@ function SplitRow(props: Props & { row: PaymentRow; index: number }) {
   const id = useId()
   const name = `${props.words.legend} ${props.index + 1}`
   return (
-    <fieldset className="flex items-end gap-2 rounded-2xl border p-3">
+    <fieldset className="flex flex-col gap-3 rounded-2xl border p-3">
       <legend className="sr-only">{name}</legend>
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <Label htmlFor={`${id}-method`}>Forma</Label>
-        <ResponsiveSelect
-          id={`${id}-method`}
-          options={methodOptions()}
-          value={props.row.method}
-          placeholder="Escolha a forma"
-          onValueChange={(method) => {
-            if (method && isOfferedMethod(method))
-              props.onChange(changeRow(props.rows, props.index, { method }))
-          }}
-        />
+      <div className="flex items-end gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <Label htmlFor={`${id}-method`}>Forma</Label>
+          <MethodSelect {...props} id={`${id}-method`} />
+        </div>
+        <div className="flex w-36 shrink-0 flex-col gap-2">
+          <Label htmlFor={`${id}-amount`}>Valor</Label>
+          <MoneyInput
+            id={`${id}-amount`}
+            value={props.row.amount}
+            onChange={(amount) =>
+              props.onChange(changeRow(props.rows, props.index, { amount }))
+            }
+          />
+        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`Tirar ${name}`}
+          onClick={() => props.onChange(removeRow(props.rows, props.index))}
+        >
+          <HugeiconsIcon icon={Cancel01Icon} aria-hidden />
+        </Button>
       </div>
-      <div className="flex w-36 shrink-0 flex-col gap-2">
-        <Label htmlFor={`${id}-amount`}>Valor</Label>
-        <MoneyInput
-          id={`${id}-amount`}
-          value={props.row.amount}
-          onChange={(amount) =>
-            props.onChange(changeRow(props.rows, props.index, { amount }))
-          }
-        />
-      </div>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`Tirar ${name}`}
-        onClick={() => props.onChange(removeRow(props.rows, props.index))}
-      >
-        <HugeiconsIcon icon={Cancel01Icon} aria-hidden />
-      </Button>
+      <RowTerms {...props} />
     </fieldset>
   )
 }

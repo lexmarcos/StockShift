@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { outcomeUnknown } from "@/lib/outcome-unknown"
 import { useShowToast } from "@/lib/toasts"
-import type { PaymentView, Sale } from "@/types/api"
+import type { Sale } from "@/types/api"
 import { formatAmount, formatBrl } from "@/utils/money"
 import { unitCount } from "@/utils/variant-words"
 
@@ -19,7 +19,13 @@ import {
   salesErrorMessage,
 } from "../utils/describe-sales-error"
 import { DEFAULT_METHOD, isOfferedMethod } from "../utils/payment-methods"
-import { REFUND_WORDS, settleRows, type PaymentRow } from "../utils/sale-money"
+import { changeRow } from "../utils/payment-rows"
+import {
+  REFUND_WORDS,
+  rowCents,
+  settleRows,
+  type PaymentRow,
+} from "../utils/sale-money"
 import { receivedCents } from "../utils/sale-words"
 import { PaymentRowsField, type PaymentRowsWords } from "./payment-rows-field"
 
@@ -33,27 +39,45 @@ const REFUND_ROWS_WORDS: PaymentRowsWords = {
 const UNCERTAIN_CANCEL =
   "Não deu para confirmar se a venda foi cancelada. Toque em “Cancelar venda” de novo: se ela já foi cancelada, não se repete."
 
-/** The refunds start as the payments were made (fiado gave nothing back). */
-function refundRows(payments: readonly PaymentView[]): PaymentRow[] {
-  const rows = payments.flatMap((payment) =>
+/**
+ * The refunds start as the payments were made. Fiado's part comes back
+ * only as far as the customer paid it; the sale doesn't say how she paid
+ * (a payment may cover several sales), so it starts on the default method
+ * (Pix), joined to that row if there is one.
+ */
+function refundRows(sale: Sale): PaymentRow[] {
+  const rows: PaymentRow[] = sale.payments.flatMap((payment) =>
     isOfferedMethod(payment.method)
-      ? [
-          {
-            method: payment.method,
-            amount: formatAmount(payment.amount_cents),
-          },
-        ]
+      ? [{ method: payment.method, amount: formatAmount(payment.amount_cents) }]
       : []
   )
+  const fiadoPaid = sale.fiado?.paid_cents ?? 0
+  if (fiadoPaid > 0) return withFiadoPaid(rows, fiadoPaid)
   return rows.length > 0 ? rows : [{ method: DEFAULT_METHOD, amount: "" }]
+}
+
+function withFiadoPaid(rows: PaymentRow[], cents: number): PaymentRow[] {
+  const at = rows.findIndex((row) => row.method === DEFAULT_METHOD)
+  const row = rows[at]
+  if (!row)
+    return [...rows, { method: DEFAULT_METHOD, amount: formatAmount(cents) }]
+  return changeRow(rows, at, { amount: formatAmount(rowCents(row) + cents) })
 }
 
 /** What cancelling does, said before she confirms. */
 function cancelWords(sale: Sale, received: number): string {
   const count = sale.lines.length
   const units = `${unitCount(count)} ${count === 1 ? "volta" : "voltam"} para o estoque de ${sale.store.name}.`
-  if (received === 0) return units
-  return `${units} Devolva ${formatBrl(received)}, o que foi recebido.`
+  const fiado = sale.fiado
+    ? " As parcelas do fiado são canceladas: o cliente não deve mais nada desta venda."
+    : ""
+  if (received === 0) return `${units}${fiado}`
+  const fiadoPaid = sale.fiado?.paid_cents ?? 0
+  const paidPart =
+    fiadoPaid > 0
+      ? ` (${formatBrl(fiadoPaid)} dele em parcelas do fiado já pagas)`
+      : ""
+  return `${units}${fiado} Devolva ${formatBrl(received)}, o que foi recebido${paidPart}.`
 }
 
 /**
@@ -71,8 +95,8 @@ export function CancelSaleOverlay({
   const reasonId = useId()
   const keep = useRef<HTMLButtonElement>(null)
   const notify = useShowToast()
-  const received = receivedCents(sale.payments)
-  const [rows, setRows] = useState(() => refundRows(sale.payments))
+  const received = receivedCents(sale.payments, sale.fiado?.paid_cents ?? 0)
+  const [rows, setRows] = useState(() => refundRows(sale))
   const [reason, setReason] = useState("")
   const [tried, setTried] = useState(false)
   const [uncertain, setUncertain] = useState(false)

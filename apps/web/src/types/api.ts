@@ -131,3 +131,18 @@ export type CustomerRef = Schemas["CustomerRef"]
 export type CustomerPage = Schemas["CustomerPage"]
 export type CreateCustomerRequest = Schemas["CreateCustomerRequest"]
 export type UpdateCustomerRequest = Schemas["UpdateCustomerRequest"]
+
+// Fiado: the part of a sale paid later in monthly installments, what
+// customers pay towards it, their account and the late list.
+export type InstallmentsRequest = Schemas["InstallmentsRequest"]
+export type InstallmentState = Schemas["InstallmentState"]
+export type InstallmentView = Schemas["InstallmentView"]
+export type FiadoView = Schemas["FiadoView"]
+export type FiadoSummary = Schemas["FiadoSummary"]
+export type AllocationView = Schemas["AllocationView"]
+export type ReceivedPayment = Schemas["ReceivedPayment"]
+export type AccountInstallment = Schemas["AccountInstallment"]
+export type CustomerAccount = Schemas["CustomerAccount"]
+export type CustomerPaymentRequest = Schemas["CustomerPaymentRequest"]
+export type LateCustomer = Schemas["LateCustomer"]
+export type LatePage = Schemas["LatePage"]
