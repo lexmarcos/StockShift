@@ -5,6 +5,7 @@ use kernel::{TenantId, UserId};
 use crate::auth::permission::Permission;
 
 pub mod cookie;
+pub mod cost;
 pub mod extract;
 pub mod permission;
 pub mod store;

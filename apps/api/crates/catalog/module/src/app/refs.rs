@@ -2,6 +2,8 @@
 //! transaction (`TenantTx`, so RLS keeps it to the caller's company). They
 //! never touch the catalog's tables: these functions are the boundary.
 
+use std::collections::HashMap;
+
 use catalog_domain::{Gtin, SearchText};
 use platform::db::{DbError, TenantTx};
 use serde::Serialize;
@@ -9,7 +11,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::error::CatalogError;
-use super::views::NamedRef;
+use super::views::{NamedRef, PhotoView};
 use crate::infra::refs;
 
 /// A variant as other modules show it.
@@ -91,6 +93,20 @@ pub async fn product_variants(
     ids: &[Uuid],
 ) -> Result<Vec<ProductVariants>, CatalogLookupError> {
     Ok(refs::product_variants(tx.conn(), ids).await?)
+}
+
+/// The cover photo (first by position) of each visible product among `ids`
+/// that has one, keyed by product id; other ids are simply absent.
+///
+/// ```ignore
+/// let covers = catalog::cover_photos(&mut tx, &[product_id]).await?;
+/// let url = covers.get(&product_id).map(|photo| photo.url.clone());
+/// ```
+pub async fn cover_photos(
+    tx: &mut TenantTx,
+    ids: &[Uuid],
+) -> Result<HashMap<Uuid, PhotoView>, CatalogLookupError> {
+    Ok(refs::covers(tx.conn(), ids).await?.into_iter().collect())
 }
 
 /// Ids of the variants a search box text matches: product name or variant

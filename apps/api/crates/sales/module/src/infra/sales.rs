@@ -1,0 +1,166 @@
+//! Writing sales, their lines, payments and refunds (migration 0021).
+
+use inventory::SaleUnit;
+use kernel::TenantId;
+use platform::auth::cost::CostCents;
+use sales_domain::{Payment, SaleTotals};
+use sqlx::PgConnection;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::app::error::Sales;
+
+pub(crate) async fn by_key(conn: &mut PgConnection, key: Uuid) -> Sales<Option<Uuid>> {
+    let row: Option<(Uuid,)> = sqlx::query_as("SELECT id FROM sales WHERE idempotency_key = $1")
+        .bind(key)
+        .fetch_optional(conn)
+        .await?;
+    Ok(row.map(|(id,)| id))
+}
+
+/// A sale's header as inserted.
+pub(crate) struct SaleHeader<'a> {
+    pub id: Uuid,
+    pub store: Uuid,
+    pub key: Uuid,
+    pub customer: Option<Uuid>,
+    pub totals: SaleTotals,
+    pub note: Option<&'a str>,
+    pub sold_at: OffsetDateTime,
+}
+
+/// Inserts the sale unless its idempotency key is taken (then `false`).
+pub(crate) async fn insert(
+    conn: &mut PgConnection,
+    tenant: TenantId,
+    sale: &SaleHeader<'_>,
+) -> Sales<bool> {
+    let done = sqlx::query(
+        "INSERT INTO sales (id, tenant_id, store_id, idempotency_key, customer_id, subtotal_cents,
+                            discount_cents, total_cents, note, sold_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         ON CONFLICT ON CONSTRAINT sales_idempotency_key DO NOTHING",
+    )
+    .bind(sale.id)
+    .bind(tenant.as_uuid())
+    .bind(sale.store)
+    .bind(sale.key)
+    .bind(sale.customer)
+    .bind(sale.totals.subtotal.cents())
+    .bind(sale.totals.discount.cents())
+    .bind(sale.totals.total.cents())
+    .bind(sale.note)
+    .bind(sale.sold_at)
+    .execute(conn)
+    .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+/// One line per sold unit: its facts, the price it sold for and its cost
+/// (checked against the unit by `sale_lines_unit_fkey`).
+pub(crate) async fn insert_lines(
+    conn: &mut PgConnection,
+    tenant: TenantId,
+    (sale, store): (Uuid, Uuid),
+    units: &[SaleUnit],
+) -> Sales<()> {
+    let ids: Vec<Uuid> = units.iter().map(|u| u.unit_id).collect();
+    let codes: Vec<&str> = units.iter().map(|u| u.code.as_str()).collect();
+    let variants: Vec<Uuid> = units.iter().map(|u| u.variant.id).collect();
+    let lots: Vec<Uuid> = units.iter().map(|u| u.lot.id).collect();
+    let prices: Vec<i64> = units.iter().map(|u| u.price.cents()).collect();
+    let costs: Vec<CostCents> = units.iter().map(|u| u.cost).collect();
+    sqlx::query(
+        "INSERT INTO sale_lines (tenant_id, sale_id, store_id, unit_id, code, variant_id, lot_id,
+                                 unit_price_cents, unit_cost_cents)
+         SELECT $1, $2, $3, l.* FROM unnest($4::uuid[], $5::text[], $6::uuid[], $7::uuid[],
+                                            $8::bigint[], $9::bigint[]) AS l",
+    )
+    .bind(tenant.as_uuid())
+    .bind(sale)
+    .bind(store)
+    .bind(ids)
+    .bind(codes)
+    .bind(variants)
+    .bind(lots)
+    .bind(prices)
+    .bind(costs)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Payment rows (`table` = sale_payments) or refund rows (sale_refunds), in
+/// the order given.
+pub(crate) async fn insert_money_rows(
+    conn: &mut PgConnection,
+    tenant: TenantId,
+    (sale, store): (Uuid, Uuid),
+    rows: &[Payment],
+    refunds: bool,
+) -> Sales<()> {
+    let positions: Vec<i16> = (0i16..).take(rows.len()).collect();
+    let methods: Vec<&str> = rows.iter().map(|row| row.method.as_str()).collect();
+    let amounts: Vec<i64> = rows.iter().map(|row| row.amount.cents()).collect();
+    let sql = if refunds {
+        "INSERT INTO sale_refunds (tenant_id, sale_id, store_id, position, method, amount_cents)
+         SELECT $1, $2, $3, r.* FROM unnest($4::smallint[], $5::text[], $6::bigint[]) AS r"
+    } else {
+        "INSERT INTO sale_payments (id, tenant_id, sale_id, store_id, position, method, amount_cents)
+         SELECT uuidv7(), $1, $2, $3, r.* FROM unnest($4::smallint[], $5::text[], $6::bigint[]) AS r"
+    };
+    sqlx::query(sql)
+        .bind(tenant.as_uuid())
+        .bind(sale)
+        .bind(store)
+        .bind(positions)
+        .bind(methods)
+        .bind(amounts)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// The cancellation: locks the sale row (lock order: sale, then its units).
+/// `false` when the sale isn't visible; a cancelled one → SSSAL.
+pub(crate) async fn cancel(
+    conn: &mut PgConnection,
+    sale: Uuid,
+    (status, reason): (&str, Option<&str>),
+) -> Sales<bool> {
+    let done = sqlx::query("UPDATE sales SET status = $2, cancel_reason = $3 WHERE id = $1")
+        .bind(sale)
+        .bind(status)
+        .bind(reason)
+        .execute(conn)
+        .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+/// What the cancellation must give back (`sales_received_cents`, 0021).
+pub(crate) async fn received(conn: &mut PgConnection, sale: Uuid) -> Sales<i64> {
+    let (cents,): (i64,) = sqlx::query_as("SELECT sales_received_cents($1)")
+        .bind(sale)
+        .fetch_one(conn)
+        .await?;
+    Ok(cents)
+}
+
+/// The store of a visible sale.
+pub(crate) async fn store_of(conn: &mut PgConnection, sale: Uuid) -> Sales<Option<Uuid>> {
+    let row: Option<(Uuid,)> = sqlx::query_as("SELECT store_id FROM sales WHERE id = $1")
+        .bind(sale)
+        .fetch_optional(conn)
+        .await?;
+    Ok(row.map(|(id,)| id))
+}
+
+/// Whether the customer is visible (same company).
+pub(crate) async fn customer_exists(conn: &mut PgConnection, id: Uuid) -> Sales<bool> {
+    let (exists,): (bool,) =
+        sqlx::query_as("SELECT EXISTS (SELECT 1 FROM customers WHERE id = $1)")
+            .bind(id)
+            .fetch_one(conn)
+            .await?;
+    Ok(exists)
+}

@@ -14,6 +14,7 @@ pub(crate) mod id_list;
 pub(crate) mod prices;
 pub(crate) mod product_stock;
 pub(crate) mod refs;
+pub(crate) mod selling;
 pub(crate) mod stock;
 pub(crate) mod stores;
 pub(crate) mod transfer_read;

@@ -15,10 +15,10 @@ pub use app::photo_readings::{
 };
 pub use app::reading_check::{PhotoReading, ReadingField};
 pub use app::refs::{
-    CatalogLookupError, ProductRef, ProductVariants, VariantFacts, VariantRef, product_variants,
-    search_variant_ids, variant_facts,
+    CatalogLookupError, ProductRef, ProductVariants, VariantFacts, VariantRef, cover_photos,
+    product_variants, search_variant_ids, variant_facts,
 };
-pub use app::views::{NamedRef, UserRef};
+pub use app::views::{NamedRef, PhotoView, UserRef};
 pub use infra::local_storage::LocalPhotoStorage;
 pub use infra::openai_reader::{OPENAI_API_BASE, OpenAiPhotoReader, READING_TIMEOUT};
 pub use infra::openai_request::OpenAiModel;

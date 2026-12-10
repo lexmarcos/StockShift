@@ -7,6 +7,27 @@ use uuid::Uuid;
 use super::products::named;
 use crate::app::error::Catalog;
 use crate::app::refs::{ProductRef, ProductVariants, VariantFacts, VariantRef};
+use crate::app::views::PhotoView;
+
+/// The first photo (lowest position) of each visible product among `ids`
+/// that has one, in no particular order.
+pub(crate) async fn covers(
+    conn: &mut PgConnection,
+    ids: &[Uuid],
+) -> Catalog<Vec<(Uuid, PhotoView)>> {
+    let rows: Vec<(Uuid, Uuid, String, i32, i32)> = sqlx::query_as(
+        "SELECT DISTINCT ON (product_id) product_id, id, content_type, width, height
+         FROM product_photos WHERE product_id = ANY($1)
+         ORDER BY product_id, position",
+    )
+    .bind(ids)
+    .fetch_all(conn)
+    .await?;
+    let covers = rows.into_iter().map(|(product, id, kind, width, height)| {
+        (product, PhotoView::new(id, kind, width, height))
+    });
+    Ok(covers.collect())
+}
 
 #[derive(sqlx::FromRow)]
 struct FactsRow {

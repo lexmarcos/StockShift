@@ -1,0 +1,37 @@
+[package]
+name = "sales"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Variant names and cover photos, inside the caller's TenantTx.
+catalog.workspace = true
+# Search text rule (SearchText) for the customer search, like the catalog's.
+catalog-domain.workspace = true
+# Selling and returning units, lots of sale lines (inventory's lib.rs).
+inventory.workspace = true
+# Unit codes (UnitCode, parse_unit_codes) that the selling API takes.
+inventory-domain.workspace = true
+kernel.workspace = true
+platform.workspace = true
+sales-domain.workspace = true
+axum.workspace = true
+serde.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+# rfc3339 timestamps in JSON (time::serde::rfc3339).
+time = { workspace = true, features = ["formatting", "parsing"] }
+utoipa.workspace = true
+utoipa-axum.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+platform = { path = "../../platform", features = ["test-support"] }
+proptest.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

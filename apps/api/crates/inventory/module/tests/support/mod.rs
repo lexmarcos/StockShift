@@ -276,6 +276,67 @@ pub fn send_sql(code: &str, transfer: Uuid) -> String {
     )
 }
 
+/// A live sale of `store`, sold now, inside `tx` (migrations 0021–0022): what the
+/// sell change needs. Its lines and payments are not written, so the
+/// transaction must not commit (the sale wouldn't add up).
+pub async fn sale_in(tx: &mut Tx, store: Uuid) -> Result<Uuid, sqlx::Error> {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO sales (id, tenant_id, store_id, idempotency_key, subtotal_cents,
+                            discount_cents, total_cents, sold_at)
+         VALUES ($1, current_tenant_id(), $2, uuidv7(), 1000, 0, 1000, now())",
+    )
+    .bind(id)
+    .bind(store)
+    .execute(&mut **tx)
+    .await?;
+    Ok(id)
+}
+
+/// The statement the sell change uses (inventory's `lock_units_for_sale`).
+pub fn sell_sql(code: &str, sale: Uuid) -> String {
+    format!("UPDATE units SET status = 'sold', sale_id = '{sale}' WHERE code = '{code}'")
+}
+
+/// Sells `code` (in stock in `store`) by a whole sale that adds up, so the
+/// transaction can commit: header, sell change, line (the unit's facts, 1000
+/// cents) and one cash payment — the statements the sales module runs.
+pub async fn sell_fully(tx: &mut Tx, store: Uuid, code: &str) -> Result<Uuid, sqlx::Error> {
+    let sale = sale_in(tx, store).await?;
+    run(tx, &sell_sql(code, sale)).await?;
+    let line = format!(
+        "INSERT INTO sale_lines (tenant_id, sale_id, store_id, unit_id, code, variant_id, lot_id,
+                                 unit_price_cents, unit_cost_cents)
+         SELECT tenant_id, '{sale}', store_id, id, code, variant_id, lot_id, 1000, cost_cents
+         FROM units WHERE code = '{code}'"
+    );
+    run(tx, &line).await?;
+    let payment = format!(
+        "INSERT INTO sale_payments (id, tenant_id, sale_id, store_id, position, method, amount_cents)
+         VALUES (uuidv7(), current_tenant_id(), '{sale}', '{store}', 0, 'cash', 1000)"
+    );
+    run(tx, &payment).await?;
+    Ok(sale)
+}
+
+/// Cancels the sale `code` is sold by, then puts the unit back in stock:
+/// the statements a cancellation uses.
+pub async fn return_sale(tx: &mut Tx, code: &str) -> Result<(), sqlx::Error> {
+    run(
+        tx,
+        &format!(
+            "UPDATE sales SET status = 'cancelled'
+             WHERE id = (SELECT sale_id FROM units WHERE code = '{code}')"
+        ),
+    )
+    .await?;
+    run(
+        tx,
+        &format!("UPDATE units SET status = 'in_stock', sale_id = NULL WHERE code = '{code}'"),
+    )
+    .await
+}
+
 /// An open count of `store`, inside `tx`.
 pub async fn count_in(tx: &mut Tx, store: Uuid) -> Result<Uuid, sqlx::Error> {
     let id = Uuid::now_v7();

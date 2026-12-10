@@ -2169,6 +2169,407 @@
         }
       }
     },
+    "/customers": {
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Customers by name, 30 per page.",
+        "operationId": "list_customers",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Name (case- and accent-insensitive) or phone digits.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "archived",
+            "in": "query",
+            "description": "`true` lists only archived customers; default `false` (only active).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs sales.create or sales.cancel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "operationId": "create_customer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCustomerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another customer has this phone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/{id}": {
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "operationId": "show_customer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs sales.create or sales.cancel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "sales"
+        ],
+        "operationId": "update_customer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCustomerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another customer has this phone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/{id}/archive": {
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Archived customers can't be named on new sales; their sales stay.",
+        "operationId": "archive_customer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/{id}/unarchive": {
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "operationId": "unarchive_customer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health/live": {
       "get": {
         "tags": [
@@ -2507,6 +2908,407 @@
             }
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sales": {
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Sales of the caller's stores, newest first, 30 per page.",
+        "operationId": "list_sales",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "description": "Only this store's sales (one the caller can't access lists nothing).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "customer_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SaleStatusView"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` from the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs sales.create or sales.cancel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Sells units in stock in one store. The server prices them (the store's\neffective price now), applies the discount and checks the payments.",
+        "operationId": "create_sale",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSaleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "This idempotency key's sale, made before",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sale"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sale"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown store, unit or customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A unit can't be sold (already sold, written off, in another store, in transit, expired), the customer is archived, or the key belongs to a sale the caller can't see",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Bad input, fiado, a discount over the subtotal, or payments not summing to the total",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sales/units/{code}": {
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "A scanned unit as the selling screen shows it: product, variant, brand,\nphoto, lot, expiry, the store's price, and whether it can be sold here.",
+        "operationId": "unit_for_sale",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "description": "Bare or `SS1:`-prefixed",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "store_id",
+            "in": "query",
+            "description": "The store selling (the web's current store).",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitForSale"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or invisible unit or store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Malformed code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sales/{id}": {
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "operationId": "show_sale",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sale"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs sales.create or sales.cancel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sales/{id}/cancel": {
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Cancels the whole sale: its units go back in stock in its store and the\nmoney received is refunded (the refunds must sum to it).",
+        "operationId": "cancel_sale",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelSaleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sale"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.cancel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already cancelled, or the store is archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Refunds not summing to what was received, or fiado",
             "content": {
               "application/json": {
                 "schema": {
@@ -5125,6 +5927,57 @@
           }
         }
       },
+      "CancelSaleRequest": {
+        "type": "object",
+        "required": [
+          "refunds"
+        ],
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MoneyRowRequest"
+            },
+            "description": "0..10 rows (cash, pix, debit_card, credit_card) summing exactly to\nwhat was received."
+          }
+        }
+      },
+      "Cancellation": {
+        "type": "object",
+        "required": [
+          "by",
+          "at",
+          "refunds"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentView"
+            },
+            "description": "What was given back, by method; sums to what was received."
+          }
+        }
+      },
       "CategoryNode": {
         "type": "object",
         "required": [
@@ -5514,6 +6367,25 @@
           }
         }
       },
+      "CreateCustomerRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "1..120 characters."
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Brazilian: area code + number, with or without +55, punctuation\nignored; stored as digits. Blank = none."
+          }
+        }
+      },
       "CreateEntryRequest": {
         "type": "object",
         "required": [
@@ -5607,6 +6479,63 @@
               "type": "string"
             },
             "description": "Permission codes from `GET /permissions`."
+          }
+        }
+      },
+      "CreateSaleRequest": {
+        "type": "object",
+        "required": [
+          "store_id",
+          "idempotency_key",
+          "unit_codes",
+          "payments"
+        ],
+        "properties": {
+          "customer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "discount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DiscountRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A fresh UUID per sale, reused on retries: the same key again returns\nthe sale it made (200), never a second one."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MoneyRowRequest"
+            },
+            "description": "0..10 rows summing exactly to the total the server computes (none\nonly for a total of 0). `fiado` is refused for now."
+          },
+          "store_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unit_codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1..200 codes, bare or `SS1:`-prefixed, each in stock in the store."
           }
         }
       },
@@ -5725,6 +6654,106 @@
           }
         }
       },
+      "Customer": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "archived",
+          "created_at"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Digits only: area code + number, no country code (`84998765432`)."
+          }
+        }
+      },
+      "CustomerPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Customer"
+            },
+            "description": "By name (case- and accent-insensitive), then id."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; `null` on the last page."
+          }
+        }
+      },
+      "CustomerRef": {
+        "type": "object",
+        "description": "`{ id, name }` of a sale's customer.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "DiscountRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "cents"
+            ],
+            "properties": {
+              "cents": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "percent"
+            ],
+            "properties": {
+              "percent": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          }
+        ],
+        "description": "The discount on the total: cents, or a percent (0..100, at most 2\ndecimals) resolved to cents rounding half up."
+      },
       "Entry": {
         "type": "object",
         "required": [
@@ -5828,8 +6857,8 @@
             "description": "The codes printed on this item's labels (QR payload: `SS1:` + code)."
           },
           "unit_cost_cents": {
-            "type": "integer",
-            "format": "int64"
+            "$ref": "#/components/schemas/ShownCost",
+            "description": "What one unit cost."
           },
           "variant": {
             "$ref": "#/components/schemas/VariantRef"
@@ -6027,6 +7056,23 @@
               "format": "uuid"
             },
             "description": "The complete member list (replaces it). Owners need no membership:\nthey access every store."
+          }
+        }
+      },
+      "MoneyRowRequest": {
+        "type": "object",
+        "description": "A payment or a refund: method and amount (> 0).",
+        "required": [
+          "method",
+          "amount_cents"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethodView"
           }
         }
       },
@@ -6243,6 +7289,33 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "PaymentMethodView": {
+        "type": "string",
+        "enum": [
+          "cash",
+          "pix",
+          "debit_card",
+          "credit_card",
+          "fiado"
+        ]
+      },
+      "PaymentView": {
+        "type": "object",
+        "description": "A payment, or a refund of a cancelled sale.",
+        "required": [
+          "method",
+          "amount_cents"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethodView"
           }
         }
       },
@@ -6769,6 +7842,218 @@
           }
         }
       },
+      "Sale": {
+        "type": "object",
+        "required": [
+          "id",
+          "store",
+          "status",
+          "sold_at",
+          "seller",
+          "lines",
+          "subtotal_cents",
+          "discount_cents",
+          "total_cents",
+          "payments",
+          "cost_cents",
+          "profit_cents"
+        ],
+        "properties": {
+          "cancellation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Cancellation",
+                "description": "`null` unless cancelled."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_cents": {
+            "$ref": "#/components/schemas/ShownCost",
+            "description": "Sum of the lines' costs."
+          },
+          "customer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustomerRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "discount_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "On the total only, in cents (a percent asked for was resolved)."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SaleLine"
+            },
+            "description": "In code order."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentView"
+            }
+          },
+          "profit_cents": {
+            "$ref": "#/components/schemas/ShownCost",
+            "description": "Total minus cost."
+          },
+          "seller": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "sold_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SaleStatusView"
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreRef"
+          },
+          "subtotal_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sum of the lines' prices."
+          },
+          "total_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Subtotal minus discount; the payments sum to it."
+          }
+        }
+      },
+      "SaleLine": {
+        "type": "object",
+        "required": [
+          "code",
+          "variant",
+          "lot",
+          "unit_price_cents",
+          "unit_cost_cents",
+          "returned"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "lot": {
+            "$ref": "#/components/schemas/Lot"
+          },
+          "returned": {
+            "type": "boolean",
+            "description": "Back in stock (the sale was cancelled)."
+          },
+          "unit_cost_cents": {
+            "$ref": "#/components/schemas/ShownCost",
+            "description": "What the unit cost."
+          },
+          "unit_price_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The store's effective price when it was sold."
+          },
+          "variant": {
+            "$ref": "#/components/schemas/VariantRef"
+          }
+        }
+      },
+      "SalePage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SaleSummary"
+            },
+            "description": "Newest first."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; `null` on the last page."
+          }
+        }
+      },
+      "SaleStatusView": {
+        "type": "string",
+        "enum": [
+          "completed",
+          "cancelled"
+        ]
+      },
+      "SaleSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "store",
+          "status",
+          "sold_at",
+          "seller",
+          "unit_count",
+          "total_cents"
+        ],
+        "properties": {
+          "customer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustomerRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seller": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "sold_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SaleStatusView"
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreRef"
+          },
+          "total_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unit_count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ScanUnitsRequest": {
         "type": "object",
         "required": [
@@ -6811,6 +8096,14 @@
             ]
           }
         }
+      },
+      "ShownCost": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "format": "int64",
+        "description": "Cents, only for callers holding `costs.view`; `null` for everyone else."
       },
       "SignupRequest": {
         "type": "object",
@@ -7333,8 +8626,8 @@
             "type": "string"
           },
           "cost_cents": {
-            "type": "integer",
-            "format": "int64"
+            "$ref": "#/components/schemas/ShownCost",
+            "description": "What the unit cost (its entry line)."
           },
           "expired": {
             "type": "boolean",
@@ -7378,6 +8671,56 @@
           }
         }
       },
+      "UnitForSale": {
+        "type": "object",
+        "description": "A scanned unit as the selling screen shows it.",
+        "required": [
+          "code",
+          "variant",
+          "lot",
+          "price_cents",
+          "cost_cents",
+          "sellable"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "cost_cents": {
+            "$ref": "#/components/schemas/ShownCost"
+          },
+          "lot": {
+            "$ref": "#/components/schemas/Lot"
+          },
+          "photo_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The product's cover photo (`/catalog/photos/{id}`), if it has one."
+          },
+          "price_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The store's effective price now (its override, or the catalog's)."
+          },
+          "refusal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why not (\"already sold\", \"in another store\", \"in transit between\nstores\", \"already written off\", \"expired on 2026-12-01\"); `null`\nwhen sellable."
+          },
+          "sellable": {
+            "type": "boolean",
+            "description": "Whether it can be sold in this store now."
+          },
+          "variant": {
+            "$ref": "#/components/schemas/VariantRef",
+            "description": "Product name, brand and variant label."
+          }
+        }
+      },
       "UnitLine": {
         "type": "object",
         "description": "A unit as a document lists it: code, variant and lot, readable even when\nthe unit itself is in a store the caller can't access.",
@@ -7406,6 +8749,25 @@
           "sold",
           "written_off"
         ]
+      },
+      "UpdateCustomerRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent = unchanged."
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent = unchanged; blank = remove the phone."
+          }
+        }
       },
       "UpdateProductRequest": {
         "type": "object",

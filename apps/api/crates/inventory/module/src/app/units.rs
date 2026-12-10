@@ -3,6 +3,7 @@
 use catalog::UserRef;
 use inventory_domain::{UnitCode, UnitStatus};
 use platform::auth::AuthContext;
+use platform::auth::cost::CostSight;
 use platform::db::DbError;
 
 use super::error::{Inventory, InventoryError};
@@ -41,7 +42,7 @@ pub(crate) async fn lookup_unit(
         variant: facts.reference.clone(),
         lot: lot(&unit),
         expired: unit.expired,
-        cost_cents: unit.cost_cents,
+        cost_cents: CostSight::of(auth).show(unit.cost_cents),
         received_at: unit.received_at,
         code: unit.code,
         history,

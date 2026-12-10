@@ -1,0 +1,206 @@
+//! `/sales/*`: the selling screen's unit lookup, making, reading and
+//! cancelling sales. Making needs `sales.create`, cancelling `sales.cancel`,
+//! reading either. Everything is limited to the caller's stores by the
+//! database; costs and profit are `null` without `costs.view`.
+
+use axum::extract::State;
+use axum::http::StatusCode;
+use platform::http::{AppError, Json, Path, ProblemDetails, Query};
+use sales_domain::{Discount, RawPayment};
+use serde::Deserialize;
+use utoipa::{IntoParams, ToSchema};
+use uuid::Uuid;
+
+use crate::app::cancel::{self, Cancel};
+use crate::app::sale_read::{self, SaleQuery};
+use crate::app::selling::{self, NewSale};
+use crate::app::views::{PaymentMethodView, Sale, SalePage, SaleStatusView, UnitForSale};
+use crate::app::{CancelProof, CreateProof, Outcome, ReadProof, SalesDeps, scan};
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct UnitForSaleQuery {
+    /// The store selling (the web's current store).
+    pub store_id: Uuid,
+}
+
+/// The discount on the total: cents, or a percent (0..100, at most 2
+/// decimals) resolved to cents rounding half up.
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DiscountRequest {
+    Cents(i64),
+    Percent(f64),
+}
+
+/// A payment or a refund: method and amount (> 0).
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct MoneyRowRequest {
+    #[schema(value_type = PaymentMethodView)]
+    pub method: String,
+    pub amount_cents: i64,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CreateSaleRequest {
+    pub store_id: Uuid,
+    /// A fresh UUID per sale, reused on retries: the same key again returns
+    /// the sale it made (200), never a second one.
+    pub idempotency_key: Uuid,
+    /// 1..200 codes, bare or `SS1:`-prefixed, each in stock in the store.
+    pub unit_codes: Vec<String>,
+    pub customer_id: Option<Uuid>,
+    pub discount: Option<DiscountRequest>,
+    /// 0..10 rows summing exactly to the total the server computes (none
+    /// only for a total of 0). `fiado` is refused for now.
+    pub payments: Vec<MoneyRowRequest>,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CancelSaleRequest {
+    /// 0..10 rows (cash, pix, debit_card, credit_card) summing exactly to
+    /// what was received.
+    pub refunds: Vec<MoneyRowRequest>,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct SaleListQuery {
+    /// Only this store's sales (one the caller can't access lists nothing).
+    pub store_id: Option<Uuid>,
+    pub customer_id: Option<Uuid>,
+    pub status: Option<SaleStatusView>,
+    /// `next_cursor` from the previous page.
+    pub cursor: Option<String>,
+}
+
+fn raw_rows(rows: &[MoneyRowRequest]) -> Vec<RawPayment<'_>> {
+    rows.iter()
+        .map(|row| RawPayment {
+            method: &row.method,
+            amount_cents: row.amount_cents,
+        })
+        .collect()
+}
+
+fn discount(request: Option<DiscountRequest>) -> Result<Discount, AppError> {
+    let discount = match request {
+        None => Ok(Discount::None),
+        Some(DiscountRequest::Cents(cents)) => Discount::cents(cents),
+        Some(DiscountRequest::Percent(percent)) => Discount::percent(percent),
+    };
+    discount.map_err(|rule| AppError::Validation(rule.to_string()))
+}
+
+/// A scanned unit as the selling screen shows it: product, variant, brand,
+/// photo, lot, expiry, the store's price, and whether it can be sold here.
+#[utoipa::path(get, path = "/sales/units/{code}", tag = "sales",
+    params(("code" = String, Path, description = "Bare or `SS1:`-prefixed"), UnitForSaleQuery),
+    responses(
+        (status = 200, body = UnitForSale),
+        (status = 401, body = ProblemDetails),
+        (status = 403, body = ProblemDetails, description = "Missing sales.create"),
+        (status = 404, body = ProblemDetails, description = "Unknown or invisible unit or store"),
+        (status = 422, body = ProblemDetails, description = "Malformed code")))]
+pub async fn unit_for_sale(
+    proof: CreateProof,
+    State(deps): State<SalesDeps>,
+    Path(code): Path<String>,
+    Query(query): Query<UnitForSaleQuery>,
+) -> Result<Json<UnitForSale>, AppError> {
+    Ok(Json(
+        scan::unit_for_sale(&deps, &proof, query.store_id, &code).await?,
+    ))
+}
+
+/// Sells units in stock in one store. The server prices them (the store's
+/// effective price now), applies the discount and checks the payments.
+#[utoipa::path(post, path = "/sales", tag = "sales", request_body = CreateSaleRequest,
+    responses(
+        (status = 201, body = Sale, description = "Created"),
+        (status = 200, body = Sale, description = "This idempotency key's sale, made before"),
+        (status = 401, body = ProblemDetails),
+        (status = 403, body = ProblemDetails, description = "Missing sales.create"),
+        (status = 404, body = ProblemDetails, description = "Unknown store, unit or customer"),
+        (status = 409, body = ProblemDetails, description = "A unit can't be sold (already sold, written off, in another store, in transit, expired), the customer is archived, or the key belongs to a sale the caller can't see"),
+        (status = 422, body = ProblemDetails, description = "Bad input, fiado, a discount over the subtotal, or payments not summing to the total")))]
+pub async fn create_sale(
+    proof: CreateProof,
+    State(deps): State<SalesDeps>,
+    Json(body): Json<CreateSaleRequest>,
+) -> Result<(StatusCode, Json<Sale>), AppError> {
+    let input = NewSale {
+        store_id: body.store_id,
+        idempotency_key: body.idempotency_key,
+        unit_codes: body.unit_codes.iter().map(String::as_str).collect(),
+        customer_id: body.customer_id,
+        discount: discount(body.discount)?,
+        payments: raw_rows(&body.payments),
+        note: body.note.as_deref(),
+    };
+    Ok(match selling::create_sale(&deps, &proof, input).await? {
+        Outcome::Created(sale) => (StatusCode::CREATED, Json(sale)),
+        Outcome::Replayed(sale) => (StatusCode::OK, Json(sale)),
+    })
+}
+
+/// Sales of the caller's stores, newest first, 30 per page.
+#[utoipa::path(get, path = "/sales", tag = "sales", params(SaleListQuery),
+    responses(
+        (status = 200, body = SalePage),
+        (status = 401, body = ProblemDetails),
+        (status = 403, body = ProblemDetails, description = "Needs sales.create or sales.cancel"),
+        (status = 422, body = ProblemDetails)))]
+pub async fn list_sales(
+    proof: ReadProof,
+    State(deps): State<SalesDeps>,
+    Query(query): Query<SaleListQuery>,
+) -> Result<Json<SalePage>, AppError> {
+    let query = SaleQuery {
+        store: query.store_id,
+        customer: query.customer_id,
+        status: query.status.map(Into::into),
+        cursor: query.cursor.as_deref(),
+    };
+    Ok(Json(sale_read::list_sales(&deps, &proof, query).await?))
+}
+
+#[utoipa::path(get, path = "/sales/{id}", tag = "sales", params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, body = Sale),
+        (status = 401, body = ProblemDetails),
+        (status = 403, body = ProblemDetails, description = "Needs sales.create or sales.cancel"),
+        (status = 404, body = ProblemDetails)))]
+pub async fn show_sale(
+    proof: ReadProof,
+    State(deps): State<SalesDeps>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Sale>, AppError> {
+    Ok(Json(sale_read::show_sale(&deps, &proof, id).await?))
+}
+
+/// Cancels the whole sale: its units go back in stock in its store and the
+/// money received is refunded (the refunds must sum to it).
+#[utoipa::path(post, path = "/sales/{id}/cancel", tag = "sales", params(("id" = Uuid, Path)),
+    request_body = CancelSaleRequest,
+    responses(
+        (status = 200, body = Sale),
+        (status = 401, body = ProblemDetails),
+        (status = 403, body = ProblemDetails, description = "Missing sales.cancel"),
+        (status = 404, body = ProblemDetails),
+        (status = 409, body = ProblemDetails, description = "Already cancelled, or the store is archived"),
+        (status = 422, body = ProblemDetails, description = "Refunds not summing to what was received, or fiado")))]
+pub async fn cancel_sale(
+    proof: CancelProof,
+    State(deps): State<SalesDeps>,
+    Path(id): Path<Uuid>,
+    Json(body): Json<CancelSaleRequest>,
+) -> Result<Json<Sale>, AppError> {
+    let input = Cancel {
+        refunds: raw_rows(&body.refunds),
+        reason: body.reason.as_deref(),
+    };
+    Ok(Json(cancel::cancel_sale(&deps, &proof, id, input).await?))
+}

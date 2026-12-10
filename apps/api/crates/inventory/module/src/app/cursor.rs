@@ -1,8 +1,7 @@
-//! Opaque keyset cursors: base64url of a small JSON value. Clients pass
-//! back `next_cursor` as-is; anything else is a 422.
+//! Opaque keyset cursors (`platform::cursor`) at the inventory's page size;
+//! an invalid cursor is a 422.
 
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use platform::cursor;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -10,38 +9,23 @@ use super::error::{Inventory, InventoryError};
 
 pub(crate) const PAGE_SIZE: usize = 30;
 
+/// Only the round-trip test below encodes directly; pages go through `page`.
+#[cfg(test)]
 pub(crate) fn encode<T: Serialize>(key: &T) -> String {
-    URL_SAFE_NO_PAD.encode(serde_json::to_vec(key).unwrap_or_default())
+    cursor::encode(key)
 }
 
 pub(crate) fn decode<T: DeserializeOwned>(raw: Option<&str>) -> Inventory<Option<T>> {
-    let Some(raw) = raw else {
-        return Ok(None);
-    };
-    let invalid = || {
-        InventoryError::Invalid(
-            "cursor is invalid: pass next_cursor from the previous page".to_owned(),
-        )
-    };
-    let bytes = URL_SAFE_NO_PAD.decode(raw).map_err(|_| invalid())?;
-    serde_json::from_slice(&bytes)
-        .map(Some)
-        .map_err(|_| invalid())
+    cursor::decode(raw).map_err(|invalid| InventoryError::Invalid(invalid.to_string()))
 }
 
 /// Keeps the first `PAGE_SIZE` of `rows` (fetched with one extra row) and
 /// the cursor of the last kept one when more exist.
 pub(crate) fn page<T, K: Serialize>(
-    mut rows: Vec<T>,
+    rows: Vec<T>,
     key: impl Fn(&T) -> K,
 ) -> (Vec<T>, Option<String>) {
-    let has_more = rows.len() > PAGE_SIZE;
-    rows.truncate(PAGE_SIZE);
-    let next = match rows.last() {
-        Some(last) if has_more => Some(encode(&key(last))),
-        _ => None,
-    };
-    (rows, next)
+    cursor::page(rows, PAGE_SIZE, key)
 }
 
 #[cfg(test)]

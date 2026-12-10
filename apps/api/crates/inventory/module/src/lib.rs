@@ -8,5 +8,10 @@ pub mod http;
 mod infra;
 
 pub use app::InventoryDeps;
+pub use app::selling::{
+    SaleUnit, SellingError, UnitsForSale, lock_units_for_sale, lots, return_sold_units,
+    unit_for_sale,
+};
+pub use app::views::{Lot, StoreRef};
 pub use codes::{CodeSourceError, UnitCodeSource};
 pub use infra::os_codes::OsUnitCodes;

@@ -1,6 +1,7 @@
 //! What the inventory returns. Serialized as-is by the HTTP layer.
 
 use catalog::{UserRef, VariantRef};
+use platform::auth::cost::ShownCost;
 use serde::Serialize;
 use time::{Date, OffsetDateTime};
 use utoipa::ToSchema;
@@ -81,7 +82,8 @@ pub struct EntryItemView {
     pub variant: VariantRef,
     pub lot: Lot,
     pub quantity: i32,
-    pub unit_cost_cents: i64,
+    /// What one unit cost.
+    pub unit_cost_cents: ShownCost,
     /// The codes printed on this item's labels (QR payload: `SS1:` + code).
     pub unit_codes: Vec<String>,
 }
@@ -204,7 +206,8 @@ pub struct UnitDetail {
     pub status: UnitStatusView,
     /// Where it is, or where it left from (sold, written off); `null` in transit.
     pub store: Option<StoreRef>,
-    pub cost_cents: i64,
+    /// What the unit cost (its entry line).
+    pub cost_cents: ShownCost,
     pub variant: VariantRef,
     pub lot: Lot,
     /// The lot's expiry is before today (America/Fortaleza).

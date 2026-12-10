@@ -39,6 +39,7 @@ pub(crate) async fn by_key(conn: &mut PgConnection, key: Uuid) -> Inventory<Opti
 }
 
 /// A unit as it stands once locked.
+#[derive(Debug)]
 pub(crate) struct LockedUnit {
     pub id: Uuid,
     pub code: String,
@@ -50,12 +51,18 @@ pub(crate) struct LockedUnit {
 /// sharing units lock them in the same order, so they queue instead of
 /// deadlocking. Read after the lock, so a unit another write-off just took
 /// shows its new status.
+///
+/// `FOR NO KEY UPDATE`, the level the status UPDATE takes anyway, not `FOR
+/// UPDATE`: a count closing first takes KEY SHARE on every unit it lists
+/// (its lines' foreign key) and only then locks the ones it changes; a
+/// `FOR UPDATE` here conflicted with that KEY SHARE and the two upgrades
+/// deadlocked (seen in `sales_concurrency.rs`, 0022).
 pub(crate) async fn lock_units(
     conn: &mut PgConnection,
     codes: &[String],
 ) -> Inventory<Vec<LockedUnit>> {
     let rows: Vec<(Uuid, String, String, Option<Uuid>)> = sqlx::query_as(
-        "SELECT id, code, status, store_id FROM units WHERE code = ANY($1) ORDER BY code FOR UPDATE",
+        "SELECT id, code, status, store_id FROM units WHERE code = ANY($1) ORDER BY code FOR NO KEY UPDATE",
     )
     .bind(codes)
     .fetch_all(conn)

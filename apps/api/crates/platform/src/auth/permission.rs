@@ -54,4 +54,7 @@ permission_catalog! {
     CatalogManage => "catalog.manage",
     StoresManage => "stores.manage",
     StockManage => "stock.manage",
+    SalesCreate => "sales.create",
+    SalesCancel => "sales.cancel",
+    CostsView => "costs.view",
 }

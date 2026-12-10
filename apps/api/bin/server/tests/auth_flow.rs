@@ -40,7 +40,10 @@ async fn signup_creates_the_company_and_logs_the_owner_in(pool: PgPool) {
         profile["permissions"],
         json!([
             "catalog.manage",
+            "costs.view",
             "roles.manage",
+            "sales.cancel",
+            "sales.create",
             "stock.manage",
             "stores.manage",
             "users.manage"
