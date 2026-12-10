@@ -1,26 +1,44 @@
+import type { ReactNode } from "react"
 import { Link } from "react-router"
 
 import { paths } from "@/config/paths"
 import type { ProductSummary } from "@/types/api"
 import { formatPriceRange } from "@/utils/money"
 
+import { categoryPhrase } from "../utils/category-options"
 import { ProductThumb } from "./product-thumb"
 
-/** "Natura · Perfumes", whichever of the two the product has. */
+/** "Natura · Perfume Masculino", whichever of the two the product has. */
 function productMeta(product: ProductSummary): string {
-  return [product.brand?.name, product.category?.name]
-    .filter(Boolean)
-    .join(" · ")
+  const category = product.category ? categoryPhrase(product.category) : null
+  return [product.brand?.name, category].filter(Boolean).join(" · ")
+}
+
+/** "2 variações · Arquivado": quiet facts about the product itself. */
+function productNotes(product: ProductSummary): string {
+  const notes = []
+  if (product.variant_count > 1)
+    notes.push(`${product.variant_count} variações`)
+  if (product.archived) notes.push("Arquivado")
+  return notes.join(" · ")
 }
 
 /**
- * One product in the list: the whole row opens it. Cover, name, brand and
- * category, price (or range) aligned right, and "Arquivado" in words.
+ * One product in the list: the whole row opens it. Left: cover, name (two
+ * lines at most), "Natura · Perfume Masculino" on one line, and "N
+ * variações" / "Arquivado" as quiet text. Right, aligned in tabular
+ * figures: the price (or range) and, under it, `stock` — the stock line the
+ * route composes in from inventory (nothing when it gives none).
  *
- * @example <ProductRow product={summary} />
+ * @example <ProductRow product={summary} stock={<ProductStockLine … />} />
  */
-export function ProductRow({ product }: { product: ProductSummary }) {
+export function ProductRow(props: {
+  product: ProductSummary
+  stock?: ReactNode
+}) {
+  const { product } = props
   const meta = productMeta(product)
+  const notes = productNotes(product)
   return (
     <li className="border-b last:border-b-0">
       <Link
@@ -37,20 +55,19 @@ export function ProductRow({ product }: { product: ProductSummary }) {
               {meta}
             </span>
           )}
-          {product.archived && (
-            <span className="text-sm font-medium">Arquivado</span>
+          {notes && (
+            <span className="text-sm text-muted-foreground">{notes}</span>
           )}
         </span>
-        <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-          <span className="text-base tabular-nums">
+        <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+          {/* Below md, as narrow as its widest unbreakable part: a range
+              becomes "R$ 69,90 a" / "R$ 159,90", so on a phone it takes one
+              price's width and the name and brand · category keep their room. */}
+          <span className="w-min text-base tabular-nums md:w-auto">
             {formatPriceRange(product.price_min_cents, product.price_max_cents)}
           </span>
-          {product.variant_count > 1 && (
-            <span className="text-sm text-muted-foreground">
-              {product.variant_count} variações
-            </span>
-          )}
-        </span>
+          {props.stock}
+        </div>
       </Link>
     </li>
   )

@@ -18,7 +18,11 @@ import {
 } from "../hooks/use-product-filters"
 import { categoryOptions } from "../utils/category-options"
 import { FiltersOverlay } from "./filters-overlay"
-import { NewProductLink, ProductList } from "./product-list"
+import {
+  NewProductLink,
+  ProductList,
+  type RenderProductStock,
+} from "./product-list"
 import { ProductSearch } from "./product-search"
 import { ScanToFindButton } from "./scan-to-find"
 
@@ -92,10 +96,11 @@ function TaxonomyLinks() {
  * the product that has it), filters in the URL, the
  * list 30 at a time, and the way to brands and categories. "Cadastrar
  * produto" needs `catalog.manage`; it sits at the bottom on phones.
+ * `renderStock` is the rows' stock line (see `ProductList`).
  *
- * @example <ProductsScreen />
+ * @example <ProductsScreen renderStock={(id, pageIds) => …} />
  */
-export function ProductsScreen() {
+export function ProductsScreen(props: { renderStock?: RenderProductStock }) {
   const canManage = useCanManageCatalog()
   const { filters, setFilters } = useProductFilters()
   const { task, key, start, overlay } = useOverlayTask<"filters">()
@@ -131,6 +136,7 @@ export function ProductsScreen() {
         filters={filters}
         canManage={canManage}
         onClear={() => setFilters({})}
+        renderStock={props.renderStock}
       />
       {task === "filters" && (
         <FiltersOverlay

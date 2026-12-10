@@ -2,6 +2,7 @@ import { gtin14Key } from "@/testing/fake-catalog-rules"
 import type {
   Brand,
   CategoryNode,
+  CategoryRef,
   NamedRef,
   Photo,
   PriceChange,
@@ -176,20 +177,24 @@ export class CatalogStore {
     return found ? { id: found.id, name: found.name } : null
   }
 
+  /** The API's `CategoryRef`: a subcategory comes with its parent. */
+  private categoryRef(id: string | null): CategoryRef | null {
+    const category = this.categories.find((c) => c.id === id)
+    if (!category) return null
+    return {
+      id: category.id,
+      name: category.name,
+      parent: this.ref(this.categories, category.parent_id),
+    }
+  }
+
   productView(product: StoredProduct): Product {
-    const category = this.categories.find((c) => c.id === product.categoryId)
     return {
       id: product.id,
       name: product.name,
       description: product.description,
       brand: this.ref(this.brands, product.brandId),
-      category: category
-        ? {
-            id: category.id,
-            name: category.name,
-            parent: this.ref(this.categories, category.parent_id),
-          }
-        : null,
+      category: this.categoryRef(product.categoryId),
       tags: byName(
         product.tagIds.flatMap((id) => this.ref(this.tags, id) ?? [])
       ),
@@ -211,7 +216,7 @@ export class CatalogStore {
       id: product.id,
       name: product.name,
       brand: this.ref(this.brands, product.brandId),
-      category: this.ref(this.categories, product.categoryId),
+      category: this.categoryRef(product.categoryId),
       cover_photo: cover ? photoView(cover) : null,
       variant_count: active.length,
       price_min_cents: prices.length ? Math.min(...prices) : 0,

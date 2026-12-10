@@ -8,6 +8,7 @@ import type {
   Movement,
   UserRef,
   OverviewPage,
+  ProductStock,
   Store,
   StoreMember,
   StorePrice,
@@ -40,6 +41,12 @@ export const storeMemberSchema: z.ZodType<StoreMember> = z.object({
   id: z.string(),
   display_name: z.string(),
   email: z.string(),
+})
+
+export const productStockSchema: z.ZodType<ProductStock> = z.object({
+  product_id: z.string(),
+  in_stock: z.number().int(),
+  lots: z.number().int(),
 })
 
 export const storePriceSchema: z.ZodType<StorePrice> = z.object({

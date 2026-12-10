@@ -10,6 +10,28 @@ const QR_PREFIX = "SS1:"
 /** The API quotes at most this many characters of what was sent. */
 const QUOTED_CHARS = 20
 
+/**
+ * The API's `parse_id_list` (`variant_ids`, `product_ids`): comma-separated
+ * UUIDs, 1..`max`; the 422 detail otherwise (a missing parameter is the
+ * query extractor's 422). The fake's own ids aren't UUIDs, so any id
+ * without spaces or commas counts.
+ */
+export function parseIdList(
+  field: string,
+  raw: string | null,
+  max: number
+): string[] | string {
+  if (raw === null)
+    return `query: Failed to deserialize query string: missing field \`${field}\``
+  const parts = raw.split(",")
+  const bad = parts.find((part) => /^\s*$|\S\s+\S/.test(part))
+  if (bad !== undefined)
+    return `${field}: ${JSON.stringify(bad)} is not a UUID; expected comma-separated UUIDs`
+  if (parts.length > max)
+    return `${field}: at most ${max} ids, got ${parts.length}`
+  return parts.map((part) => part.trim())
+}
+
 /** Σ i · index(cᵢ), i from 1. A valid code's sum is a multiple of 31. */
 function weightedSum(characters: string): number {
   let sum = 0

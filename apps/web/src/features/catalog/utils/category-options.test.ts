@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest"
 
 import type { CategoryNode } from "@/types/api"
 
-import { categoryOptions, categoryPath } from "./category-options"
+import {
+  categoryOptions,
+  categoryPath,
+  categoryPhrase,
+} from "./category-options"
 
 const node = (
   id: string,
@@ -35,5 +39,35 @@ describe("categoryPath", () => {
       categoryPath({ name: "Feminino", parent: { name: "Perfumes" } })
     ).toBe("Perfumes › Feminino")
     expect(categoryPath({ name: "Sabonetes", parent: null })).toBe("Sabonetes")
+  })
+})
+
+describe("categoryPhrase", () => {
+  it("joins a subcategory to its parent with a space", () => {
+    expect(
+      categoryPhrase({ name: "Masculino", parent: { name: "Perfume" } })
+    ).toBe("Perfume Masculino")
+  })
+
+  it("keeps only the subcategory when it already starts with the parent", () => {
+    expect(
+      categoryPhrase({
+        name: "Perfumes masculinos",
+        parent: { name: "Perfumes" },
+      })
+    ).toBe("Perfumes masculinos")
+    expect(
+      categoryPhrase({ name: "ÓLEOS corporais", parent: { name: "Óleos" } })
+    ).toBe("ÓLEOS corporais")
+    expect(
+      categoryPhrase({ name: "Oleos corporais", parent: { name: "Óleos" } })
+    ).toBe("Oleos corporais")
+  })
+
+  it("shows a top-level category alone", () => {
+    expect(categoryPhrase({ name: "Sabonetes", parent: null })).toBe(
+      "Sabonetes"
+    )
+    expect(categoryPhrase({ name: "Sabonetes" })).toBe("Sabonetes")
   })
 })

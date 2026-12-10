@@ -10,7 +10,8 @@ import {
   InventoryCountRoutes,
   type CountFixture,
 } from "@/testing/fake-inventory-counts"
-import { textProblem } from "@/testing/fake-inventory-rules"
+import { InventoryProductStockRoutes } from "@/testing/fake-inventory-product-stock"
+import { parseIdList, textProblem } from "@/testing/fake-inventory-rules"
 import {
   InventoryStockRoutes,
   type StockFixture,
@@ -60,6 +61,8 @@ export class FakeInventoryApi {
   readonly requests: Array<{
     route: InventoryRoute
     params: Record<string, string>
+    /** The query string as sent (e.g. `product_ids` of a page). */
+    query: URLSearchParams
     body: unknown
   }> = []
   readonly store: InventoryStore
@@ -207,6 +210,7 @@ export class FakeInventoryApi {
         this.clearPrice(c)
       ),
       ...this.stock.handlers(on),
+      ...new InventoryProductStockRoutes(this.store).handlers(on),
       ...new InventoryWriteOffRoutes(this.store).handlers(on),
       ...this.transfers.handlers(on),
       ...this.counts.handlers(on),
@@ -223,7 +227,8 @@ export class FakeInventoryApi {
     for (const [key, value] of Object.entries(raw)) params[key] = String(value)
     const text = await request.text()
     const body: unknown = text === "" ? undefined : JSON.parse(text)
-    this.requests.push({ route, params, body })
+    const query = new URL(request.url).searchParams
+    this.requests.push({ route, params, query, body })
     const hold = this.holds.get(route)
     this.holds.delete(route)
     await hold?.promise
@@ -233,7 +238,6 @@ export class FakeInventoryApi {
     if (failure === "network") return HttpResponse.error()
     if (failure && failure !== "lost-response")
       return problem(failure.status, failure.detail ?? "scripted failure")
-    const query = new URL(request.url).searchParams
     const response = answer({ body, params, query, me, today: this.today })
     if (failure === "lost-response") {
       // Answered once, then works normally: the retry gets through.
@@ -386,7 +390,7 @@ export class FakeInventoryApi {
   // --- store prices
 
   private prices(call: InventoryCall): Response {
-    const ids = parseVariantIds(call.query.get("variant_ids") ?? "")
+    const ids = parseIdList("variant_ids", call.query.get("variant_ids"), 200)
     if (typeof ids === "string") return problem(422, ids)
     const store = this.visibleStore(call)
     if (store instanceof Response) return store
@@ -463,19 +467,4 @@ function missingBoth(me: InventoryCall["me"]): Response | null {
   return allowed
     ? null
     : problem(403, "missing permission: needs stores.manage or users.manage")
-}
-
-/**
- * The API's `parse_variant_ids`: comma-separated UUIDs, at most 200; the
- * 422 detail otherwise. The fake's own ids aren't UUIDs, so any id the
- * fake knows counts too.
- */
-function parseVariantIds(raw: string): string[] | string {
-  const parts = raw.split(",").map((part) => part.trim())
-  const bad = parts.find((part) => part === "" || /[\s,]/.test(part))
-  if (bad !== undefined || parts.length === 0)
-    return `variant_ids: ${JSON.stringify(bad ?? raw)} is not a UUID; expected comma-separated UUIDs`
-  if (parts.length > 200)
-    return `variant_ids: at most 200 ids, got ${parts.length}`
-  return parts
 }
