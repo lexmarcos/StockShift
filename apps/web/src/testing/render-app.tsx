@@ -4,6 +4,10 @@ import { RouterProvider, createMemoryRouter } from "react-router"
 
 import { AppProvider } from "@/app/provider"
 import { createRoutes, type RouteOptions } from "@/app/router"
+import {
+  DeliveryServicesProvider,
+  type DeliveryServices,
+} from "@/components/delivery/delivery-services"
 import { AppShell } from "@/components/layouts/app-shell"
 import {
   COARSE_POINTER_QUERY,
@@ -44,7 +48,8 @@ const loadShellAlreadyImported = () => Promise.resolve({ default: AppShell })
  * `inventory` stores and stock — an empty one by default, so screens that
  * ask for stores get "none"; `sales` sales and customers on that stock,
  * empty by default; `loadShell` replaces the signed-in shell's chunk
- * loader), on a fresh query client.
+ * loader; `delivery` the PDF share sheet and window opener receipts use,
+ * e.g. `FakePdfDelivery` and `FakeWindowOpener`), on a fresh query client.
  *
  * @example const { user, router } = renderApp("/entrar", { api: new FakeAuthApi() })
  */
@@ -58,6 +63,7 @@ export function renderApp(
     sales?: FakeSalesApi
     device?: Device
     loadShell?: RouteOptions["loadShell"]
+    delivery?: DeliveryServices
   } = {}
 ) {
   const api = options.api ?? new FakeAuthApi()
@@ -78,9 +84,16 @@ export function renderApp(
     initialEntries: [url],
   })
   const user = userEvent.setup()
+  const routes = <RouterProvider router={router} />
   render(
     <AppProvider queryClient={queryClient} toastManager={createToasts()}>
-      <RouterProvider router={router} />
+      {options.delivery ? (
+        <DeliveryServicesProvider services={options.delivery}>
+          {routes}
+        </DeliveryServicesProvider>
+      ) : (
+        routes
+      )}
     </AppProvider>
   )
   return { api, router, user, queryClient, media, inventory, sales }

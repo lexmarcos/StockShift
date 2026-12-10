@@ -1,4 +1,8 @@
-import type { AllocationView, CustomerAccount } from "@/types/api"
+import type {
+  AccountInstallment,
+  AllocationView,
+  CustomerAccount,
+} from "@/types/api"
 import { formatDay } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
 
@@ -37,6 +41,24 @@ export function amountChoices(account: CustomerAccount): AmountChoice[] {
 }
 
 /**
+ * The account's installment a payment's allocation went to (its count of
+ * installments and whole amount); undefined when the account doesn't list
+ * it.
+ *
+ * @example allocatedInstallment(allocation, account)?.installment_count // 3
+ */
+export function allocatedInstallment(
+  allocation: AllocationView,
+  account: CustomerAccount
+): AccountInstallment | undefined {
+  return account.installments.find(
+    (each) =>
+      each.sale_id === allocation.sale_id &&
+      each.installment.number === allocation.number
+  )
+}
+
+/**
  * One allocation of a payment: which installment and how much of it.
  *
  * @example allocationWords(allocation, account) // "Parcela 2 de 3 · vencimento 10/02/2027 · R$ 16,67 de R$ 33,33"
@@ -45,11 +67,7 @@ export function allocationWords(
   allocation: AllocationView,
   account: CustomerAccount
 ): string {
-  const line = account.installments.find(
-    (each) =>
-      each.sale_id === allocation.sale_id &&
-      each.installment.number === allocation.number
-  )
+  const line = allocatedInstallment(allocation, account)
   const name = line
     ? installmentName(allocation.number, line.installment_count)
     : `Parcela ${allocation.number}`

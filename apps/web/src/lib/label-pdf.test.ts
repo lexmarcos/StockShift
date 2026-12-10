@@ -1,10 +1,10 @@
-import { strFromU8, unzlibSync } from "fflate"
 import { describe, expect, it } from "vitest"
 
 import { LABEL_LAYOUTS } from "@/components/labels/label-layouts"
 import { planSheets } from "@/components/labels/sheet-plan"
 import { renderPdf } from "@/lib/label-pdf"
 import { encodeQr } from "@/lib/qr-code"
+import { contents, mediaBoxes, pdfString } from "@/testing/pdf-bytes"
 
 const LABEL = {
   code: "7K3QX9M",
@@ -23,29 +23,7 @@ function pdfOf(
     planSheets({ labels, layout, skip, copies: 1 }, encodeQr),
     { title: "Etiquetas" }
   )
-  return new TextDecoder("latin1").decode(bytes)
-}
-
-function mediaBoxes(pdf: string): number[][] {
-  return [...pdf.matchAll(/\/MediaBox \[([^\]]+)\]/g)].map((match) =>
-    (match[1] ?? "").trim().split(/\s+/).map(Number)
-  )
-}
-
-/** Page content streams, inflated (jsPDF compresses them). */
-function contents(pdf: string): string[] {
-  return [
-    ...pdf.matchAll(/\/FlateDecode[^]*?stream\r?\n([^]*?)\r?\nendstream/g),
-  ].flatMap((match) => {
-    const raw = Uint8Array.from(match[1] ?? "", (character) =>
-      character.charCodeAt(0)
-    )
-    try {
-      return [strFromU8(unzlibSync(raw), true)]
-    } catch {
-      return []
-    }
-  })
+  return pdfString(bytes)
 }
 
 describe("renderPdf", () => {

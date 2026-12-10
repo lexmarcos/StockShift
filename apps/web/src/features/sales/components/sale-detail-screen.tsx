@@ -15,6 +15,7 @@ import { useSale } from "../api/get-sale"
 import { salesErrorMessage } from "../utils/describe-sales-error"
 import { paymentWords, signedBrl } from "../utils/sale-words"
 import { CancelSaleOverlay } from "./cancel-sale-overlay"
+import { SaleReceiptSection } from "./receipt-sale-section"
 import { SaleFiado } from "./sale-fiado"
 import { SaleLineText } from "./sale-line-text"
 import { SaleTotals } from "./sale-totals"
@@ -171,20 +172,6 @@ function Cancelled({ sale }: { sale: Sale }) {
   )
 }
 
-/** Where the receipt (PDF and WhatsApp text) will go: a later version. */
-function ReceiptPlaceholder() {
-  return (
-    <section aria-labelledby="sale-receipt" className="flex flex-col gap-2">
-      <h2 id="sale-receipt" className="text-lg font-medium">
-        Recibo
-      </h2>
-      <p className="rounded-2xl border border-dashed px-4 py-4 text-base text-muted-foreground">
-        Em breve: recibo em PDF e mensagem para WhatsApp.
-      </p>
-    </section>
-  )
-}
-
 function SaleContent({ sale }: { sale: Sale }) {
   const user = useUser()
   const canSell = hasPermission(user, PERMISSIONS.salesCreate)
@@ -213,7 +200,7 @@ function SaleContent({ sale }: { sale: Sale }) {
       <Lines sale={sale} />
       <Money sale={sale} />
       <SaleFiado sale={sale} />
-      <ReceiptPlaceholder />
+      <SaleReceiptSection sale={sale} />
       {canCancel && (
         <Button
           variant="outline"

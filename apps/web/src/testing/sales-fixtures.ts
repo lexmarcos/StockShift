@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import type { DeliveryServices } from "@/components/delivery/delivery-services"
 import { FakeSalesApi } from "@/testing/fake-sales-api"
 import {
   inventorySession,
@@ -46,7 +47,8 @@ export type SalesSession = ReturnType<typeof salesSession>
 
 /**
  * Renders the app at `url` with the sales session, Ana working in
- * `currentStore` (Natal by default) on this device.
+ * `currentStore` (Natal by default) on this device; `delivery` replaces the
+ * receipts' share sheet and window opener.
  *
  * @example const app = openSales("/vendas/nova", "phone", session)
  */
@@ -54,7 +56,10 @@ export function openSales(
   url: string,
   device: Device = "phone",
   session: SalesSession = salesSession(),
-  { currentStore = "Natal" }: { currentStore?: string | null } = {}
+  {
+    currentStore = "Natal",
+    delivery,
+  }: { currentStore?: string | null; delivery?: DeliveryServices } = {}
 ) {
   rememberCurrentStore(session, currentStore)
   return {
@@ -64,6 +69,7 @@ export function openSales(
       inventory: session.inventory,
       sales: session.sales,
       device,
+      delivery,
     }),
     session,
   }
@@ -81,6 +87,19 @@ export async function preloadSalesRoutes(): Promise<void> {
     import("@/app/routes/sales/edit-customer"),
     import("@/app/routes/sales/late"),
     import("@/components/scanner/scanner-overlay"),
+  ])
+}
+
+/**
+ * The receipt PDF's lazy chunks (page builder, jsPDF), loaded ahead of the
+ * tests that press "Recibo em PDF" (see `preloadLabelChunks`).
+ *
+ * @example beforeAll(preloadReceiptChunks)
+ */
+export async function preloadReceiptChunks(): Promise<void> {
+  await Promise.all([
+    import("@/features/sales/utils/receipt-pages"),
+    import("@/lib/label-pdf"),
   ])
 }
 

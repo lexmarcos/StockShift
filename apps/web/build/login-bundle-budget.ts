@@ -1,7 +1,7 @@
 // Build guard: what a first visit to the login and signup screens downloads
 // (CLAUDE.md "Bundle budget"). Runs in `vite build`, so `bun run check` and
-// the commit hook fail when the signed-in shell, the camera scanner or the
-// label generator creeps into that JS or it outgrows the budget.
+// the commit hook fail when the signed-in shell, the camera scanner, the
+// label generator or the receipts creep into that JS or it outgrows the budget.
 import { gzipSync } from "node:zlib"
 
 import type { Plugin } from "vite"
@@ -56,6 +56,19 @@ export const LABEL_ONLY_MODULES: RegExp[] = [
   /\/node_modules\/fflate\//,
 ]
 
+/**
+ * Receipts (sale and fiado payment: PDF, WhatsApp text, copy): only the
+ * sale and customer pages use them, and the PDF pages load when "Recibo em
+ * PDF" is pressed. With them, the delivery services (share sheet, window
+ * opener) and the clipboard helper.
+ */
+export const RECEIPT_ONLY_MODULES: RegExp[] = [
+  /\/src\/features\/sales\/(components|utils)\/receipt-[^/]*$/,
+  /\/src\/components\/delivery\//,
+  /\/src\/lib\/window-opener\.ts$/,
+  /\/src\/lib\/clipboard\.ts$/,
+]
+
 /** The parts of a Rolldown output chunk the guard reads. */
 export type BuiltChunk = {
   fileName: string
@@ -73,6 +86,7 @@ export type InitialJs = {
   shellModules: string[]
   scannerModules: string[]
   labelModules: string[]
+  receiptModules: string[]
 }
 
 function normalize(path: string): string {
@@ -142,6 +156,7 @@ export function initialJsOf(
     shellModules: loaded.flatMap((c) => modulesIn(c, SHELL_ONLY_MODULES)),
     scannerModules: loaded.flatMap((c) => modulesIn(c, SCANNER_ONLY_MODULES)),
     labelModules: loaded.flatMap((c) => modulesIn(c, LABEL_ONLY_MODULES)),
+    receiptModules: loaded.flatMap((c) => modulesIn(c, RECEIPT_ONLY_MODULES)),
   }
 }
 
@@ -180,6 +195,10 @@ export function budgetProblems(js: InitialJs, budgetGzip: number): string[] {
       (module) =>
         `${js.url} loads the label generator module ${module}: render the lazy PrintLabels (src/components/labels/print-labels.tsx) from a signed-in screen instead`
     ),
+    ...js.receiptModules.map(
+      (module) =>
+        `${js.url} loads the receipt module ${module}: import receipts, delivery services and the clipboard helper only from signed-in screens`
+    ),
   ]
   if (js.gzipBytes > budgetGzip) {
     problems.push(
@@ -195,7 +214,8 @@ function kB(bytes: number): string {
 
 /**
  * Vite plugin: measures each guest route after bundling, prints the size
- * and fails the build on a shell, scanner or label module or a blown budget.
+ * and fails the build on a shell, scanner, label or receipt module or a
+ * blown budget.
  *
  * @example plugins: [react(), loginBundleBudget()]
  */

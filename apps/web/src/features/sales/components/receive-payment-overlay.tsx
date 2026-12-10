@@ -29,6 +29,7 @@ import {
   paymentMethodLabel,
   type OfferedMethod,
 } from "../utils/payment-methods"
+import { PaymentReceiptActions } from "./receipt-payment-overlay"
 
 /** A payment with no answer: it may have been recorded; the retry is safe. */
 const UNCERTAIN_PAYMENT =
@@ -264,18 +265,25 @@ function receiptStep(props: Props, receipt: ReceivedPayment): Step {
     description: `${formatBrl(receipt.amount_cents)} em ${paymentMethodLabel(receipt.method)}, de ${props.account.customer.name}.`,
     footer: <DoneButton onDone={() => props.onOpenChange(false)} />,
     body: (
-      <div className="flex flex-col gap-2 pb-4">
-        <h3 className="text-base font-medium">Quitou</h3>
-        <ul aria-label="Quitou" className="flex flex-col gap-1">
-          {receipt.allocations.map((allocation) => (
-            <li
-              key={`${allocation.sale_id}:${allocation.number}`}
-              className="text-base tabular-nums"
-            >
-              {allocationWords(allocation, props.account)}
-            </li>
-          ))}
-        </ul>
+      <div className="flex flex-col gap-6 pb-4">
+        <div className="flex flex-col gap-2">
+          <h3 className="text-base font-medium">Quitou</h3>
+          <ul aria-label="Quitou" className="flex flex-col gap-1">
+            {receipt.allocations.map((allocation) => (
+              <li
+                key={`${allocation.sale_id}:${allocation.number}`}
+                className="text-base tabular-nums"
+              >
+                {allocationWords(allocation, props.account)}
+              </li>
+            ))}
+          </ul>
+        </div>
+        {/* In place: an overlay never opens another one. */}
+        <section aria-label="Recibo" className="flex flex-col gap-2">
+          <h3 className="text-base font-medium">Recibo</h3>
+          <PaymentReceiptActions payment={receipt} account={props.account} />
+        </section>
       </div>
     ),
   }
