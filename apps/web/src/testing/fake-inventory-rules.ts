@@ -105,7 +105,7 @@ export function parseUnitCode(
 export function textProblem(
   field: string,
   raw: string,
-  max: 60 | 500
+  max: 60 | 120 | 500
 ): string | null {
   const value = raw.trim()
   const invalid = (reason: string) =>
@@ -184,4 +184,17 @@ export function addDays(iso: string, days: number): string {
     Date.UTC(year ?? 0, (month ?? 1) - 1, (day ?? 1) + days)
   )
   return date.toISOString().slice(0, 10)
+}
+
+/**
+ * The API's `CostSight`: a cost (or a profit) leaves the server only for
+ * callers holding `costs.view`; everyone else gets `null`.
+ *
+ * @example shownCost({ permissions: ["sales.create"] }, 3500) // null
+ */
+export function shownCost(
+  me: { permissions: readonly string[] },
+  cents: number
+): number | null {
+  return me.permissions.includes("costs.view") ? cents : null
 }

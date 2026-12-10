@@ -75,6 +75,7 @@ export function createRoutes({
                 },
                 ...catalogRoutes(),
                 ...inventoryRoutes(),
+                ...salesRoutes(),
                 {
                   path: paths.account.root.path,
                   lazy: () =>
@@ -199,6 +200,40 @@ function inventoryRoutes(): RouteObject[] {
     {
       path: paths.account.stores.path,
       lazy: () => lazyRoute(() => import("./routes/account/stores")),
+    },
+  ]
+}
+
+// "Vendas": each screen its own chunk, like the catalog and the inventory.
+function salesRoutes(): RouteObject[] {
+  return [
+    {
+      path: paths.sales.list.path,
+      lazy: () => lazyRoute(() => import("./routes/sales/sales")),
+    },
+    {
+      path: paths.sales.newSale.path,
+      lazy: () => lazyRoute(() => import("./routes/sales/new-sale")),
+    },
+    {
+      path: paths.sales.sale.path,
+      lazy: () => lazyRoute(() => import("./routes/sales/sale")),
+    },
+    {
+      path: paths.sales.customers.path,
+      lazy: () => lazyRoute(() => import("./routes/sales/customers")),
+    },
+    {
+      path: paths.sales.newCustomer.path,
+      lazy: () => lazyRoute(() => import("./routes/sales/new-customer")),
+    },
+    {
+      path: paths.sales.customer.path,
+      lazy: () => lazyRoute(() => import("./routes/sales/customer")),
+    },
+    {
+      path: paths.sales.editCustomer.path,
+      lazy: () => lazyRoute(() => import("./routes/sales/edit-customer")),
     },
   ]
 }

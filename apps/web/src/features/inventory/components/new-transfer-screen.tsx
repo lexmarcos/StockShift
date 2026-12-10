@@ -4,14 +4,20 @@ import { useEffect, useState, type ReactNode } from "react"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
 import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
+import {
+  labelReadNotice,
+  readUnitLabel,
+} from "@/components/labels/read-unit-label"
 import { Page } from "@/components/layouts/page"
 import { PendingButton } from "@/components/overlay-task/overlay-buttons"
 import { BarcodeScanner } from "@/components/scanner/barcode-scanner"
+import { ScanTally } from "@/components/scanner/scan-tally"
 import { Button } from "@/components/ui/button"
 import { paths } from "@/config/paths"
 import { useUser } from "@/lib/auth"
 import { useCurrentStore } from "@/lib/current-store"
 import type { Store, StoreRef } from "@/types/api"
+import { unitCount } from "@/utils/variant-words"
 
 import { useTransferDestinations } from "../api/get-transfer-destinations"
 import { useBlockedCodes } from "../hooks/use-blocked-codes"
@@ -22,7 +28,6 @@ import {
   UNCERTAIN_TRANSFER,
   unitConflict,
 } from "../utils/describe-inventory-error"
-import { labelReadNotice, readUnitLabel } from "../utils/read-unit-label"
 import {
   addTransferCode,
   chooseOrigin,
@@ -30,11 +35,9 @@ import {
   removeTransferCode,
   type TransferDraft,
 } from "../utils/transfer-draft"
-import { unitCount } from "../utils/variant-words"
 import { BatchUnitRow } from "./batch-unit-row"
 import { DestinationPicker } from "./destination-picker"
 import { NoStores } from "./no-stores"
-import { ScanTally } from "./scan-tally"
 import { StorePicker } from "./store-picker"
 
 const BACK = { to: paths.stock.transfers.getHref(), label: "Transferências" }

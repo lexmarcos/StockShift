@@ -17,9 +17,21 @@ export const PERMISSIONS = {
   storesManage: "stores.manage",
   /** Entries and write-offs (phase B: transfers, counts). */
   stockManage: "stock.manage",
+  /** Sell, read the sales of her stores, create and edit customers. */
+  salesCreate: "sales.create",
+  /** Cancel a whole sale (and refund it); also reads sales and customers. */
+  salesCancel: "sales.cancel",
+  /** See costs and profit: the API sends them as `null` without it. */
+  costsView: "costs.view",
 } as const
 
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]
+
+/** Who reads sales and customers: either sales permission (the API's `AnyOf`). */
+export const SALES_READERS: readonly PermissionCode[] = [
+  PERMISSIONS.salesCreate,
+  PERMISSIONS.salesCancel,
+]
 
 /**
  * Whether `user` holds `permission` (the owner's list has every one).
@@ -34,8 +46,21 @@ export function hasPermission(
 }
 
 /**
- * Renders `children` only for someone holding `permission`; anyone else who
- * reaches the page (typed address, old link) sees why not and a way back.
+ * Whether `user` holds at least one of `permissions`.
+ *
+ * @example hasAnyPermission(user, SALES_READERS)
+ */
+export function hasAnyPermission(
+  user: Pick<MeResponse, "permissions">,
+  permissions: readonly PermissionCode[]
+): boolean {
+  return permissions.some((permission) => hasPermission(user, permission))
+}
+
+/**
+ * Renders `children` only for someone holding `permission` (or, given a
+ * list, any one of them); anyone else who reaches the page (typed address,
+ * old link) sees why not and a way back.
  *
  * @example <RequirePermission permission={PERMISSIONS.usersManage}><UsersScreen /></RequirePermission>
  */
@@ -43,11 +68,15 @@ export function RequirePermission({
   permission,
   children,
 }: {
-  permission: PermissionCode
+  permission: PermissionCode | readonly PermissionCode[]
   children: ReactNode
 }) {
   const user = useUser()
-  if (!hasPermission(user, permission)) {
+  const allowed =
+    typeof permission === "string"
+      ? hasPermission(user, permission)
+      : hasAnyPermission(user, permission)
+  if (!allowed) {
     return (
       <Page title="Sem acesso">
         <NoAccess />

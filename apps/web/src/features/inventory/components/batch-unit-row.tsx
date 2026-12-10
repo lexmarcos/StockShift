@@ -6,13 +6,13 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError } from "@/lib/api-client"
 import type { UnitDetail } from "@/types/api"
+import { variantTitle } from "@/utils/variant-words"
 
 import { useUnit } from "../api/get-unit"
 import {
   unitConflictWords,
   type UnitConflictReason,
 } from "../utils/describe-inventory-error"
-import { variantTitle } from "../utils/variant-words"
 
 /**
  * Why a unit can't leave from `storeId`, read from the unit itself before

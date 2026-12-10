@@ -9,6 +9,7 @@ import { Link } from "react-router"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { apiErrorMessage } from "@/lib/api-error-message"
+import { randomUuid } from "@/utils/random-uuid"
 
 import type { CatalogLookup } from "../catalog-lookup"
 import {
@@ -18,7 +19,6 @@ import {
   type EntryDraft,
 } from "../utils/entry-draft"
 import { itemProblems } from "../utils/entry-request"
-import { randomUuid } from "../utils/random-uuid"
 import { EntryItemCard } from "./entry-item-card"
 
 export type ScanMiss = { code: string; error?: unknown }

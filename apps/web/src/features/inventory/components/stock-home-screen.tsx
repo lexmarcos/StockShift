@@ -11,6 +11,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, useSearchParams } from "react-router"
 
+import { StoreScope } from "@/components/current-store/store-scope"
+import { useStoreScope } from "@/components/current-store/use-store-scope"
 import { Page } from "@/components/layouts/page"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
@@ -23,14 +25,12 @@ import { paths } from "@/config/paths"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
 import { useCurrentStore } from "@/lib/current-store"
+import { EXPIRING_SOON_DAYS } from "@/utils/expiry"
 
 import type { CatalogLookup } from "../catalog-lookup"
-import { useStoreScope } from "../hooks/use-store-scope"
-import { EXPIRING_SOON_DAYS } from "../utils/expiry"
 import { NoStores } from "./no-stores"
 import { ReadLabelButton } from "./read-label-button"
 import { StockList } from "./stock-list"
-import { StoreScope } from "./store-scope"
 
 const SEARCH_PAUSE_MS = 300
 

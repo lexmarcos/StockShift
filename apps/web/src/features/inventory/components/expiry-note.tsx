@@ -2,8 +2,7 @@ import { Alert02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { cn } from "@/lib/utils"
-
-import { classifyExpiry, expiryText } from "../utils/expiry"
+import { classifyExpiry, expiryText } from "@/utils/expiry"
 
 /**
  * A lot's expiry in words; an expired one also gets an icon and the

@@ -3,18 +3,16 @@ import { useNavigate } from "react-router"
 
 import { paths } from "@/config/paths"
 import type { KeyValueStorage } from "@/lib/device-storage"
+import { outcomeUnknown } from "@/lib/outcome-unknown"
 import { useShowToast } from "@/lib/toasts"
+import { randomUuid } from "@/utils/random-uuid"
+import { unitCount } from "@/utils/variant-words"
 
 import { useCreateEntry } from "../api/create-entry"
-import {
-  inventoryErrorMessage,
-  outcomeUnknown,
-} from "../utils/describe-inventory-error"
+import { inventoryErrorMessage } from "../utils/describe-inventory-error"
 import { draftUnitCount, type EntryDraft } from "../utils/entry-draft"
 import { entryRequest } from "../utils/entry-request"
 import { rememberCosts } from "../utils/last-costs"
-import { randomUuid } from "../utils/random-uuid"
-import { unitCount } from "../utils/variant-words"
 
 /**
  * "Registrar entrada": sends the draft with its own idempotency key; on

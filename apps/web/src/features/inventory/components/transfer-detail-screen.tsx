@@ -2,28 +2,29 @@ import { QrCodeIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useState } from "react"
 
+import { QueryPage } from "@/components/feedback/query-page"
 import { Page } from "@/components/layouts/page"
 import { BarcodeScanner } from "@/components/scanner/barcode-scanner"
+import { ScanTally } from "@/components/scanner/scan-tally"
 import { Button } from "@/components/ui/button"
 import { paths } from "@/config/paths"
 import { useOverlayTask } from "@/hooks/use-overlay-task"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
 import type { Transfer } from "@/types/api"
+import { formatMoment } from "@/utils/dates"
 
 import { useStores } from "../api/get-stores"
 import { useTransfer } from "../api/get-transfer"
 import { useReceiveUnits } from "../hooks/use-receive-units"
-import { formatMoment } from "../utils/dates"
+import { inventoryErrorMessage } from "../utils/describe-inventory-error"
 import {
   TRANSFER_STATES,
   transferProgress,
   transferStatusWords,
 } from "../utils/move-words"
 import { CompleteTransferOverlay } from "./complete-transfer-overlay"
-import { QueryPage } from "./query-page"
 import { ReadProblems } from "./read-problems"
-import { ScanTally } from "./scan-tally"
 import { UnitLineRow } from "./unit-line-row"
 
 const BACK = { to: paths.stock.transfers.getHref(), label: "Transferências" }
@@ -192,6 +193,7 @@ function countStates(transfer: Transfer) {
 export function TransferDetailScreen({ transferId }: { transferId: string }) {
   return (
     <QueryPage
+      describe={inventoryErrorMessage}
       query={useTransfer(transferId)}
       title="Transferência"
       back={BACK}

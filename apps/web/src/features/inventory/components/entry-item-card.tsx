@@ -11,11 +11,11 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { entryExpiryWarning } from "@/utils/expiry"
+import { variantTitle } from "@/utils/variant-words"
 
 import { MAX_ITEM_QUANTITY, type DraftItem } from "../utils/entry-draft"
 import type { ItemProblems } from "../utils/entry-request"
-import { entryExpiryWarning } from "../utils/expiry"
-import { variantTitle } from "../utils/variant-words"
 import { QuantityStepper } from "./quantity-stepper"
 
 type EntryItemCardProps = {

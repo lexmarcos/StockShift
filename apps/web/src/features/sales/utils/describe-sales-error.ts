@@ -1,0 +1,210 @@
+import { ApiError } from "@/lib/api-client"
+import { apiErrorMessage } from "@/lib/api-error-message"
+import { formatDay } from "@/utils/expiry"
+import { formatBrl } from "@/utils/money"
+
+import { formatPhone } from "./phone"
+
+// pt-BR for the sales API's failures, picked by the English detail. Keep the
+// fragments in sync with apps/api: `crates/sales/module/src/app/error.rs`,
+// `domain/src/lib.rs` (SalesRuleError), inventory's selling refusals
+// (`domain/src/status.rs`, `app/selling.rs`: "unit X can't be sold: why")
+// and the RAISEs of migrations 0021 (sales guards, "adds up") and 0014
+// (archived store). The tests quote those details.
+
+const UNIT_CODE = "[2-9A-HJKMNP-Z]{7}"
+
+/**
+ * Why a unit can't be sold, in words: the lookup's `refusal` or the sale's
+ * 409 ("already sold", "expired on 2026-12-01"…).
+ *
+ * @example refusalWords("expired on 2026-12-01") // "venceu em 01/12/2026"
+ */
+export function refusalWords(refusal: string): string {
+  const expired = /^expired on (\d{4}-\d{2}-\d{2})$/.exec(refusal)?.[1]
+  if (expired) return `venceu em ${formatDay(expired)}`
+  if (refusal === "already sold") return "já foi vendida"
+  if (refusal === "already written off") return "já foi baixada"
+  if (refusal === "in another store") return "está em outra loja"
+  if (refusal.startsWith("in transit")) return "está em transferência"
+  return "não pode ser vendida agora"
+}
+
+/**
+ * The unit a sale refused and why (409 "unit X can't be sold: why"), or
+ * null for another error.
+ *
+ * @example saleUnitConflict(new ApiError(409, "unit 7K3QX9M can't be sold: already sold", null)) // { code: "7K3QX9M", why: "já foi vendida" }
+ */
+export function saleUnitConflict(
+  error: unknown
+): { code: string; why: string } | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null
+  const match = new RegExp(`^unit (${UNIT_CODE}) can't be sold: (.+)$`).exec(
+    error.detail
+  )
+  if (!match?.[1] || !match[2]) return null
+  return { code: match[1], why: refusalWords(match[2]) }
+}
+
+/**
+ * The unit a sale (or a lookup) didn't find: unknown, or in a store she
+ * can't reach (the API doesn't say which).
+ *
+ * @example missingUnit(new ApiError(404, "unit 7K3QX9M not found", null)) // "7K3QX9M"
+ */
+export function missingUnit(error: unknown): string | null {
+  if (!(error instanceof ApiError) || error.status !== 404) return null
+  return (
+    new RegExp(`^unit (${UNIT_CODE}) not found$`).exec(error.detail)?.[1] ??
+    null
+  )
+}
+
+/**
+ * The total the server computed when the payments didn't match it (422
+ * "payments add up to X cents but the total is Y cents"): a store price
+ * changed between the scan and the sale.
+ *
+ * @example serverTotal(new ApiError(422, "payments add up to 900 cents but the total is 1000 cents", null)) // 1000
+ */
+export function serverTotal(error: unknown): number | null {
+  if (!(error instanceof ApiError) || error.status !== 422) return null
+  const total =
+    /^payments add up to \d+ cents but the total is (\d+) cents$/.exec(
+      error.detail
+    )?.[1]
+  return total === undefined ? null : Number(total)
+}
+
+/**
+ * Whether a cancellation was refused because the sale already is (409
+ * "sale X is already cancelled"): after a lost answer, the first try worked.
+ *
+ * @example alreadyCancelled(new ApiError(409, "sale s-1 is already cancelled", null)) // true
+ */
+export function alreadyCancelled(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.status !== 409) return false
+  return /^sale \S+ is already cancelled$/.test(error.detail)
+}
+
+/**
+ * The phone another customer already has (409 "phone X already belongs to
+ * another customer; …"), as digits.
+ *
+ * @example phoneTaken(new ApiError(409, "phone 84998765432 already belongs to another customer; search by it to find them", null)) // "84998765432"
+ */
+export function phoneTaken(error: unknown): string | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null
+  return (
+    /^phone (\d+) already belongs to another customer/.exec(
+      error.detail
+    )?.[1] ?? null
+  )
+}
+
+/** Which customer field a 422 is about, so the form puts it there. */
+export function customerErrorField(error: unknown): "name" | "phone" | null {
+  if (!(error instanceof ApiError)) return null
+  if (phoneTaken(error) !== null) return "phone"
+  if (error.status !== 422) return null
+  if (error.detail.startsWith("phone ")) return "phone"
+  if (error.detail.startsWith("name ")) return "name"
+  return null
+}
+
+const NOT_FOUND =
+  "Não encontrado. Pode ter sido removido, ou é de uma loja que você não acessa."
+
+/**
+ * A pt-BR sentence for a failed sales or customers read or write. 404 never
+ * says whether the thing exists in a store she can't see.
+ *
+ * @example salesErrorMessage(new ApiError(409, "sale s-1 is already cancelled", null)) // "Esta venda já foi cancelada."
+ */
+export function salesErrorMessage(error: unknown): string {
+  if (!(error instanceof ApiError)) return apiErrorMessage(error)
+  const known =
+    unitMessage(error) ??
+    (error.status === 403
+      ? "Você não tem permissão para isso. Peça a quem administra a conta."
+      : null) ??
+    (error.status === 409 ? conflictMessage(error.detail) : null) ??
+    (error.status === 422 ? invalidMessage(error.detail) : null)
+  if (known) return known
+  if (error.status === 404) return notFoundMessage(error.detail)
+  return apiErrorMessage(error)
+}
+
+function unitMessage(error: ApiError): string | null {
+  const conflict = saleUnitConflict(error)
+  if (conflict) return `A unidade ${conflict.code} ${conflict.why}.`
+  const missing = missingUnit(error)
+  if (missing)
+    return `Nenhuma unidade com a etiqueta ${missing} nas suas lojas. Confira se a etiqueta é desta empresa.`
+  return null
+}
+
+function notFoundMessage(detail: string): string {
+  if (detail.startsWith("customer "))
+    return "Este cliente não foi encontrado. Escolha outro cliente."
+  return NOT_FOUND
+}
+
+function conflictMessage(detail: string): string | null {
+  if (/^sale \S+ is already cancelled$/.test(detail))
+    return "Esta venda já foi cancelada."
+  if (/^customer \S+ is archived; unarchive them/.test(detail))
+    return "Este cliente está arquivado. Reative o cadastro dele em Clientes ou escolha outro."
+  const phone = /^phone (\d+) already belongs/.exec(detail)?.[1]
+  if (phone) return `O telefone ${formatPhone(phone)} já é de outro cliente.`
+  if (/^store \S+ is archived; unarchive it/.test(detail))
+    return "A loja desta venda está arquivada. Reative a loja em Conta › Lojas para cancelar a venda."
+  if (/^idempotency key \S+ was already used/.test(detail))
+    return "Não deu para registrar a venda. Toque em “Finalizar venda” de novo."
+  return null
+}
+
+function invalidMessage(detail: string): string | null {
+  const total =
+    /^payments add up to \d+ cents but the total is (\d+) cents$/.exec(
+      detail
+    )?.[1]
+  if (total)
+    return `O total da venda agora é ${formatBrl(Number(total))}: algum preço mudou desde a leitura. Confira os itens e o pagamento.`
+  const received =
+    /^refunds add up to \d+ cents but (\d+) cents were received$/.exec(
+      detail
+    )?.[1]
+  if (received)
+    return `A devolução tem de somar ${formatBrl(Number(received))}, o que foi recebido.`
+  const subtotal =
+    /^discount of \d+ cents is more than the subtotal of (\d+) cents$/.exec(
+      detail
+    )?.[1]
+  if (subtotal)
+    return `O desconto passa do subtotal (${formatBrl(Number(subtotal))}). Diminua o desconto.`
+  return fieldMessage(detail)
+}
+
+function fieldMessage(detail: string): string | null {
+  if (detail.startsWith("fiado is not available yet"))
+    return "Fiado ainda não está disponível. Escolha outra forma de pagamento."
+  if (detail.startsWith("discount.percent"))
+    return "Desconto em % vai de 0 a 100, com até 2 casas."
+  if (detail.startsWith("phone "))
+    return "Telefone com DDD, como (84) 99876-5432."
+  if (detail.startsWith("name ") && detail.includes("must not be blank"))
+    return "Escreva o nome do cliente."
+  if (detail.startsWith("name ") && detail.includes("longer than"))
+    return "O nome passa de 120 caracteres. Encurte o nome."
+  if (detail.startsWith("reason ") && detail.includes("longer than"))
+    return "O motivo passa de 500 caracteres. Encurte o texto."
+  if (detail.startsWith("unit_codes must have between 1 and 200"))
+    return "No máximo 200 itens por venda. Divida em duas vendas."
+  if (detail.includes("has a wrong check character"))
+    return "Código de etiqueta inválido: algum caractere está errado. Confira e digite de novo."
+  if (detail.startsWith("search ") && detail.includes("longer than"))
+    return "A busca passa de 120 caracteres. Encurte a busca."
+  return null
+}

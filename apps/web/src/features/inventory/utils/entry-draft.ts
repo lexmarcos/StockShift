@@ -7,9 +7,9 @@ import {
   type KeyValueStorage,
 } from "@/lib/device-storage"
 import type { VariantRef } from "@/types/api"
+import { randomUuid } from "@/utils/random-uuid"
 
 import { variantRefSchema } from "../api/schemas"
-import { randomUuid } from "./random-uuid"
 
 // The entry being typed ("Dar entrada"), kept on the device after every
 // change so a reload, a call or a trip to "Cadastrar produto" never loses a

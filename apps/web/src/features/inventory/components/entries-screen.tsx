@@ -6,11 +6,11 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { paths } from "@/config/paths"
 import type { EntrySummary } from "@/types/api"
+import { formatMoment } from "@/utils/dates"
+import { unitCount } from "@/utils/variant-words"
 
 import { useEntries } from "../api/get-entries"
-import { formatMoment } from "../utils/dates"
 import { inventoryErrorMessage } from "../utils/describe-inventory-error"
-import { unitCount } from "../utils/variant-words"
 
 const BACK = { to: paths.stock.home.getHref(), label: "Estoque" }
 

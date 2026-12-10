@@ -1,0 +1,180 @@
+import { z } from "zod"
+
+import {
+  readSaved,
+  removeSaved,
+  writeSaved,
+  type KeyValueStorage,
+} from "@/lib/device-storage"
+import type { CustomerRef, Lot, UnitForSale, VariantRef } from "@/types/api"
+import { randomUuid } from "@/utils/random-uuid"
+
+import { lotSchema } from "../api/schemas"
+import {
+  DEFAULT_METHOD,
+  isOfferedMethod,
+  MAX_PAYMENT_ROWS,
+} from "./payment-methods"
+import type { DiscountInput, PaymentRow } from "./sale-money"
+
+// The sale being made ("Nova venda"), kept on the device after every change
+// like the entry and transfer drafts: a call, a reload or a closed tab never
+// loses a half-scanned sale. The idempotency key is born with the draft and
+// lives as long as it does, so every send of this draft (retries after a
+// lost answer included) makes one sale. Costs are never kept here.
+
+/** The API's `MAX_UNIT_CODES` per sale. */
+export const MAX_SALE_UNITS = 200
+
+/** One scanned unit, as the lookup answered it (the server prices the sale again). */
+export type SaleDraftLine = {
+  code: string
+  variant: VariantRef
+  lot: Lot
+  priceCents: number
+  photoUrl: string | null
+}
+
+export type SaleDraft = {
+  idempotencyKey: string
+  /** The store selling; the current store until a unit is read. */
+  storeId: string | null
+  /** Units read, in order, once each. */
+  lines: SaleDraftLine[]
+  discount: DiscountInput
+  /** One row covers the total; more split it ("Dividir pagamento"). */
+  payments: PaymentRow[]
+  customer: CustomerRef | null
+  /**
+   * A send got no answer (network, 5xx): the sale may exist. The draft stays
+   * locked to "Tentar de novo" with the same key until an answer settles it.
+   */
+  uncertain: boolean
+}
+
+const variantSchema: z.ZodType<VariantRef> = z.object({
+  id: z.string(),
+  label: z.string().nullable(),
+  product: z.object({
+    id: z.string(),
+    name: z.string(),
+    brand: z.object({ id: z.string(), name: z.string() }).nullable(),
+  }),
+})
+
+const methodSchema = z.string().refine(isOfferedMethod)
+
+const saleDraftSchema: z.ZodType<SaleDraft> = z.object({
+  idempotencyKey: z.string().min(1),
+  storeId: z.string().nullable(),
+  lines: z
+    .array(
+      z.object({
+        code: z.string(),
+        variant: variantSchema,
+        lot: lotSchema,
+        priceCents: z.number().int().nonnegative(),
+        photoUrl: z.string().nullable(),
+      })
+    )
+    .max(MAX_SALE_UNITS),
+  discount: z.object({
+    kind: z.enum(["cents", "percent"]),
+    text: z.string(),
+  }),
+  payments: z
+    .array(z.object({ method: methodSchema, amount: z.string() }))
+    .min(1)
+    .max(MAX_PAYMENT_ROWS),
+  customer: z.object({ id: z.string(), name: z.string() }).nullable(),
+  uncertain: z.boolean(),
+})
+
+/** One draft per person on a device. */
+export function saleDraftKey(userId: string): string {
+  return `stockshift:sale-draft:${userId}`
+}
+
+/** @example newSaleDraft().payments // [{ method: "pix", amount: "" }] */
+export function newSaleDraft(newKey: () => string = randomUuid): SaleDraft {
+  return {
+    idempotencyKey: newKey(),
+    storeId: null,
+    lines: [],
+    discount: { kind: "cents", text: "" },
+    payments: [{ method: DEFAULT_METHOD, amount: "" }],
+    customer: null,
+    uncertain: false,
+  }
+}
+
+/** The saved draft, or a new one when there's none or it doesn't parse. */
+export function loadSaleDraft(
+  storage: KeyValueStorage,
+  userId: string,
+  newKey: () => string = randomUuid
+): SaleDraft {
+  return (
+    readSaved(storage, saleDraftKey(userId), saleDraftSchema) ??
+    newSaleDraft(newKey)
+  )
+}
+
+export function saveSaleDraft(
+  storage: KeyValueStorage,
+  userId: string,
+  draft: SaleDraft
+): void {
+  writeSaved(storage, saleDraftKey(userId), draft)
+}
+
+export function clearSaleDraft(storage: KeyValueStorage, userId: string): void {
+  removeSaved(storage, saleDraftKey(userId))
+}
+
+/**
+ * The line for a unit the lookup said can be sold.
+ *
+ * @example saleLine(unit) // { code: "7K3QX9M", priceCents: 6990, … }
+ */
+export function saleLine(unit: UnitForSale): SaleDraftLine {
+  return {
+    code: unit.code,
+    variant: unit.variant,
+    lot: unit.lot,
+    priceCents: unit.price_cents,
+    photoUrl: unit.photo_url ?? null,
+  }
+}
+
+/** Adds a line: a code already in the sale counts once; past 200 nothing is added. */
+export function addSaleLine(draft: SaleDraft, line: SaleDraftLine): SaleDraft {
+  if (draft.lines.some((l) => l.code === line.code)) return draft
+  if (draft.lines.length >= MAX_SALE_UNITS) return draft
+  return { ...draft, lines: [...draft.lines, line] }
+}
+
+export function removeSaleLine(draft: SaleDraft, code: string): SaleDraft {
+  return { ...draft, lines: draft.lines.filter((l) => l.code !== code) }
+}
+
+/** The sum of the scanned prices. */
+export function saleSubtotal(draft: SaleDraft): number {
+  return draft.lines.reduce((sum, line) => sum + line.priceCents, 0)
+}
+
+/**
+ * Where a sale opened on the screen happens: one with nothing read yet in
+ * the current store; one with units (or awaiting "Tentar de novo") keeps
+ * its store, since its units are there.
+ *
+ * @example startSaleIn(newSaleDraft(), "store-natal").storeId // "store-natal"
+ */
+export function startSaleIn(
+  draft: SaleDraft,
+  currentStoreId: string | null
+): SaleDraft {
+  if (currentStoreId === null || draft.lines.length > 0 || draft.uncertain)
+    return draft
+  return { ...draft, storeId: currentStoreId }
+}

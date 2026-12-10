@@ -2,6 +2,8 @@ import { Alert02Icon, PackageRemoveIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Link } from "react-router"
 
+import { QueryPage } from "@/components/feedback/query-page"
+import { readUnitLabel } from "@/components/labels/read-unit-label"
 import { Page } from "@/components/layouts/page"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -9,19 +11,18 @@ import { paths } from "@/config/paths"
 import { useOverlayTask } from "@/hooks/use-overlay-task"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
-import type { Movement, StoreRef, UnitDetail } from "@/types/api"
+import type { Movement, ReferenceKind, StoreRef, UnitDetail } from "@/types/api"
+import { formatMoment } from "@/utils/dates"
+import { companyToday, expiryText, formatDay } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
+import { variantTitle } from "@/utils/variant-words"
 
 import { useUnit } from "../api/get-unit"
-import { formatMoment } from "../utils/dates"
-import { companyToday, expiryText, formatDay } from "../utils/expiry"
-import { readUnitLabel } from "../utils/read-unit-label"
-import { variantTitle } from "../utils/variant-words"
+import { inventoryErrorMessage } from "../utils/describe-inventory-error"
 import {
   unitStatusWords,
   writeOffReasonWords,
 } from "../utils/write-off-reasons"
-import { QueryPage } from "./query-page"
 import { WriteOffOverlay } from "./write-off-overlay"
 
 const BACK = { to: paths.stock.home.getHref(), label: "Estoque" }
@@ -114,23 +115,24 @@ function movementPlace(movement: Movement): string | null {
   return to ?? from ?? null
 }
 
-/** The document behind a movement, when it has a page: entry, transfer, count. */
+/** The documents behind movements that have a page of their own. */
+const REFERENCE_PAGES: Partial<
+  Record<ReferenceKind, { href: (id: string) => string; label: string }>
+> = {
+  entry: { href: paths.stock.entry.getHref, label: "Ver entrada" },
+  transfer: { href: paths.stock.transfer.getHref, label: "Ver transferência" },
+  count: { href: paths.stock.count.getHref, label: "Ver contagem" },
+  sale: { href: paths.sales.sale.getHref, label: "Ver venda" },
+}
+
+/** The document behind a movement, when it has a page: entry, transfer, count, sale. */
 function ReferenceLink({ movement }: { movement: Movement }) {
   const reference = movement.reference
+  const page = reference ? REFERENCE_PAGES[reference.kind] : undefined
   const target =
-    reference?.kind === "entry"
-      ? { to: paths.stock.entry.getHref(reference.id), label: "Ver entrada" }
-      : reference?.kind === "transfer"
-        ? {
-            to: paths.stock.transfer.getHref(reference.id),
-            label: "Ver transferência",
-          }
-        : reference?.kind === "count"
-          ? {
-              to: paths.stock.count.getHref(reference.id),
-              label: "Ver contagem",
-            }
-          : null
+    reference && page
+      ? { to: page.href(reference.id), label: page.label }
+      : null
   if (!target) return null
   return (
     <Link
@@ -271,7 +273,12 @@ export function UnitScreen({ code }: { code: string }) {
 
 function LoadedUnit({ code }: { code: string }) {
   return (
-    <QueryPage query={useUnit(code)} title="Unidade" back={BACK}>
+    <QueryPage
+      describe={inventoryErrorMessage}
+      query={useUnit(code)}
+      title="Unidade"
+      back={BACK}
+    >
       {(unit) => <UnitContent unit={unit} />}
     </QueryPage>
   )

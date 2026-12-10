@@ -2,12 +2,13 @@ import { useState } from "react"
 import { useNavigate } from "react-router"
 
 import { paths } from "@/config/paths"
+import { outcomeUnknown } from "@/lib/outcome-unknown"
 import { useShowToast } from "@/lib/toasts"
+import { randomUuid } from "@/utils/random-uuid"
 
 import { useCreateCount } from "../api/create-count"
 import { getCounts } from "../api/get-counts"
-import { openCountId, outcomeUnknown } from "../utils/describe-inventory-error"
-import { randomUuid } from "../utils/random-uuid"
+import { openCountId } from "../utils/describe-inventory-error"
 
 /**
  * "Contar estoque" for a store: one open count per store, so an open one

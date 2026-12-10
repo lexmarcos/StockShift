@@ -5,11 +5,11 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { paths } from "@/config/paths"
 import type { OverviewItem, Store } from "@/types/api"
+import { companyToday } from "@/utils/expiry"
+import { variantTitle } from "@/utils/variant-words"
 
 import { useStockOverview, type StockFilters } from "../api/get-stock-overview"
 import { inventoryErrorMessage } from "../utils/describe-inventory-error"
-import { companyToday } from "../utils/expiry"
-import { variantTitle } from "../utils/variant-words"
 import { ExpiryNote } from "./expiry-note"
 
 /**

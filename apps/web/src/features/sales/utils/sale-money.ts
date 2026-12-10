@@ -1,0 +1,180 @@
+import type { DiscountRequest, MoneyRowRequest } from "@/types/api"
+import { formatBrl, parseBrlToCents } from "@/utils/money"
+
+import type { OfferedMethod } from "./payment-methods"
+
+// A sale's money as the screen shows it before sending: the subtotal from
+// the scanned prices, the discount (R$ or %), the total, and the payments
+// (or a cancellation's refunds) that must add up to it. Integer cents and
+// basis points only: the server computes the same numbers (sales-domain
+// `SaleTotals`), and a float here would show a total the API then refuses.
+
+export type DiscountKind = "cents" | "percent"
+
+/** The discount as typed: "5,00" in reais, or "10" / "12,5" percent. */
+export type DiscountInput = { kind: DiscountKind; text: string }
+
+/** 100 %, in hundredths of a percent (the API's `MAX_PERCENT_BASIS_POINTS`). */
+const FULL_PERCENT = 10_000
+
+/**
+ * Typed percent → basis points (12,5 % = 1250): 0..100, at most two
+ * decimals, comma or dot, an optional "%". `null` when blank, `undefined`
+ * when the API would refuse it.
+ *
+ * @example percentBasisPoints("12,5") // 1250
+ * @example percentBasisPoints("100,01") // undefined
+ */
+export function percentBasisPoints(text: string): number | null | undefined {
+  const value = text.replace(/%\s*$/, "").trim()
+  if (value === "") return null
+  const match = /^(\d{1,3})(?:[.,](\d{1,2}))?$/.exec(value)
+  if (!match) return undefined
+  const points =
+    Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"))
+  return points <= FULL_PERCENT ? points : undefined
+}
+
+/**
+ * `basisPoints` of `cents`, rounded half up to the cent, like the API
+ * (`(subtotal × bp + 5000) / 10000`): 10 % of 5 cents is 1, of 4 cents 0.
+ *
+ * @example percentOf(15_995, 1000) // 1600
+ */
+export function percentOf(cents: number, basisPoints: number): number {
+  return Math.floor((cents * basisPoints + FULL_PERCENT / 2) / FULL_PERCENT)
+}
+
+export type DiscountResolution =
+  | { ok: true; cents: number; request: DiscountRequest | null }
+  | { ok: false; message: string }
+
+const PERCENT_RULE =
+  "Desconto em % vai de 0 a 100, com até 2 casas, como 10 ou 12,5."
+
+/**
+ * What the discount takes off `subtotalCents`, and what to send (`null` =
+ * no discount), or why it can't be sent.
+ *
+ * @example resolveDiscount({ kind: "percent", text: "10" }, 15_995) // { ok: true, cents: 1600, request: { percent: 10 } }
+ */
+export function resolveDiscount(
+  input: DiscountInput,
+  subtotalCents: number
+): DiscountResolution {
+  const resolved =
+    input.kind === "percent"
+      ? percentDiscount(input.text, subtotalCents)
+      : centsDiscount(input.text)
+  if (!resolved.ok || resolved.cents <= subtotalCents) return resolved
+  return {
+    ok: false,
+    message: `O desconto passa do subtotal (${formatBrl(subtotalCents)}). Diminua o desconto.`,
+  }
+}
+
+function centsDiscount(text: string): DiscountResolution {
+  if (text.trim() === "") return { ok: true, cents: 0, request: null }
+  const parsed = parseBrlToCents(text)
+  if (!parsed.ok)
+    return { ok: false, message: "Desconto inválido. Use números, como 5,00." }
+  const request = parsed.cents > 0 ? { cents: parsed.cents } : null
+  return { ok: true, cents: parsed.cents, request }
+}
+
+function percentDiscount(
+  text: string,
+  subtotalCents: number
+): DiscountResolution {
+  const points = percentBasisPoints(text)
+  if (points === undefined) return { ok: false, message: PERCENT_RULE }
+  if (points === null || points === 0)
+    return { ok: true, cents: 0, request: null }
+  return {
+    ok: true,
+    cents: percentOf(subtotalCents, points),
+    request: { percent: points / 100 },
+  }
+}
+
+/**
+ * One payment (or refund) as typed. Only offered methods are rows today;
+ * fiado will be a row of its own shape (with its installments) once the
+ * API takes it, added to this union.
+ */
+export type PaymentRow = { method: OfferedMethod; amount: string }
+
+export type RowsSettlement =
+  | { ok: true; rows: MoneyRowRequest[] }
+  | { ok: false; message: string }
+
+/** The words of one money list: a sale's payments or a cancellation's refunds. */
+export type RowsWords = {
+  /** "Falta R$ 10,00 para completar o total." */
+  short: (missing: string) => string
+  /** "Os pagamentos passam do total em R$ 5,00." */
+  over: (extra: string) => string
+  /** A row without a valid amount. */
+  blank: string
+}
+
+/** The cents typed in a row; 0 when blank or not a number. */
+export function rowCents(row: PaymentRow): number {
+  const parsed = parseBrlToCents(row.amount)
+  return parsed.ok ? parsed.cents : 0
+}
+
+/** What the rows add up to, ignoring amounts that don't parse. */
+export function rowsCents(rows: readonly PaymentRow[]): number {
+  return rows.reduce((sum, row) => sum + rowCents(row), 0)
+}
+
+/**
+ * The rows to send for `targetCents` (a sale's total, or what a
+ * cancellation gives back). One row covers the target whatever its typed
+ * amount; several must each be > 0 and add up to it exactly; a target of 0
+ * sends none.
+ *
+ * @example settleRows([{ method: "pix", amount: "" }], 15_990, words) // { ok: true, rows: [{ method: "pix", amount_cents: 15990 }] }
+ */
+export function settleRows(
+  rows: readonly PaymentRow[],
+  targetCents: number,
+  words: RowsWords
+): RowsSettlement {
+  if (targetCents === 0) return { ok: true, rows: [] }
+  const [only] = rows
+  if (rows.length === 1 && only)
+    return {
+      ok: true,
+      rows: [{ method: only.method, amount_cents: targetCents }],
+    }
+  if (rows.some((row) => rowCents(row) <= 0))
+    return { ok: false, message: words.blank }
+  const paid = rowsCents(rows)
+  if (paid < targetCents)
+    return { ok: false, message: words.short(formatBrl(targetCents - paid)) }
+  if (paid > targetCents)
+    return { ok: false, message: words.over(formatBrl(paid - targetCents)) }
+  return {
+    ok: true,
+    rows: rows.map((row) => ({
+      method: row.method,
+      amount_cents: rowCents(row),
+    })),
+  }
+}
+
+export const PAYMENT_WORDS: RowsWords = {
+  short: (missing) => `Falta ${missing} para completar o total.`,
+  over: (extra) =>
+    `Os pagamentos passam do total em ${extra}. Corrija um valor.`,
+  blank: "Informe o valor de cada forma de pagamento.",
+}
+
+export const REFUND_WORDS: RowsWords = {
+  short: (missing) => `Falta devolver ${missing}.`,
+  over: (extra) =>
+    `A devolução passa do que foi recebido em ${extra}. Corrija um valor.`,
+  blank: "Informe o valor devolvido em cada forma.",
+}

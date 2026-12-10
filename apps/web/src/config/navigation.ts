@@ -1,6 +1,7 @@
 import {
   Home09Icon,
   PackageIcon,
+  ShoppingBag01Icon,
   UserCircleIcon,
   WarehouseIcon,
 } from "@hugeicons/core-free-icons"
@@ -20,8 +21,11 @@ export type NavSection = {
   icon: IconSvgElement
   /** Where the tab leads; also the root of the pages it stays selected on. */
   path: string
-  /** Hidden (never disabled) for people without it. */
-  permission?: PermissionCode
+  /**
+   * Hidden (never disabled) for people without it; a list = any one of
+   * them ("Vendas": selling or cancelling).
+   */
+  permission?: PermissionCode | readonly PermissionCode[]
   /**
    * Only for people who reach at least one store (or may create one,
    * `stores.manage`): a seller in Janduís sees Estoque, someone with no
@@ -32,6 +36,16 @@ export type NavSection = {
 
 export const NAV_SECTIONS: readonly NavSection[] = [
   { label: "Início", icon: Home09Icon, path: paths.home.path },
+  // Sales happen in a store: someone with no store has nothing to sell.
+  {
+    label: "Vendas",
+    icon: ShoppingBag01Icon,
+    path: paths.sales.list.path,
+    // The API's AnyOf: either sales permission reads sales (a value import of
+    // SALES_READERS would make a cycle through the shell's Page).
+    permission: ["sales.create", "sales.cancel"] satisfies PermissionCode[],
+    needsStore: true,
+  },
   {
     label: "Estoque",
     icon: WarehouseIcon,
@@ -56,10 +70,19 @@ export function visibleSections(
 ): NavSection[] {
   return sections.filter(
     (section) =>
-      (section.permission === undefined ||
-        permissions.includes(section.permission)) &&
+      holdsSectionPermission(section, permissions) &&
       (!section.needsStore || reachesStore)
   )
+}
+
+function holdsSectionPermission(
+  section: NavSection,
+  permissions: readonly string[]
+): boolean {
+  const { permission } = section
+  if (permission === undefined) return true
+  if (typeof permission === "string") return permissions.includes(permission)
+  return permission.some((code) => permissions.includes(code))
 }
 
 /**

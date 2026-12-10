@@ -2,13 +2,13 @@ import { screen, within } from "@testing-library/react"
 import type { UserEvent } from "@testing-library/user-event"
 import { z } from "zod"
 
-import { companyToday } from "@/features/inventory/utils/expiry"
 import { saveCurrentStoreId } from "@/lib/current-store"
 import { FakeAuthApi } from "@/testing/fake-auth-api"
 import { FakeCatalogApi } from "@/testing/fake-catalog-api"
 import { FakeInventoryApi } from "@/testing/fake-inventory-api"
 import { addDays } from "@/testing/fake-inventory-rules"
 import { renderApp, type Device } from "@/testing/render-app"
+import { companyToday } from "@/utils/expiry"
 
 export const ANA_ID = "6f1c2a52-4f3e-4a59-9d8e-1b2c3d4e5f60"
 export const ANA_EMAIL = "ana@acme.com"
@@ -22,7 +22,13 @@ export const BARCODE = {
 
 export const STORE = { natal: "store-natal", janduis: "store-janduis" } as const
 
-const STOCK_PERMISSIONS = ["stock.manage", "stores.manage", "catalog.manage"]
+// `costs.view`: the owner sees costs (sellers don't; see `shownCost`).
+const STOCK_PERMISSIONS = [
+  "stock.manage",
+  "stores.manage",
+  "catalog.manage",
+  "costs.view",
+]
 
 /**
  * Ana's company: Natura's Kaiak (25 ml with a barcode, 100 ml without) and

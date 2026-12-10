@@ -3,6 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 
+import { readUnitLabel } from "@/components/labels/read-unit-label"
 import { BarcodeScanner } from "@/components/scanner/barcode-scanner"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -12,7 +13,6 @@ import type { ScanFormat, ScanResult } from "@/lib/barcode-decoder"
 import { useShowToast } from "@/lib/toasts"
 
 import type { CatalogLookup } from "../catalog-lookup"
-import { readUnitLabel } from "../utils/read-unit-label"
 
 /** Our labels and the manufacturer's barcodes. */
 const ANY_CODE: readonly ScanFormat[] = ["qr_code", "ean_13", "ean_8", "upc_a"]

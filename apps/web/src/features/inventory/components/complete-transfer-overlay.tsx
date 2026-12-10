@@ -5,16 +5,16 @@ import { PendingButton } from "@/components/overlay-task/overlay-buttons"
 import type { OverlayTaskProps } from "@/components/overlay-task/overlay-task"
 import { ResponsiveOverlay } from "@/components/responsive-overlay/responsive-overlay"
 import { Button } from "@/components/ui/button"
+import { outcomeUnknown } from "@/lib/outcome-unknown"
 import { useShowToast } from "@/lib/toasts"
 import type { Transfer, TransferMissingView } from "@/types/api"
+import { unitCount } from "@/utils/variant-words"
 
 import { useCompleteTransfer } from "../api/complete-transfer"
 import {
   alreadySettled,
   inventoryErrorMessage,
-  outcomeUnknown,
 } from "../utils/describe-inventory-error"
-import { unitCount } from "../utils/variant-words"
 import { ChoiceButtons, type ButtonChoice } from "./choice-buttons"
 
 function missingChoices(

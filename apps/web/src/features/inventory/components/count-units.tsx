@@ -2,12 +2,12 @@ import { ArrowDown01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useId, useState } from "react"
 
+import { ROW_LINK_CLASS } from "@/components/row-link"
 import type { UnexpectedUnit, UnitLine } from "@/types/api"
+import { unitCount, variantTitle } from "@/utils/variant-words"
 
 import { unexpectedWords } from "../utils/move-words"
 import { groupByVariant, type UnitGroup } from "../utils/unit-groups"
-import { unitCount, variantTitle } from "../utils/variant-words"
-import { ROW_LINK_CLASS } from "./row-link"
 import { UnitLineRow } from "./unit-line-row"
 
 function MissingGroup({ group }: { group: UnitGroup }) {

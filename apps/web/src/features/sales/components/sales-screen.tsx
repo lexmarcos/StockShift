@@ -1,0 +1,78 @@
+import { UserMultipleIcon } from "@hugeicons/core-free-icons"
+import type { ReactNode } from "react"
+import { Link } from "react-router"
+
+import { StoreScope } from "@/components/current-store/store-scope"
+import { useStoreScope } from "@/components/current-store/use-store-scope"
+import { Page } from "@/components/layouts/page"
+import { NavigationList } from "@/components/navigation-list/navigation-list"
+import { buttonVariants } from "@/components/ui/button"
+import { paths } from "@/config/paths"
+import { useUser } from "@/lib/auth"
+import { hasPermission, PERMISSIONS } from "@/lib/authorization"
+import { useCurrentStore } from "@/lib/current-store"
+
+import { SaleList } from "./sale-list"
+import { SaleNoStore } from "./sale-no-store"
+
+function NewSaleLink() {
+  return (
+    <Link
+      to={paths.sales.newSale.getHref()}
+      className={buttonVariants({ size: "lg" })}
+    >
+      Nova venda
+    </Link>
+  )
+}
+
+/**
+ * "Vendas": the current store's sales, newest first (or "Todas as lojas",
+ * every store she reaches), each opening its page; "Clientes" below.
+ * "Nova venda" (pinned at the bottom on phones) with `sales.create`.
+ *
+ * @example <SalesScreen />
+ */
+export function SalesScreen() {
+  const user = useUser()
+  const canSell = hasPermission(user, PERMISSIONS.salesCreate)
+  const { store } = useCurrentStore()
+  const scope = useStoreScope()
+  const page = (content: ReactNode) => (
+    <Page title="Vendas" primaryAction={canSell && <NewSaleLink />}>
+      {content}
+    </Page>
+  )
+  if (store === null) return page(<SaleNoStore />)
+  return page(
+    <>
+      <NavigationList
+        label="Cadastros"
+        items={[
+          {
+            label: "Clientes",
+            description: "Quem compra: nome e telefone",
+            icon: UserMultipleIcon,
+            to: paths.sales.customers.getHref(),
+          },
+        ]}
+      />
+      <section aria-labelledby="sales-recent" className="flex flex-col gap-3">
+        <h2 id="sales-recent" className="text-lg font-medium">
+          Vendas recentes
+        </h2>
+        <StoreScope all={scope.all} onShowAll={scope.showAll} />
+        <SaleList
+          filters={{ storeId: scope.storeId }}
+          label="Vendas recentes"
+          empty={
+            canSell
+              ? "Nenhuma venda ainda. Toque em “Nova venda” e leia as etiquetas."
+              : "Nenhuma venda ainda."
+          }
+          showStore={scope.all}
+        />
+      </section>
+    </>
+  )
+}

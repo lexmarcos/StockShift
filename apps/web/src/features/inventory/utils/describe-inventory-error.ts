@@ -1,8 +1,4 @@
-import {
-  ApiError,
-  NetworkError,
-  UnexpectedResponseError,
-} from "@/lib/api-client"
+import { ApiError } from "@/lib/api-client"
 import { apiErrorMessage } from "@/lib/api-error-message"
 
 // pt-BR for the inventory API's failures, picked by the English detail.
@@ -209,16 +205,3 @@ export const UNCERTAIN_WRITE_OFF =
 /** A transfer with no answer: same key on the retry, so it's made once. */
 export const UNCERTAIN_TRANSFER =
   "Não deu para confirmar se a transferência foi criada. Toque em “Tentar de novo”: se ela já foi criada, não se repete."
-
-/**
- * Whether a failed write may still have been recorded: no answer, a server
- * error, or an answer we couldn't read. Then a retry must reuse the
- * idempotency key; a 4xx recorded nothing.
- *
- * @example outcomeUnknown(new NetworkError("/stock/entries", cause)) // true
- */
-export function outcomeUnknown(error: unknown): boolean {
-  if (error instanceof NetworkError) return true
-  if (error instanceof UnexpectedResponseError) return true
-  return error instanceof ApiError && error.status >= 500
-}
