@@ -83,8 +83,8 @@ describe("salesErrorMessage", () => {
     ],
     [
       422,
-      "fiado is not available yet: pay with cash, pix, debit_card or credit_card",
-      "Fiado ainda não está disponível. Escolha outra forma de pagamento.",
+      "fiado needs a customer: set customer_id",
+      "Fiado precisa de cliente: escolha quem vai pagar depois.",
     ],
     [
       409,

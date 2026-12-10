@@ -64,6 +64,22 @@ const variantSchema: z.ZodType<VariantRef> = z.object({
 
 const methodSchema = z.string().refine(isOfferedMethod)
 
+// A draft saved before fiado had only money-now rows: they still parse.
+// `z.enum`, not `z.literal`: zod lives in the login's entry chunk, and
+// `z.literal` alone would add its class there (~0.4 kB gzip; the login
+// budget has none to spare).
+const paymentRowSchema: z.ZodType<PaymentRow> = z.union([
+  z.object({ method: methodSchema, amount: z.string() }),
+  z.object({
+    method: z.enum(["fiado"]),
+    amount: z.string(),
+    installments: z.object({
+      count: z.number().int(),
+      firstDueOn: z.string(),
+    }),
+  }),
+])
+
 const saleDraftSchema: z.ZodType<SaleDraft> = z.object({
   idempotencyKey: z.string().min(1),
   storeId: z.string().nullable(),
@@ -82,10 +98,7 @@ const saleDraftSchema: z.ZodType<SaleDraft> = z.object({
     kind: z.enum(["cents", "percent"]),
     text: z.string(),
   }),
-  payments: z
-    .array(z.object({ method: methodSchema, amount: z.string() }))
-    .min(1)
-    .max(MAX_PAYMENT_ROWS),
+  payments: z.array(paymentRowSchema).min(1).max(MAX_PAYMENT_ROWS),
   customer: z.object({ id: z.string(), name: z.string() }).nullable(),
   uncertain: z.boolean(),
 })

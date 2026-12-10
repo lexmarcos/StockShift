@@ -1,0 +1,182 @@
+import type { UseQueryResult } from "@tanstack/react-query"
+import { Link } from "react-router"
+
+import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
+import { paths } from "@/config/paths"
+import type {
+  AccountInstallment,
+  CustomerAccount,
+  ReceivedPayment,
+} from "@/types/api"
+import { formatMoment } from "@/utils/dates"
+import { companyToday, formatDay } from "@/utils/expiry"
+import { formatBrl } from "@/utils/money"
+
+import { allocationWords } from "../utils/account-words"
+import { salesErrorMessage } from "../utils/describe-sales-error"
+import { installmentName } from "../utils/installment-words"
+import { paymentMethodLabel } from "../utils/payment-methods"
+import { InstallmentItem } from "./installment-item"
+
+const OWING = new Set(["open", "late"])
+
+/** Whether the account has anything to show: some fiado, ever. */
+export function hasFiado(account: CustomerAccount): boolean {
+  return account.installments.length > 0 || account.payments.length > 0
+}
+
+/**
+ * The customer's fiado on their page: "Deve R$ X" and the late part, the
+ * installments still to pay (in the order payments settle them), the paid
+ * and cancelled ones, and the payments received with what each settled.
+ * Its own query: a failure here leaves the rest of the page. Nothing shows
+ * for a customer who never bought on fiado.
+ *
+ * @example <CustomerFiado account={useCustomerAccount(customer.id)} />
+ */
+export function CustomerFiado({
+  account,
+}: {
+  account: UseQueryResult<CustomerAccount>
+}) {
+  if (account.isPending)
+    return <ListSkeleton label="Carregando o fiado do cliente" />
+  if (account.isError)
+    return (
+      <ListFailure
+        error={account.error}
+        onRetry={() => void account.refetch()}
+        describe={salesErrorMessage}
+      />
+    )
+  if (!hasFiado(account.data)) return null
+  return <AccountContent account={account.data} />
+}
+
+function AccountContent({ account }: { account: CustomerAccount }) {
+  const owing = account.installments.filter((line) =>
+    OWING.has(line.installment.state)
+  )
+  const settled = account.installments.filter(
+    (line) => !OWING.has(line.installment.state)
+  )
+  return (
+    <section aria-labelledby="customer-fiado" className="flex flex-col gap-4">
+      <h2 id="customer-fiado" className="text-lg font-medium">
+        Fiado
+      </h2>
+      <Balance account={account} />
+      <Installments label="A pagar" lines={owing} />
+      <Installments label="Pagas e canceladas" lines={settled} />
+      <Payments account={account} />
+    </section>
+  )
+}
+
+function Balance({ account }: { account: CustomerAccount }) {
+  if (account.balance_cents === 0)
+    return <p className="text-base">Nada a pagar no fiado.</p>
+  return (
+    <div className="flex flex-col gap-0.5">
+      <p className="text-lg font-medium tabular-nums">
+        Deve {formatBrl(account.balance_cents)}
+      </p>
+      <p className="text-base tabular-nums">
+        {account.late_cents > 0
+          ? `${formatBrl(account.late_cents)} atrasado`
+          : "Nada atrasado"}
+      </p>
+    </div>
+  )
+}
+
+function Installments(props: {
+  label: string
+  lines: readonly AccountInstallment[]
+}) {
+  if (props.lines.length === 0) return null
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-base font-medium">{props.label}</h3>
+      <ul
+        aria-label={props.label}
+        className="flex flex-col overflow-hidden rounded-2xl border"
+      >
+        {props.lines.map((line) => (
+          <InstallmentItem
+            key={`${line.sale_id}:${line.installment.number}`}
+            title={installmentName(
+              line.installment.number,
+              line.installment_count
+            )}
+            context={<SaleLink line={line} />}
+            installment={line.installment}
+          />
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** The sale an installment belongs to: its day and store. */
+function SaleLink({ line }: { line: AccountInstallment }) {
+  const day = formatDay(companyToday(new Date(line.sold_at)))
+  return (
+    <Link
+      to={paths.sales.sale.getHref(line.sale_id)}
+      className="text-sm text-link underline-offset-4 hover:underline"
+    >
+      Venda de {day} em {line.store.name}
+    </Link>
+  )
+}
+
+function Payments({ account }: { account: CustomerAccount }) {
+  if (account.payments.length === 0) return null
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-base font-medium">Pagamentos recebidos</h3>
+      <ul
+        aria-label="Pagamentos recebidos"
+        className="flex flex-col overflow-hidden rounded-2xl border"
+      >
+        {account.payments.map((payment) => (
+          <PaymentItem key={payment.id} payment={payment} account={account} />
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function PaymentItem(props: {
+  payment: ReceivedPayment
+  account: CustomerAccount
+}) {
+  const { payment } = props
+  return (
+    <li className="flex flex-col gap-1 border-b px-4 py-3 last:border-b-0">
+      <span className="flex justify-between gap-3 text-base font-medium tabular-nums">
+        <span>{paymentMethodLabel(payment.method)}</span>
+        <span>{formatBrl(payment.amount_cents)}</span>
+      </span>
+      <span className="text-sm text-muted-foreground">
+        {formatMoment(payment.received_at)} · {payment.store.name} ·{" "}
+        {payment.received_by.display_name}
+      </span>
+      {payment.note && <span className="text-sm">{payment.note}</span>}
+      <ul
+        aria-label={`O que o pagamento de ${formatBrl(payment.amount_cents)} quitou`}
+        className="flex flex-col gap-0.5"
+      >
+        {payment.allocations.map((allocation) => (
+          <li
+            key={`${allocation.sale_id}:${allocation.number}`}
+            className="text-sm tabular-nums"
+          >
+            {allocationWords(allocation, props.account)}
+          </li>
+        ))}
+      </ul>
+    </li>
+  )
+}

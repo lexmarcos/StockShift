@@ -1,34 +1,34 @@
 import type { PaymentMethodView } from "@/types/api"
 
-// How a sale is paid. The API knows five methods; "fiado" (on credit, paid
-// later in installments) is refused until the installments slice, so it's
-// listed with `offered: false`: its label still names it wherever the API
-// returns it, and offering it later is this flag plus the row's extra
-// fields (see `PaymentRow` in `sale-draft.ts`).
+// How money moves. The API knows five methods: four take the money now
+// (cash, Pix, cards); "fiado" puts it on the customer's account, paid later
+// in monthly installments. Fiado is offered only among a sale's payments:
+// a cancellation's refunds and what a customer pays towards their fiado
+// are always money now (the API refuses fiado there).
 
 export type PaymentMethod = PaymentMethodView
 
-/** A method she can pick today. */
+/** A method that takes the money now: refunds, receiving, a sale's other rows. */
 export type OfferedMethod = Exclude<PaymentMethod, "fiado">
 
-type MethodInfo = { value: PaymentMethod; label: string; offered: boolean }
+type MethodInfo = { value: PaymentMethod; label: string }
 
 const METHODS: readonly MethodInfo[] = [
-  { value: "cash", label: "Dinheiro", offered: true },
-  { value: "pix", label: "Pix", offered: true },
-  { value: "debit_card", label: "Cartão de débito", offered: true },
-  { value: "credit_card", label: "Cartão de crédito", offered: true },
-  { value: "fiado", label: "Fiado", offered: false },
+  { value: "cash", label: "Dinheiro" },
+  { value: "pix", label: "Pix" },
+  { value: "debit_card", label: "Cartão de débito" },
+  { value: "credit_card", label: "Cartão de crédito" },
+  { value: "fiado", label: "Fiado" },
 ]
 
-/** The methods to pick from, in the order she sees them. */
+/** The methods that take the money now, in the order she sees them. */
 export const OFFERED_METHODS: readonly {
   value: OfferedMethod
   label: string
 }[] = METHODS.filter(
   (method): method is MethodInfo & { value: OfferedMethod } =>
-    method.offered && method.value !== "fiado"
-).map(({ value, label }) => ({ value, label }))
+    method.value !== "fiado"
+)
 
 /** The method a sale starts with. */
 export const DEFAULT_METHOD: OfferedMethod = "pix"
@@ -41,8 +41,8 @@ export function paymentMethodLabel(method: PaymentMethod): string {
 }
 
 /**
- * Whether `value` is a method she can pick (a saved draft or a select's
- * value is only a string).
+ * Whether `value` is a method that takes the money now (a saved draft or a
+ * select's value is only a string).
  *
  * @example isOfferedMethod("fiado") // false
  */

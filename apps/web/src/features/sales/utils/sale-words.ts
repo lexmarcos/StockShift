@@ -23,12 +23,17 @@ export function paymentWords(payment: PaymentView): string {
 
 /**
  * What a cancellation must give back: every payment but fiado (on credit,
- * nothing was received). Mirrors the API's `sales_received_cents`.
+ * nothing came in then), plus what the customer has paid of this sale's
+ * installments since (`fiadoPaidCents`: the sale's `fiado.paid_cents`, as
+ * the API sent it). Mirrors the API's `sales_received_cents`.
  *
- * @example receivedCents([{ method: "pix", amount_cents: 100 }]) // 100
+ * @example receivedCents([{ method: "pix", amount_cents: 100 }, { method: "fiado", amount_cents: 900 }], 300) // 400
  */
-export function receivedCents(payments: readonly PaymentView[]): number {
+export function receivedCents(
+  payments: readonly PaymentView[],
+  fiadoPaidCents = 0
+): number {
   return payments
     .filter((payment) => payment.method !== "fiado")
-    .reduce((sum, payment) => sum + payment.amount_cents, 0)
+    .reduce((sum, payment) => sum + payment.amount_cents, fiadoPaidCents)
 }

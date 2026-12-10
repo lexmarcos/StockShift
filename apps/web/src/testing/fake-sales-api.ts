@@ -14,6 +14,10 @@ import {
   type SalesRoute,
   type StoredCustomer,
 } from "@/testing/fake-sales-customers"
+import {
+  type CustomerPaymentFixture,
+  type SalesFiadoBook,
+} from "@/testing/fake-sales-fiado"
 import { SalesSaleRoutes, type SaleFixture } from "@/testing/fake-sales-sales"
 
 export type { SalesRoute }
@@ -29,7 +33,9 @@ type Answer = (call: SalesCall) => Response
  * first (sales.create sells and edits customers, sales.cancel cancels,
  * either reads), then the input, then store and unit visibility, then the
  * money ("payments add up to…"), then the units' refusals; idempotent by
- * key; costs and profit only with costs.view.
+ * key; costs and profit only with costs.view. Fiado (`fake-sales-fiado.ts`):
+ * installments, customer payments, accounts and the late list, judged on
+ * the inventory fake's day (`inventory.onDay(…)` moves it).
  *
  * @example
  * const sales = new FakeSalesApi(auth, inventory).withCustomer({ name: "Maria" })
@@ -71,10 +77,25 @@ export class FakeSalesApi {
     return this
   }
 
-  /** `GET /sales` pages of `size` (30 by default), to reach "Carregar mais". */
+  /** `GET /sales` and `GET /receivables/late` pages of `size` (30 by default), to reach "Carregar mais". */
   withPageSize(size: number): this {
     this.sales.pageSize = size
+    this.sales.fiadoBook.latePageSize = size
     return this
+  }
+
+  /**
+   * A payment someone else received from a customer (on the fake's day),
+   * settling their open installments in every store, oldest first.
+   */
+  withCustomerPayment(fixture: CustomerPaymentFixture): this {
+    this.sales.fiadoBook.seedPayment(fixture, this.inventory.currentDay())
+    return this
+  }
+
+  /** Installments and customer payments, to assert on. */
+  get fiado(): SalesFiadoBook {
+    return this.sales.fiadoBook
   }
 
   customer(name: string): StoredCustomer {

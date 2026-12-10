@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { paths } from "@/config/paths"
 import { useUser } from "@/lib/auth"
 import { useCurrentStore } from "@/lib/current-store"
+import { companyToday } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
 import { unitCount } from "@/utils/variant-words"
 
@@ -31,7 +32,7 @@ import { PAYMENT_WORDS, resolveDiscount, settleRows } from "../utils/sale-money"
 import { saleProblem } from "../utils/sale-request"
 import { DiscountField } from "./discount-field"
 import { PaymentRowsField, type PaymentRowsWords } from "./payment-rows-field"
-import { SaleCustomer } from "./sale-customer"
+import { SaleCustomer, useCustomerPicker } from "./sale-customer"
 import { SaleLines } from "./sale-lines"
 import { SaleNoStore } from "./sale-no-store"
 import { SaleTotals } from "./sale-totals"
@@ -55,19 +56,26 @@ const EMPTY_SALE_ROWS_WORDS: PaymentRowsWords = {
 export const UNCERTAIN_SALE =
   "Não deu para confirmar se a venda foi registrada. Toque em “Tentar de novo”: se ela já foi registrada, não se repete."
 
-/** The money as the screen shows it now (the server computes it again). */
-function useSaleMoney(draft: SaleDraft, tried: boolean) {
+/**
+ * The money as the screen shows it now (the server computes it again).
+ * `fiadoProblem`: what still stops the sale once the items, discount and
+ * payment rows are fine (the fiado row's customer or terms), said at the
+ * top after "Finalizar venda" since the row may be off screen.
+ */
+function useSaleMoney(draft: SaleDraft, tried: boolean, today: string) {
   const subtotal = saleSubtotal(draft)
   const discount = resolveDiscount(draft.discount, subtotal)
   const discountCents = discount.ok ? discount.cents : 0
   const total = subtotal - discountCents
   const payments = settleRows(draft.payments, total, PAYMENT_WORDS)
+  const rest = tried && discount.ok && payments.ok && draft.lines.length > 0
   return {
     subtotal,
     discountCents,
     total,
     discountProblem: discount.ok ? null : discount.message,
     paymentProblem: tried && !payments.ok ? payments.message : null,
+    fiadoProblem: rest ? saleProblem(draft, today) : null,
   }
 }
 
@@ -179,11 +187,15 @@ function SaleForm() {
     codes: draft.lines.map((line) => line.code),
     onSellable: (line) => change((d) => addSaleLine(d, line)),
   })
-  const money = useSaleMoney(draft, tried)
+  const [today] = useState(companyToday)
+  const money = useSaleMoney(draft, tried, today)
+  const picker = useCustomerPicker((customer) =>
+    change((d) => ({ ...d, customer }))
+  )
   const locked = draft.uncertain
   const send = () => {
     setTried(true)
-    if (saleProblem(draft) === null) submission.submit()
+    if (saleProblem(draft, today) === null) submission.submit()
   }
   const storeName = stores.find((s) => s.id === draft.storeId)?.name
   const count = draft.lines.length
@@ -212,7 +224,9 @@ function SaleForm() {
         notice={scans.notice}
         refused={scans.refused}
         problem={
-          tried && count === 0 ? "Leia a etiqueta de cada item vendido." : null
+          tried && count === 0
+            ? "Leia a etiqueta de cada item vendido."
+            : money.fiadoProblem
         }
         sendFailure={
           <SendFailure error={submission.mutation.error} uncertain={locked} />
@@ -221,8 +235,10 @@ function SaleForm() {
       <SaleCustomer
         customer={draft.customer}
         locked={locked}
+        onChoose={picker.choose}
         onChange={(customer) => change((d) => ({ ...d, customer }))}
       />
+      {picker.overlay}
       <section aria-labelledby="sale-money" className="flex flex-col gap-4">
         <h2 id="sale-money" className="text-lg font-medium">
           Pagamento
@@ -242,6 +258,11 @@ function SaleForm() {
           targetCents={money.total}
           problem={money.paymentProblem}
           disabled={locked}
+          fiado={{
+            today,
+            hasCustomer: draft.customer !== null,
+            onChooseCustomer: picker.choose,
+          }}
           onChange={(payments) => change((d) => ({ ...d, payments }))}
         />
       </section>

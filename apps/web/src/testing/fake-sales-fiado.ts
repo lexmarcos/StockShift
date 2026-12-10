@@ -1,0 +1,474 @@
+import { HttpResponse, type HttpHandler } from "msw"
+import { z } from "zod"
+
+import { problem } from "@/testing/fake-http"
+import { noteOf } from "@/testing/fake-inventory-rules"
+import type { InventoryStore } from "@/testing/fake-inventory-store"
+import {
+  needsCreate,
+  needsReader,
+  type SalesCall,
+  type SalesCustomerRoutes,
+  type SalesOn,
+} from "@/testing/fake-sales-customers"
+import { lateDays, planOf } from "@/testing/fake-sales-fiado-rules"
+import type { StoredSale } from "@/testing/fake-sales-views"
+import type {
+  CustomerAccount,
+  FiadoSummary,
+  FiadoView,
+  InstallmentState,
+  InstallmentView,
+  LateCustomer,
+  PaymentMethodView,
+  ReceivedPayment,
+  UserRef,
+} from "@/types/api"
+
+// Fiado of FakeSalesApi (apps/api sales `app/receiving.rs`, `accounts.rs`,
+// `fiado_read.rs`, migration 0024): a fiado row's installments, what
+// customers pay (settling their open installments of the stores the
+// receiver reaches, oldest due date first, then the older sale, then the
+// number, partly when short), the account and the late list, with the
+// API's exact details and check order. "Today" is the inventory fake's
+// day (`FakeInventoryApi.onDay`), like the API's one clock.
+
+type StoredInstallment = {
+  saleId: string
+  storeId: string
+  customerId: string
+  number: number
+  dueOn: string
+  amount: number
+  voided: boolean
+}
+
+type StoredPayment = {
+  id: string
+  key: string
+  customerId: string
+  storeId: string
+  method: PaymentMethodView
+  amount: number
+  note: string | null
+  receivedAt: string
+  by: UserRef
+}
+
+type StoredAllocation = {
+  paymentId: string
+  saleId: string
+  number: number
+  amount: number
+}
+
+const RECEIVED_METHODS: readonly PaymentMethodView[] = [
+  "cash",
+  "pix",
+  "debit_card",
+  "credit_card",
+]
+
+const receiveBody = z.strictObject({
+  store_id: z.string(),
+  idempotency_key: z.string(),
+  method: z.string(),
+  amount_cents: z.number(),
+  note: z.string().nullable().optional(),
+})
+
+/** A payment someone already received (see `FakeSalesApi.withCustomerPayment`). */
+export type CustomerPaymentFixture = {
+  customerId: string
+  store: string
+  amountCents: number
+  method?: PaymentMethodView
+  by?: UserRef
+}
+
+type Receipt = Omit<StoredPayment, "id" | "receivedAt" | "by">
+
+export class SalesFiadoBook {
+  readonly installments: StoredInstallment[] = []
+  readonly payments: StoredPayment[] = []
+  readonly allocations: StoredAllocation[] = []
+  latePageSize = 30
+  private readonly store: InventoryStore
+  private readonly customers: SalesCustomerRoutes
+  private readonly sales: () => readonly StoredSale[]
+  private minutes = 0
+
+  constructor(
+    store: InventoryStore,
+    customers: SalesCustomerRoutes,
+    sales: () => readonly StoredSale[]
+  ) {
+    this.store = store
+    this.customers = customers
+    this.sales = sales
+  }
+
+  handlers(on: SalesOn): HttpHandler[] {
+    return [
+      on("get", "/customers/:id/account", "customerAccount", (c) =>
+        this.account(c)
+      ),
+      on("post", "/customers/:id/payments", "receivePayment", (c) =>
+        this.receive(c)
+      ),
+      on("get", "/receivables/late", "lateReceivables", (c) => this.late(c)),
+    ]
+  }
+
+  /** The database's fiado trigger: a sale's fiado row becomes installments. */
+  plan(sale: StoredSale): void {
+    const row = sale.payments.find((p) => p.method === "fiado")
+    if (!row?.installments || sale.customerId === null) return
+    const { count, first_due_on } = row.installments
+    for (const planned of planOf(row.amount_cents, count, first_due_on))
+      this.installments.push({
+        saleId: sale.id,
+        storeId: sale.storeId,
+        customerId: sale.customerId,
+        number: planned.number,
+        dueOn: planned.dueOn,
+        amount: planned.amount,
+        voided: false,
+      })
+  }
+
+  /** Cancelling voids every installment of the sale, paid ones too. */
+  voidSale(saleId: string): void {
+    for (const each of this.ofSale(saleId)) each.voided = true
+  }
+
+  /** What customer payments settled of the sale's installments. */
+  receivedFor(saleId: string): number {
+    return this.ofSale(saleId).reduce((sum, i) => sum + this.paidOn(i), 0)
+  }
+
+  saleView(sale: StoredSale, today: string): FiadoView | null {
+    const row = sale.payments.find((p) => p.method === "fiado")
+    if (!row) return null
+    const rows = this.ofSale(sale.id)
+    return {
+      amount_cents: row.amount_cents,
+      paid_cents: rows.reduce((sum, i) => sum + this.paidOn(i), 0),
+      open_cents: rows.reduce((sum, i) => sum + this.owedOn(i), 0),
+      installments: rows.map((i) => this.view(i, today)),
+    }
+  }
+
+  summary(sale: StoredSale): FiadoSummary | null {
+    const row = sale.payments.find((p) => p.method === "fiado")
+    if (!row?.installments) return null
+    return {
+      amount_cents: row.amount_cents,
+      paid_cents: this.receivedFor(sale.id),
+      installment_count: row.installments.count,
+    }
+  }
+
+  /** A payment received by someone else (every store's installments). */
+  seedPayment(fixture: CustomerPaymentFixture, today: string): void {
+    const store = this.store.stores.find((s) => s.name === fixture.store)
+    if (!store) throw new Error(`FakeSalesApi has no store "${fixture.store}"`)
+    const receipt: Receipt = {
+      key: this.store.nextId("seed-payment-key"),
+      customerId: fixture.customerId,
+      storeId: store.id,
+      method: fixture.method ?? "cash",
+      amount: fixture.amountCents,
+      note: null,
+    }
+    const by = fixture.by ?? { id: "seeder", display_name: "Outra vendedora" }
+    const settled = this.settle(receipt, by, today, () => true)
+    if (settled instanceof Response)
+      throw new Error(`FakeSalesApi can't seed that payment: more than owed`)
+  }
+
+  // --- installments
+
+  private ofSale(saleId: string): StoredInstallment[] {
+    return this.installments
+      .filter((i) => i.saleId === saleId)
+      .toSorted((a, b) => a.number - b.number)
+  }
+
+  private paidOn(i: StoredInstallment): number {
+    return this.allocations
+      .filter((a) => a.saleId === i.saleId && a.number === i.number)
+      .reduce((sum, a) => sum + a.amount, 0)
+  }
+
+  private owedOn(i: StoredInstallment): number {
+    return i.voided ? 0 : Math.max(0, i.amount - this.paidOn(i))
+  }
+
+  private stateOf(i: StoredInstallment, today: string): InstallmentState {
+    if (i.voided) return "voided"
+    if (this.paidOn(i) >= i.amount) return "paid"
+    return i.dueOn < today ? "late" : "open"
+  }
+
+  private view(i: StoredInstallment, today: string): InstallmentView {
+    const state = this.stateOf(i, today)
+    return {
+      number: i.number,
+      due_on: i.dueOn,
+      amount_cents: i.amount,
+      paid_cents: this.paidOn(i),
+      state,
+      days_late: state === "late" ? lateDays(i.dueOn, today) : 0,
+    }
+  }
+
+  private soldAt(saleId: string): string {
+    return this.sales().find((s) => s.id === saleId)?.soldAt ?? ""
+  }
+
+  /** `DueOrder`: due date, then the older sale (sold_at, id), then the number. */
+  private inDueOrder(rows: readonly StoredInstallment[]): StoredInstallment[] {
+    const key = (i: StoredInstallment) =>
+      [i.dueOn, this.soldAt(i.saleId), i.saleId] as const
+    return rows.toSorted((a, b) => {
+      const [ka, kb] = [key(a), key(b)]
+      for (const at of [0, 1, 2] as const)
+        if (ka[at] !== kb[at]) return ka[at] < kb[at] ? -1 : 1
+      return a.number - b.number
+    })
+  }
+
+  private visibleOf(customerId: string, userId: string) {
+    return this.inDueOrder(
+      this.installments.filter(
+        (i) =>
+          i.customerId === customerId && this.store.canAccess(userId, i.storeId)
+      )
+    )
+  }
+
+  // --- GET /customers/{id}/account (accounts.rs)
+
+  private account(call: SalesCall): Response {
+    const denied = needsReader(call)
+    if (denied) return denied
+    const id = call.params.id ?? ""
+    const customer = this.customers.find(id)
+    if (!customer) return problem(404, `customer ${id} not found`)
+    const rows = this.visibleOf(id, call.me.user_id)
+    const late = rows.filter((i) => this.stateOf(i, call.today) === "late")
+    const account: CustomerAccount = {
+      customer,
+      balance_cents: rows.reduce((sum, i) => sum + this.owedOn(i), 0),
+      late_cents: late.reduce((sum, i) => sum + this.owedOn(i), 0),
+      installments: rows.map((i) => ({
+        sale_id: i.saleId,
+        store: this.storeRef(i.storeId),
+        sold_at: this.soldAt(i.saleId),
+        installment_count: this.ofSale(i.saleId).length,
+        installment: this.view(i, call.today),
+      })),
+      payments: this.payments
+        .filter((p) => p.customerId === id)
+        .filter((p) => this.store.canAccess(call.me.user_id, p.storeId))
+        .toSorted(
+          (a, b) =>
+            b.receivedAt.localeCompare(a.receivedAt) || (b.id < a.id ? -1 : 1)
+        )
+        .map((p) => this.paymentView(p, call.me.user_id)),
+    }
+    return HttpResponse.json(account)
+  }
+
+  private storeRef(storeId: string) {
+    return this.store.storeRef(storeId) ?? { id: storeId, name: "?" }
+  }
+
+  /** Allocations of installments in stores the reader reaches, in due order. */
+  private paymentView(p: StoredPayment, userId: string): ReceivedPayment {
+    const settled = this.allocations.filter((a) => a.paymentId === p.id)
+    const installments = this.inDueOrder(
+      this.installments.filter((i) =>
+        settled.some((a) => a.saleId === i.saleId && a.number === i.number)
+      )
+    ).filter((i) => this.store.canAccess(userId, i.storeId))
+    return {
+      id: p.id,
+      customer_id: p.customerId,
+      store: this.storeRef(p.storeId),
+      method: p.method,
+      amount_cents: p.amount,
+      note: p.note,
+      received_at: p.receivedAt,
+      received_by: p.by,
+      allocations: installments.map((i) => ({
+        sale_id: i.saleId,
+        number: i.number,
+        due_on: i.dueOn,
+        amount_cents:
+          settled.find((a) => a.saleId === i.saleId && a.number === i.number)
+            ?.amount ?? 0,
+      })),
+    }
+  }
+
+  // --- POST /customers/{id}/payments (receiving.rs)
+
+  private receive(call: SalesCall): Response {
+    const denied = needsCreate(call)
+    if (denied) return denied
+    const input = receiveBody.parse(call.body)
+    const method = RECEIVED_METHODS.find((m) => m === input.method)
+    if (!method)
+      return problem(
+        422,
+        `method ${JSON.stringify(input.method)} is unknown, expected cash, pix, debit_card or credit_card`
+      )
+    if (input.amount_cents <= 0)
+      return problem(422, `amount_cents must be > 0, got ${input.amount_cents}`)
+    const note = noteOf(input.note)
+    if (typeof note === "object" && note !== null)
+      return problem(422, note.problem)
+    const id = call.params.id ?? ""
+    const replayed = this.replay(call, input.idempotency_key, id)
+    if (replayed) return replayed
+    if (!this.customers.find(id))
+      return problem(404, `customer ${id} not found`)
+    if (!this.store.canAccess(call.me.user_id, input.store_id))
+      return problem(404, `store ${input.store_id} not found`)
+    if (this.payments.some((p) => p.key === input.idempotency_key))
+      return keyReused(input.idempotency_key)
+    const receipt: Receipt = {
+      key: input.idempotency_key,
+      customerId: id,
+      storeId: input.store_id,
+      method,
+      amount: input.amount_cents,
+      note,
+    }
+    const by = { id: call.me.user_id, display_name: call.me.display_name }
+    const settled = this.settle(receipt, by, call.today, (storeId) =>
+      this.store.canAccess(call.me.user_id, storeId)
+    )
+    if (settled instanceof Response) return settled
+    const view = this.paymentView(settled, call.me.user_id)
+    return HttpResponse.json(view, { status: 201 })
+  }
+
+  /** The key's payment, when the caller sees it: this customer's → 200, another's → 409. */
+  private replay(call: SalesCall, key: string, customerId: string) {
+    const used = this.payments.find((p) => p.key === key)
+    if (!used || !this.store.canAccess(call.me.user_id, used.storeId))
+      return null
+    if (used.customerId !== customerId) return keyReused(key)
+    return HttpResponse.json(this.paymentView(used, call.me.user_id), {
+      status: 200,
+    })
+  }
+
+  /** The payment trigger: oldest due first, refusing more than owed. */
+  private settle(
+    receipt: Receipt,
+    by: UserRef,
+    today: string,
+    reaches: (storeId: string) => boolean
+  ): StoredPayment | Response {
+    const open = this.inDueOrder(
+      this.installments.filter(
+        (i) =>
+          i.customerId === receipt.customerId &&
+          reaches(i.storeId) &&
+          this.owedOn(i) > 0
+      )
+    )
+    const owed = open.reduce((sum, i) => sum + this.owedOn(i), 0)
+    if (receipt.amount > owed)
+      return problem(
+        422,
+        `a payment of ${receipt.amount} cents is more than the ${owed} cents the customer owes`
+      )
+    this.minutes += 1
+    const payment: StoredPayment = {
+      ...receipt,
+      id: this.store.nextId("payment"),
+      receivedAt: new Date(
+        Date.parse(`${today}T15:00:00Z`) + this.minutes * 60_000
+      ).toISOString(),
+      by,
+    }
+    let left = receipt.amount
+    for (const i of open) {
+      const share = Math.min(left, this.owedOn(i))
+      if (share === 0) break
+      left -= share
+      this.allocations.push({
+        paymentId: payment.id,
+        saleId: i.saleId,
+        number: i.number,
+        amount: share,
+      })
+    }
+    this.payments.push(payment)
+    return payment
+  }
+
+  // --- GET /receivables/late (accounts.rs list_late)
+
+  private late(call: SalesCall): Response {
+    const denied = needsReader(call)
+    if (denied) return denied
+    const owing = new Map<string, StoredInstallment[]>()
+    for (const i of this.installments) {
+      if (this.owedOn(i) === 0) continue
+      if (!this.store.canAccess(call.me.user_id, i.storeId)) continue
+      owing.set(i.customerId, [...(owing.get(i.customerId) ?? []), i])
+    }
+    const items = [...owing.entries()]
+      .map(([customerId, rows]) => this.lateRow(customerId, rows, call.today))
+      .filter((row): row is LateCustomer => row !== null)
+      .toSorted((a, b) =>
+        a.oldest_due_on === b.oldest_due_on
+          ? a.customer.id < b.customer.id
+            ? -1
+            : 1
+          : a.oldest_due_on < b.oldest_due_on
+            ? -1
+            : 1
+      )
+    const offset = Number(call.query.get("cursor") ?? "0")
+    const size = this.latePageSize
+    const next = offset + size < items.length ? String(offset + size) : null
+    return HttpResponse.json({
+      items: items.slice(offset, offset + size),
+      next_cursor: next,
+    })
+  }
+
+  private lateRow(
+    customerId: string,
+    rows: readonly StoredInstallment[],
+    today: string
+  ): LateCustomer | null {
+    const late = rows.filter((i) => i.dueOn < today)
+    const customer = this.customers.find(customerId)
+    const oldest = late.map((i) => i.dueOn).toSorted()[0]
+    if (!customer || oldest === undefined) return null
+    return {
+      customer: { id: customer.id, name: customer.name },
+      phone: customer.phone,
+      balance_cents: rows.reduce((sum, i) => sum + this.owedOn(i), 0),
+      late_cents: late.reduce((sum, i) => sum + this.owedOn(i), 0),
+      late_installments: late.length,
+      oldest_due_on: oldest,
+      days_late: lateDays(oldest, today),
+    }
+  }
+}
+
+function keyReused(key: string): Response {
+  return problem(
+    409,
+    `idempotency key ${key} was already used by another request`
+  )
+}

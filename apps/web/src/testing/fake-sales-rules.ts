@@ -1,15 +1,22 @@
 // The sales API's input rules as FakeSalesApi applies them, with its exact
 // English details (apps/api/crates/sales/domain: lib.rs SalesRuleError,
-// customer.rs, money.rs, payment.rs). Written apart from the app's
+// customer.rs, money.rs, payment.rs; fiado's own in
+// `fake-sales-fiado-rules.ts`). Written apart from the app's
 // `features/sales/utils` (phone, percent), so a bug there can't hide
 // behind the same bug here.
+
+import { termsProblem, type FakeTerms } from "@/testing/fake-sales-fiado-rules"
 
 const PAYMENT_METHODS = ["cash", "pix", "debit_card", "credit_card", "fiado"]
 const PAYMENT_EXPECTED = "cash, pix, debit_card, credit_card or fiado"
 const REFUND_EXPECTED = "cash, pix, debit_card or credit_card"
 const MAX_ROWS = 10
 
-export type MoneyRow = { method: string; amount_cents: number }
+export type MoneyRow = {
+  method: string
+  amount_cents: number
+  installments?: FakeTerms | null
+}
 
 /** Rust's `{:?}` of a string, close enough: JSON quoting. */
 function debugQuoted(raw: string): string {
@@ -48,6 +55,7 @@ export function phoneFragment(search: string): string | null {
   return digits.length >= 2 ? digits : null
 }
 
+/** `parse_rows`: the count, then each row in order (`parse_row`). */
 function parseRows(
   field: "payments" | "refunds",
   rows: readonly MoneyRow[],
@@ -56,24 +64,43 @@ function parseRows(
   if (rows.length > MAX_ROWS)
     return `${field} must have at most ${MAX_ROWS} entries, got ${rows.length}`
   for (const [index, row] of rows.entries()) {
-    if (!PAYMENT_METHODS.includes(row.method))
-      return `${field}[${index}].method ${debugQuoted(row.method)} is unknown, expected ${expected}`
-    if (row.amount_cents <= 0)
-      return `${field}[${index}].amount_cents must be > 0, got ${row.amount_cents}`
+    const invalid = rowProblem(field, index, row, expected)
+    if (invalid) return invalid
   }
   return null
 }
 
-/** The API's `parse_payments`: the rows, then fiado (refused for now). */
+/** Method, amount, then the terms: required on fiado, refused elsewhere. */
+function rowProblem(
+  field: "payments" | "refunds",
+  index: number,
+  row: MoneyRow,
+  expected: string
+): string | null {
+  if (!PAYMENT_METHODS.includes(row.method))
+    return `${field}[${index}].method ${debugQuoted(row.method)} is unknown, expected ${expected}`
+  if (row.amount_cents <= 0)
+    return `${field}[${index}].amount_cents must be > 0, got ${row.amount_cents}`
+  const terms = row.installments ?? null
+  // The API says "payments" here whatever the list (`FiadoTerms`).
+  if (row.method === "fiado" && terms === null)
+    return `payments[${index}].installments is required for fiado: {count, first_due_on}`
+  if (row.method !== "fiado" && terms !== null)
+    return `${field}[${index}].installments only goes with method fiado`
+  return terms === null ? null : termsProblem(index, row.amount_cents, terms)
+}
+
+/** The API's `parse_payments`: the rows, then at most one fiado row. */
 export function paymentsProblem(rows: readonly MoneyRow[]): string | null {
   const invalid = parseRows("payments", rows, PAYMENT_EXPECTED)
   if (invalid) return invalid
-  if (rows.some((row) => row.method === "fiado"))
-    return "fiado is not available yet: pay with cash, pix, debit_card or credit_card"
+  const fiado = rows.filter((row) => row.method === "fiado").length
+  if (fiado > 1)
+    return `payments has ${fiado} fiado rows; put the whole fiado amount in one`
   return null
 }
 
-/** The API's `parse_refunds`: like payments, but fiado is an unknown method. */
+/** The API's `parse_refunds`: like payments, then fiado is an unknown method. */
 export function refundsProblem(rows: readonly MoneyRow[]): string | null {
   const invalid = parseRows("refunds", rows, REFUND_EXPECTED)
   if (invalid) return invalid

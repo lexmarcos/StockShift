@@ -122,8 +122,9 @@ export const paths = {
     },
   },
   // "Vendas": selling in the current store, the sales of her stores and the
-  // company's customers. "nova" and "clientes" outrank `:saleId`, "novo"
-  // outranks `:customerId` (static segments win).
+  // company's customers, and who is late on fiado. "nova", "clientes" and
+  // "atrasados" outrank `:saleId`, "novo" outranks `:customerId` (static
+  // segments win).
   sales: {
     list: {
       path: "/vendas",
@@ -138,6 +139,10 @@ export const paths = {
       /** @example paths.sales.sale.getHref("s-1") // "/vendas/s-1" */
       getHref: (saleId: string): string =>
         `/vendas/${encodeURIComponent(saleId)}`,
+    },
+    late: {
+      path: "/vendas/atrasados",
+      getHref: (): string => "/vendas/atrasados",
     },
     customers: {
       path: "/vendas/clientes",

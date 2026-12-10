@@ -15,6 +15,7 @@ import { useSale } from "../api/get-sale"
 import { salesErrorMessage } from "../utils/describe-sales-error"
 import { paymentWords, signedBrl } from "../utils/sale-words"
 import { CancelSaleOverlay } from "./cancel-sale-overlay"
+import { SaleFiado } from "./sale-fiado"
 import { SaleLineText } from "./sale-line-text"
 import { SaleTotals } from "./sale-totals"
 
@@ -211,6 +212,7 @@ function SaleContent({ sale }: { sale: Sale }) {
       <Facts sale={sale} />
       <Lines sale={sale} />
       <Money sale={sale} />
+      <SaleFiado sale={sale} />
       <ReceiptPlaceholder />
       {canCancel && (
         <Button

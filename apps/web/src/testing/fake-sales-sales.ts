@@ -21,6 +21,8 @@ import {
   type SalesCustomerRoutes,
   type SalesOn,
 } from "@/testing/fake-sales-customers"
+import { SalesFiadoBook } from "@/testing/fake-sales-fiado"
+import { firstDueProblem } from "@/testing/fake-sales-fiado-rules"
 import {
   discountCents,
   discountOf,
@@ -39,6 +41,10 @@ import type { UnitForSale, UserRef } from "@/types/api"
 const rowSchema = z.strictObject({
   method: z.string(),
   amount_cents: z.number(),
+  installments: z
+    .strictObject({ count: z.number(), first_due_on: z.string() })
+    .nullable()
+    .optional(),
 })
 const createBody = z.strictObject({
   store_id: z.string(),
@@ -60,7 +66,10 @@ const cancelBody = z.strictObject({
   reason: z.string().nullable().optional(),
 })
 
-/** A sale to seed: units in stock in `store` sold at the store's price. */
+/**
+ * A sale to seed: units in stock in `store` sold at the store's price, on
+ * `day` (today by default). A fiado row gets its installments.
+ */
 export type SaleFixture = {
   id?: string
   store: string
@@ -69,6 +78,7 @@ export type SaleFixture = {
   customerId?: string | null
   discountCents?: number
   by?: UserRef
+  day?: string
 }
 
 const SELL = { action: "sold" }
@@ -85,12 +95,19 @@ export class SalesSaleRoutes {
   private readonly store: InventoryStore
   private readonly customers: SalesCustomerRoutes
   private readonly views: SaleViews
+  private readonly fiado: SalesFiadoBook
   private minutes = 0
 
   constructor(store: InventoryStore, customers: SalesCustomerRoutes) {
     this.store = store
     this.customers = customers
-    this.views = new SaleViews(store, customers)
+    this.fiado = new SalesFiadoBook(store, customers, () => this.sales)
+    this.views = new SaleViews(store, customers, this.fiado)
+  }
+
+  /** Installments and customer payments (`fake-sales-fiado.ts`). */
+  get fiadoBook(): SalesFiadoBook {
+    return this.fiado
   }
 
   handlers(on: SalesOn): HttpHandler[] {
@@ -100,6 +117,7 @@ export class SalesSaleRoutes {
       on("get", "/sales", "sales", (c) => this.list(c)),
       on("get", "/sales/:id", "sale", (c) => this.show(c)),
       on("post", "/sales/:id/cancel", "cancelSale", (c) => this.cancel(c)),
+      ...this.fiado.handlers(on),
     ]
   }
 
@@ -129,7 +147,7 @@ export class SalesSaleRoutes {
       },
       units,
       fixture.by ?? { id: "seeder", display_name: "Outra vendedora" },
-      today
+      fixture.day ?? today
     )
   }
 
@@ -218,7 +236,9 @@ export class SalesSaleRoutes {
     const used = this.sales.find((s) => s.key === key)
     if (!used || !this.store.canAccess(call.me.user_id, used.storeId))
       return null
-    return HttpResponse.json(this.views.view(used, call.me), { status: 200 })
+    return HttpResponse.json(this.views.view(used, call.me, call.today), {
+      status: 200,
+    })
   }
 
   private sell(
@@ -230,6 +250,8 @@ export class SalesSaleRoutes {
     const customer = this.customers.find(customerId)
     if (customerId !== null && !customer)
       return problem(404, `customer ${customerId} not found`)
+    const fiado = fiadoRefusal(input.payments, customerId, call.today)
+    if (fiado) return problem(422, fiado)
     const inCodeOrder = units.toSorted((a, b) => a.code.localeCompare(b.code))
     const subtotal = inCodeOrder.reduce(
       (sum, u) => sum + this.store.effectivePrice(input.store_id, u.variantId),
@@ -279,7 +301,9 @@ export class SalesSaleRoutes {
       { id: call.me.user_id, display_name: call.me.display_name },
       call.today
     )
-    return HttpResponse.json(this.views.view(sale, call.me), { status: 201 })
+    return HttpResponse.json(this.views.view(sale, call.me, call.today), {
+      status: 201,
+    })
   }
 
   private record(
@@ -331,6 +355,7 @@ export class SalesSaleRoutes {
       })
     }
     this.sales.push(sale)
+    this.fiado.plan(sale)
     return sale
   }
 
@@ -349,7 +374,7 @@ export class SalesSaleRoutes {
     if (denied) return denied
     const sale = this.visibleSale(call)
     if (sale instanceof Response) return sale
-    return HttpResponse.json(this.views.view(sale, call.me))
+    return HttpResponse.json(this.views.view(sale, call.me, call.today))
   }
 
   private list(call: SalesCall): Response {
@@ -393,9 +418,13 @@ export class SalesSaleRoutes {
     if (sale instanceof Response) return sale
     if (sale.status === "cancelled")
       return problem(409, `sale ${sale.id} is already cancelled`)
-    const received = sale.payments
-      .filter((p) => p.method !== "fiado")
-      .reduce((sum, p) => sum + p.amount_cents, 0)
+    // `sales_received_cents`: every payment but fiado, plus what customer
+    // payments settled of this sale's installments.
+    const received =
+      sale.payments
+        .filter((p) => p.method !== "fiado")
+        .reduce((sum, p) => sum + p.amount_cents, 0) +
+      this.fiado.receivedFor(sale.id)
     const refunded = input.refunds.reduce((sum, r) => sum + r.amount_cents, 0)
     if (refunded !== received)
       return problem(
@@ -435,6 +464,19 @@ export class SalesSaleRoutes {
     }
     sale.status = "cancelled"
     sale.cancellation = { by, at, reason, refunds }
-    return HttpResponse.json(this.views.view(sale, call.me))
+    this.fiado.voidSale(sale.id)
+    return HttpResponse.json(this.views.view(sale, call.me, call.today))
   }
+}
+
+/** `check_fiado`: a customer, then the first due date's range on the sale's day. */
+function fiadoRefusal(
+  payments: readonly MoneyRow[],
+  customerId: string | null,
+  today: string
+): string | null {
+  const terms = payments.find((p) => p.method === "fiado")?.installments
+  if (!terms) return null
+  if (customerId === null) return "fiado needs a customer: set customer_id"
+  return firstDueProblem(terms.first_due_on, today)
 }

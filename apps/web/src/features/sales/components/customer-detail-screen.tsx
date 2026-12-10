@@ -4,15 +4,20 @@ import { QueryPage } from "@/components/feedback/query-page"
 import { Page } from "@/components/layouts/page"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { paths } from "@/config/paths"
+import { useOverlayTask } from "@/hooks/use-overlay-task"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
+import { useCurrentStore } from "@/lib/current-store"
 import { useShowToast } from "@/lib/toasts"
 import type { Customer } from "@/types/api"
 
 import { useCustomer } from "../api/get-customer"
+import { useCustomerAccount } from "../api/get-customer-account"
 import { useSetCustomerArchived } from "../api/set-customer-archived"
 import { salesErrorMessage } from "../utils/describe-sales-error"
 import { formatPhone } from "../utils/phone"
+import { CustomerFiado } from "./customer-fiado"
+import { ReceivePaymentOverlay } from "./receive-payment-overlay"
 import { SaleList } from "./sale-list"
 
 const CUSTOMERS = { to: paths.sales.customers.getHref(), label: "Clientes" }
@@ -53,21 +58,62 @@ function ArchiveButton({ customer }: { customer: Customer }) {
   )
 }
 
+function EditLink(props: { customer: Customer; primary: boolean }) {
+  return (
+    <Link
+      to={paths.sales.editCustomer.getHref(props.customer.id)}
+      className={buttonVariants({
+        size: "lg",
+        variant: props.primary ? "default" : "outline",
+      })}
+    >
+      Editar cliente
+    </Link>
+  )
+}
+
+/**
+ * "Receber pagamento" when she sells, works in a store and the customer
+ * owes: then it's the page's main action and "Editar cliente" moves down.
+ */
+function useReceiving(customer: Customer) {
+  const user = useUser()
+  const { store } = useCurrentStore()
+  const account = useCustomerAccount(customer.id)
+  const { task, key, start, overlay } = useOverlayTask<"receive">()
+  const owes = (account.data?.balance_cents ?? 0) > 0
+  const can = hasPermission(user, PERMISSIONS.salesCreate) && store !== null
+  const element = task && account.data && store && (
+    <ReceivePaymentOverlay
+      key={key}
+      {...overlay}
+      account={account.data}
+      storeId={store.id}
+    />
+  )
+  return {
+    account,
+    offered: can && owes,
+    start: () => start("receive"),
+    element,
+  }
+}
+
 function CustomerContent({ customer }: { customer: Customer }) {
   const user = useUser()
   const canEdit = hasPermission(user, PERMISSIONS.salesCreate)
+  const receiving = useReceiving(customer)
   return (
     <Page
       title={customer.name}
       back={CUSTOMERS}
       primaryAction={
-        canEdit && (
-          <Link
-            to={paths.sales.editCustomer.getHref(customer.id)}
-            className={buttonVariants({ size: "lg" })}
-          >
-            Editar cliente
-          </Link>
+        receiving.offered ? (
+          <Button size="lg" onClick={receiving.start}>
+            Receber pagamento
+          </Button>
+        ) : (
+          canEdit && <EditLink customer={customer} primary />
         )
       }
     >
@@ -83,6 +129,7 @@ function CustomerContent({ customer }: { customer: Customer }) {
           </>
         )}
       </dl>
+      <CustomerFiado account={receiving.account} />
       <section aria-labelledby="customer-sales" className="flex flex-col gap-3">
         <h2 id="customer-sales" className="text-lg font-medium">
           Compras
@@ -95,18 +142,25 @@ function CustomerContent({ customer }: { customer: Customer }) {
         />
       </section>
       {canEdit && (
-        <div className="flex">
+        <div className="flex flex-wrap gap-2">
+          {receiving.offered && (
+            <EditLink customer={customer} primary={false} />
+          )}
           <ArchiveButton customer={customer} />
         </div>
       )}
+      {receiving.element}
     </Page>
   )
 }
 
 /**
- * One customer: phone, whether archived, and their purchases in the stores
+ * One customer: phone, whether archived, their fiado (balance, the late
+ * part, installments, payments received) and their purchases in the stores
  * she reaches (newest first). "Editar cliente" and "Arquivar cliente" /
- * "Reativar cliente" with `sales.create`.
+ * "Reativar cliente" with `sales.create`; "Receber pagamento" (the main
+ * action while they owe) with `sales.create` and a current store, received
+ * in that store.
  *
  * @example <CustomerDetailScreen customerId="c-1" />
  */
