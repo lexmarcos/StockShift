@@ -2,8 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react"
 import type { UserEvent } from "@testing-library/user-event"
 import { beforeAll, describe, expect, it } from "vitest"
 
-import { saveCurrentStoreId } from "@/lib/current-store"
-import { currentStoreKey } from "@/lib/current-store-memory"
+import { currentStoreKey, saveCurrentStoreId } from "@/lib/current-store"
 import { pickOption } from "@/testing/catalog-fixtures"
 import { findToast } from "@/testing/find-toast"
 import {
@@ -63,12 +62,11 @@ function countsShown(): string[] {
 }
 
 describe.each(DEVICES)("the store picker after login (%s)", (device) => {
-  it("asks at every login with two or more, then opens the page asked for", async () => {
+  it("asks at login when no store is remembered, then opens the page asked for", async () => {
     const session = withCountsInBothStores()
     session.auth.endSession()
-    // Natal was her store last time on this device: a login asks anyway.
     const app = openInventory("/estoque/contagens", device, session, {
-      currentStore: "Natal",
+      currentStore: null,
     })
 
     await logIn(app.user)
@@ -80,6 +78,27 @@ describe.each(DEVICES)("the store picker after login (%s)", (device) => {
       await screen.findByRole("heading", { name: "Contagens" })
     ).toBeVisible()
     expect(app.router.state.location.pathname).toBe("/estoque/contagens")
+    await waitFor(() =>
+      expect(countsShown()).toEqual(["/estoque/contagens/c-jandu"])
+    )
+    expect(localStorage.getItem(currentStoreKey(ANA_ID))).toBe(
+      JSON.stringify(STORE.janduis)
+    )
+  })
+
+  it("logs in to the store remembered on this device without asking", async () => {
+    const session = withCountsInBothStores()
+    session.auth.endSession()
+    const app = openInventory("/estoque/contagens", device, session, {
+      currentStore: "Janduís",
+    })
+
+    await logIn(app.user)
+
+    expect(
+      await screen.findByRole("heading", { name: "Contagens" })
+    ).toBeVisible()
+    expect(screen.queryByRole("heading", CHOOSER)).toBeNull()
     await waitFor(() =>
       expect(countsShown()).toEqual(["/estoque/contagens/c-jandu"])
     )

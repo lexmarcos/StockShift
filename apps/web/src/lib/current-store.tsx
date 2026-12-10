@@ -8,10 +8,10 @@ import {
 } from "react"
 import { z } from "zod"
 
-import { currentStoreKey, forgetCurrentStore } from "@/lib/current-store-memory"
 import {
   deviceStorage,
   readSaved,
+  removeSaved,
   writeSaved,
   type KeyValueStorage,
 } from "@/lib/device-storage"
@@ -22,8 +22,8 @@ import type { Store } from "@/types/api"
 // API limits every read and write to her stores whatever is chosen here. It
 // lives on this device, per person (another user on the same phone starts
 // without it), never in the session. Only the signed-in shell and the
-// screens import this module, so it adds nothing to the login's JS (the
-// login only forgets the choice: `lib/current-store-memory.ts`).
+// screens import this module, so it adds nothing to the login's JS. A login
+// keeps the remembered store: the picker asks only when there is none.
 
 /**
  * What the shell does with the stores she reaches:
@@ -53,6 +53,16 @@ export function resolveCurrentStore(
   const [only] = active
   if (active.length === 1 && only) return { kind: "chosen", store: only }
   return active.length === 0 ? { kind: "none" } : { kind: "choose" }
+}
+
+/** The device key of `userId`'s current store. */
+export function currentStoreKey(userId: string): string {
+  return `stockshift:current-store:${userId}`
+}
+
+/** Drops `userId`'s remembered store (a stale or vanished one). */
+function forgetCurrentStore(userId: string, storage: KeyValueStorage): void {
+  removeSaved(storage, currentStoreKey(userId))
 }
 
 export function readCurrentStoreId(

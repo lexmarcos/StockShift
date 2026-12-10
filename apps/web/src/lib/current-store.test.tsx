@@ -2,12 +2,12 @@ import { act, renderHook } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
 import {
+  currentStoreKey,
   readCurrentStoreId,
   resolveCurrentStore,
   saveCurrentStoreId,
   useCurrentStoreState,
 } from "@/lib/current-store"
-import { currentStoreKey } from "@/lib/current-store-memory"
 import type { KeyValueStorage } from "@/lib/device-storage"
 import type { Store } from "@/types/api"
 

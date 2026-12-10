@@ -34,11 +34,28 @@ paths() { sed -E 's/^.. //; s/^.* -> //' <<<"$1"; }
 # SIGPIPE and pipefail turns a match into "no match" on big change lists.
 changed_paths="$(paths "$changes")"
 
+# Heavy runs (check.sh, verify.sh, cargo, vitest) of parallel agents share one
+# lock so only one runs at a time: two at once ran the PC out of memory
+# (2026-12-09) and collided on a sqlx test database. The hook's own check waits
+# for it too. Agents take it with `flock <lock> <command>`; never call this
+# hook's check from inside a command that already holds it (it would wait forever).
+heavy_lock="/tmp/claude-$(id -u)/stockshift-heavy.lock"
+lock_wait_seconds=1200
+mkdir -p "$(dirname "$heavy_lock")" || fail "cannot create $(dirname "$heavy_lock")"
+command -v flock >/dev/null || fail "flock not found (util-linux)"
+
 # Each app with changes must pass its own scripts/check.sh.
 for app in api web; do
   grep -q "^apps/$app/" <<<"$changed_paths" || continue
   [[ -x "apps/$app/scripts/check.sh" ]] || fail "apps/$app/scripts/check.sh missing or not executable"
-  if ! output="$("apps/$app/scripts/check.sh" 2>&1)"; then
+  # 75 (EX_TEMPFAIL) = the lock wait ran out; check.sh never exits 75 itself.
+  output="$(flock -E 75 -w "$lock_wait_seconds" "$heavy_lock" "apps/$app/scripts/check.sh" 2>&1)"
+  status=$?
+  if [[ $status -eq 75 ]]; then
+    echo "Commit blocked: another heavy run held $heavy_lock for over ${lock_wait_seconds}s; retry the commit when it ends." >&2
+    exit 2
+  fi
+  if [[ $status -ne 0 ]]; then
     {
       echo "Commit blocked: apps/$app/scripts/check.sh failed. Fix the cause; never weaken a check to pass."
       echo "After 3 failed fix rounds, stop and ask the user (CLAUDE.md)."
