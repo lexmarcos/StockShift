@@ -55,29 +55,30 @@ pub async fn upload_photo(
     Path(id): Path<Uuid>,
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<(StatusCode, Json<PhotoView>), AppError> {
+    let bytes = read_file_field(multipart, FILE_FIELD).await?;
+    let photo = photos::upload_photo(&deps, &proof, id, &bytes).await?;
+    Ok((StatusCode::CREATED, Json(photo)))
+}
+
+/// The bytes of multipart field `name`. The route's body limit bounds what
+/// can be buffered; the exact 5 MiB rule is the use case's.
+pub(super) async fn read_file_field(
+    multipart: Result<Multipart, MultipartRejection>,
+    name: &str,
+) -> Result<Vec<u8>, AppError> {
     let mut multipart = multipart.map_err(|rejection| {
         AppError::Validation(format!(
             "expected multipart/form-data: {}",
             rejection.body_text()
         ))
     })?;
-    let bytes = read_file_field(&mut multipart).await?;
-    let photo = photos::upload_photo(&deps, &proof, id, &bytes).await?;
-    Ok((StatusCode::CREATED, Json(photo)))
-}
-
-/// The `file` field's bytes. The route's body limit bounds what can be
-/// buffered; the exact 5 MiB rule is the use case's.
-async fn read_file_field(multipart: &mut Multipart) -> Result<Vec<u8>, CatalogError> {
     while let Some(field) = multipart.next_field().await.map_err(upload_error)? {
-        if field.name() == Some(FILE_FIELD) {
+        if field.name() == Some(name) {
             let bytes = field.bytes().await.map_err(upload_error)?;
             return Ok(bytes.to_vec());
         }
     }
-    Err(CatalogError::Upload(format!(
-        "multipart field `{FILE_FIELD}` is missing"
-    )))
+    Err(CatalogError::Upload(format!("multipart field `{name}` is missing")).into())
 }
 
 /// The route's body limit surfaces as a 413 multipart error.

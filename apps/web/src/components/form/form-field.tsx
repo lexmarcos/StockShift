@@ -39,7 +39,19 @@ type FormFieldProps<T extends FieldValues, N extends FieldPath<T>> = {
    * `setError`), e.g. a link that fixes it.
    */
   errorActions?: Partial<Record<string, ReactNode>>
+  /**
+   * A short line below the description or error, also announced with the
+   * field (e.g. "Lido da foto, confira"). Rendered inside an element with
+   * the id it gets.
+   */
+  note?: (id: string) => ReactNode
   children: (control: FormControlProps<T, N>) => ReactNode
+}
+
+/** Space-separated ids, skipping the missing ones; undefined when none. */
+function describedBy(...ids: Array<string | false>): string | undefined {
+  const present = ids.filter(Boolean)
+  return present.length > 0 ? present.join(" ") : undefined
 }
 
 /**
@@ -62,7 +74,9 @@ export function FormField<T extends FieldValues, N extends FieldPath<T>>(
       render={({ field, fieldState }) => {
         const error = fieldState.error
         const hintId = `${id}-hint`
+        const noteId = `${id}-note`
         const hasHint = error !== undefined || props.description !== undefined
+        const note = props.note?.(noteId)
         return (
           <Field data-invalid={error !== undefined}>
             <FieldLabel htmlFor={id}>{props.label}</FieldLabel>
@@ -70,7 +84,10 @@ export function FormField<T extends FieldValues, N extends FieldPath<T>>(
               ...field,
               id,
               "aria-invalid": error !== undefined,
-              "aria-describedby": hasHint ? hintId : undefined,
+              "aria-describedby": describedBy(
+                hasHint && hintId,
+                !!note && noteId
+              ),
             })}
             {error ? (
               <FieldError id={hintId}>
@@ -83,6 +100,7 @@ export function FormField<T extends FieldValues, N extends FieldPath<T>>(
                 </FieldDescription>
               )
             )}
+            {note}
           </Field>
         )
       }}

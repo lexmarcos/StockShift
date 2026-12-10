@@ -401,7 +401,14 @@ describe("photos", () => {
           r !== "products" &&
           r !== "product"
       )
-    expect(order).toEqual(["createProduct", "uploadPhoto", "uploadPhoto"])
+    // The pick is read once, right away (the fake answers 503: not
+    // configured); the photos upload only after the product exists.
+    expect(order).toEqual([
+      "photoReading",
+      "createProduct",
+      "uploadPhoto",
+      "uploadPhoto",
+    ])
     expect(session.catalog.productNamed("Kaiak").photos).toHaveLength(2)
   })
 

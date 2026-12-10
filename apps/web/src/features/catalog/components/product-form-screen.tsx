@@ -11,6 +11,7 @@ import { paths } from "@/config/paths"
 import { useShowToast } from "@/lib/toasts"
 import type { Product } from "@/types/api"
 
+import { usePhotoReading } from "../hooks/use-photo-reading"
 import { useSaveProduct, type PhotoList } from "../hooks/use-save-product"
 import {
   emptyProductForm,
@@ -20,6 +21,7 @@ import {
 } from "../utils/product-form"
 import type { PhotoItem } from "../utils/product-save-plan"
 import { useBarcodeFieldScanner } from "./barcode-scan"
+import { PhotoHintsProvider, PhotoReadingLine } from "./photo-reading-hints"
 import { PhotosField } from "./photos-field"
 import { ProductBasicsFields } from "./product-basics-fields"
 import { VariantFields } from "./variant-fields"
@@ -75,6 +77,8 @@ export function ProductFormScreen({
       : emptyProductForm(barcode),
   })
   const photos = usePhotoList(product)
+  // Only "Novo produto" reads the photo: an edit has its fields filled.
+  const reading = usePhotoReading(form, product === undefined)
   const { renderScanButton, scanner } = useBarcodeFieldScanner()
   const { save, saving, progress } = useSaveProduct({
     form,
@@ -112,23 +116,34 @@ export function ProductFormScreen({
       }
     >
       <FormProvider {...form}>
-        <form
-          id={formId}
-          noValidate
-          onSubmit={(event) => void form.handleSubmit(submit)(event)}
-          className="flex flex-col gap-10"
+        <PhotoHintsProvider
+          hints={reading.hints}
+          brandOnLabel={reading.brandOnLabel}
         >
-          <PhotosField photos={photos} />
-          <Section title="Dados do produto">
-            <FieldGroup>
-              <ProductBasicsFields />
-            </FieldGroup>
-          </Section>
-          <Section title="Preço e variações">
-            <VariantFields renderScanButton={renderScanButton} />
-          </Section>
-          {rootError && <ErrorAlert message={rootError} />}
-        </form>
+          <form
+            id={formId}
+            noValidate
+            onSubmit={(event) => void form.handleSubmit(submit)(event)}
+            className="flex flex-col gap-10"
+          >
+            <div className="flex flex-col gap-3">
+              <PhotosField
+                photos={photos}
+                onPhotoAdded={product ? undefined : reading.read}
+              />
+              <PhotoReadingLine status={reading.status} />
+            </div>
+            <Section title="Dados do produto">
+              <FieldGroup>
+                <ProductBasicsFields />
+              </FieldGroup>
+            </Section>
+            <Section title="Preço e variações">
+              <VariantFields renderScanButton={renderScanButton} />
+            </Section>
+            {rootError && <ErrorAlert message={rootError} />}
+          </form>
+        </PhotoHintsProvider>
       </FormProvider>
       {/* Outside the <form>: React bubbles the scanner's own "Usar código"
           submit through its portal, which would save the product. */}

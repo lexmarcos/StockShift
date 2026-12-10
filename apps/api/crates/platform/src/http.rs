@@ -32,6 +32,10 @@ pub enum AppError {
     TooManyRequests { retry_after_secs: u64 },
     #[error("{0}")]
     ServiceUnavailable(&'static str),
+    /// A service we depend on failed or timed out. The cause goes to the
+    /// log; the client gets a fixed message.
+    #[error("upstream service failed: {0}")]
+    BadGateway(String),
     #[error("{0}")]
     UnsupportedMediaType(&'static str),
     /// An upload over its route's size limit.
@@ -61,6 +65,7 @@ impl AppError {
             | Self::Refused(_) => StatusCode::FORBIDDEN,
             Self::TooManyRequests { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::ServiceUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
+            Self::BadGateway(_) => StatusCode::BAD_GATEWAY,
             Self::UnsupportedMediaType(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::PayloadTooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -71,6 +76,7 @@ impl AppError {
     fn public_detail(&self) -> String {
         match self {
             Self::Internal(_) => "unexpected error".to_owned(),
+            Self::BadGateway(_) => "an upstream service failed; try again".to_owned(),
             other => other.to_string(),
         }
     }
@@ -81,6 +87,9 @@ impl IntoResponse for AppError {
         let status = self.status();
         if let Self::Internal(cause) = &self {
             tracing::error!(%cause, "internal error");
+        }
+        if let Self::BadGateway(cause) = &self {
+            tracing::warn!(%cause, "upstream service failed");
         }
         let body = ProblemDetails {
             title: status.canonical_reason().unwrap_or("error").to_owned(),
@@ -111,6 +120,16 @@ mod tests {
     fn internal_errors_hide_their_cause() {
         let error = AppError::Internal("db password wrong".into());
         assert_eq!(error.public_detail(), "unexpected error");
+    }
+
+    #[test]
+    fn upstream_failures_hide_their_cause() {
+        let error = AppError::BadGateway("HTTP 401: Incorrect API key sk-…".into());
+        assert_eq!(error.status(), StatusCode::BAD_GATEWAY);
+        assert_eq!(
+            error.public_detail(),
+            "an upstream service failed; try again"
+        );
     }
 
     #[test]

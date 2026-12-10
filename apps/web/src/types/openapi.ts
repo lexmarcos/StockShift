@@ -224,6 +224,27 @@ export interface paths {
     patch: operations["rename_category"]
     trace?: never
   }
+  "/catalog/photo-readings": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Reads a product photo with a vision model and suggests the form's
+     *     fields (each checked against the catalog's rules; any may be empty).
+     *     At most 60 readings per company per hour.
+     */
+    post: operations["read_photo"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/catalog/photos/{id}": {
     parameters: {
       query?: never
@@ -1478,6 +1499,36 @@ export interface components {
       /** @description Every photo of the product, once each; the first becomes the cover. */
       photo_ids: string[]
     }
+    /**
+     * @description Suggestions for the new-product form. Every field may be empty; ids are
+     *     the company's own.
+     */
+    PhotoReading: {
+      /** @description A GTIN with a valid check digit, as printed. */
+      barcode?: string | null
+      /** Format: uuid */
+      brand_id?: string | null
+      /** @description The brand printed on the package when the company has no such brand. */
+      brand_on_label?: string | null
+      /** Format: uuid */
+      category_id?: string | null
+      description?: string | null
+      /** @description The net content as a variant label: "50 ml", "7,5 g", "3 un". */
+      label?: string | null
+      /** @description The commercial name ("Essencial Duo"), without brand, size or type. */
+      name?: string | null
+      tag_ids: string[]
+      /** @description Filled fields the model was not sure about. */
+      uncertain: components["schemas"]["ReadingField"][]
+    }
+    /** @description `multipart/form-data` with one field, `photo`. */
+    PhotoReadingUpload: {
+      /**
+       * Format: binary
+       * @description JPEG, PNG or WebP, at most 5 MB. The type is read from the bytes.
+       */
+      photo: string
+    }
     /** @description `multipart/form-data` with one field, `file`. */
     PhotoUpload: {
       /**
@@ -1573,6 +1624,18 @@ export interface components {
      *     can't leak it.
      */
     RawPassword: string
+    /**
+     * @description A field of a photo reading that `uncertain` can name.
+     * @enum {string}
+     */
+    ReadingField:
+      | "name"
+      | "label"
+      | "brand_id"
+      | "category_id"
+      | "tag_ids"
+      | "description"
+      | "barcode"
     ReceiveUnitsRequest: {
       /** @description 1..200 codes of this transfer; codes already received are ignored. */
       unit_codes: string[]
@@ -2682,6 +2745,100 @@ export interface operations {
         }
       }
       422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  read_photo: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["PhotoReadingUpload"]
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PhotoReading"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing catalog.manage */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description File larger than 5 MB */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Not a JPEG, PNG or WebP */
+      415: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing `photo` field, or an unreadable image header */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Too many readings this hour; see Retry-After */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description The model failed, refused or timed out */
+      502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Photo reading is not configured (detail: "photo reading is not configured") */
+      503: {
         headers: {
           [name: string]: unknown
         }

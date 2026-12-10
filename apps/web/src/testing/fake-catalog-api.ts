@@ -23,6 +23,7 @@ import type {
   ProductFixture,
   RouteCall,
 } from "./fake-catalog-types"
+import { FakePhotoReader } from "./fake-photo-reader"
 
 export type { CatalogFailure, CatalogRoute, ProductFixture, RouteCall }
 
@@ -81,6 +82,8 @@ export class FakeCatalogApi {
   private readonly holds = new Map<CatalogRoute, Hold>()
   private readonly auth: FakeAuthApi
   private readonly productRoutes = new CatalogProductRoutes(this.store)
+  /** `POST /catalog/photo-readings`: 503 (not configured) until scripted. */
+  readonly photoReader = new FakePhotoReader()
 
   constructor(auth: FakeAuthApi) {
     this.auth = auth
@@ -192,6 +195,9 @@ export class FakeCatalogApi {
         HttpResponse.json(this.store.tagList())
       ),
       on("delete", "/catalog/tags/:id", "deleteTag", (c) => this.deleteTag(c)),
+      on("post", "/catalog/photo-readings", "photoReading", (c) =>
+        this.photoReader.read(c)
+      ),
       ...p.handlers(on),
     ]
   }

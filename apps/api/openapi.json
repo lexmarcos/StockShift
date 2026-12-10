@@ -894,6 +894,115 @@
         }
       }
     },
+    "/catalog/photo-readings": {
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Reads a product photo with a vision model and suggests the form's\nfields (each checked against the catalog's rules; any may be empty).\nAt most 60 readings per company per hour.",
+        "operationId": "read_photo",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoReadingUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoReading"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing catalog.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File larger than 5 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not a JPEG, PNG or WebP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Missing `photo` field, or an unreadable image header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many readings this hour; see Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The model failed, refused or timed out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Photo reading is not configured (detail: \"photo reading is not configured\")",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/catalog/photos/{id}": {
       "get": {
         "tags": [
@@ -6174,6 +6283,92 @@
           }
         }
       },
+      "PhotoReading": {
+        "type": "object",
+        "description": "Suggestions for the new-product form. Every field may be empty; ids are\nthe company's own.",
+        "required": [
+          "tag_ids",
+          "uncertain"
+        ],
+        "properties": {
+          "barcode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A GTIN with a valid check digit, as printed."
+          },
+          "brand_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "brand_on_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The brand printed on the package when the company has no such brand."
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The net content as a variant label: \"50 ml\", \"7,5 g\", \"3 un\"."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The commercial name (\"Essencial Duo\"), without brand, size or type."
+          },
+          "tag_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "uncertain": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadingField"
+            },
+            "description": "Filled fields the model was not sure about."
+          }
+        }
+      },
+      "PhotoReadingUpload": {
+        "type": "object",
+        "description": "`multipart/form-data` with one field, `photo`.",
+        "required": [
+          "photo"
+        ],
+        "properties": {
+          "photo": {
+            "type": "string",
+            "format": "binary",
+            "description": "JPEG, PNG or WebP, at most 5 MB. The type is read from the bytes."
+          }
+        }
+      },
       "PhotoUpload": {
         "type": "object",
         "description": "`multipart/form-data` with one field, `file`.",
@@ -6453,6 +6648,19 @@
         "type": "string",
         "format": "password",
         "description": "A password as it arrives in a request body, before the policy check.\nRequest DTOs use this instead of `String`, so deriving `Debug` on a DTO\ncan't leak it."
+      },
+      "ReadingField": {
+        "type": "string",
+        "description": "A field of a photo reading that `uncertain` can name.",
+        "enum": [
+          "name",
+          "label",
+          "brand_id",
+          "category_id",
+          "tag_ids",
+          "description",
+          "barcode"
+        ]
       },
       "ReceiveUnitsRequest": {
         "type": "object",

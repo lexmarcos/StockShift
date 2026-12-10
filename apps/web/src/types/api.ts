@@ -42,6 +42,8 @@ export type NewVariantRequest = Schemas["NewVariantRequest"]
 export type UpdateProductRequest = Schemas["UpdateProductRequest"]
 export type UpdateVariantRequest = Schemas["UpdateVariantRequest"]
 export type PhotoOrderRequest = Schemas["PhotoOrderRequest"]
+export type PhotoReading = Schemas["PhotoReading"]
+export type ReadingField = Schemas["ReadingField"]
 /** `GET /catalog/products` query string. */
 export type ProductListQuery = NonNullable<
   operations["list_products"]["parameters"]["query"]

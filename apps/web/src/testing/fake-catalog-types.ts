@@ -32,6 +32,7 @@ export type CatalogRoute =
   | "deletePhoto"
   | "reorderPhotos"
   | "photo"
+  | "photoReading"
 
 export type CatalogFailure = { status: number; detail?: string } | "network"
 

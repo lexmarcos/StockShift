@@ -8,7 +8,10 @@ use std::process::ExitCode;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use catalog::LocalPhotoStorage;
+use catalog::{
+    LocalPhotoStorage, OPENAI_API_BASE, OpenAiPhotoReader, PhotoStorage, ProductPhotoReader,
+    R2PhotoStorage,
+};
 
 use platform::auth::cookie::SessionCookie;
 use platform::auth::password::{PasswordError, PasswordHasher};
@@ -17,6 +20,7 @@ use platform::db::Database;
 use platform::http::AllowedOrigins;
 use stockshift_server::app;
 use stockshift_server::config::{self, Config};
+use stockshift_server::photo_config::PhotoStorageChoice;
 use stockshift_server::workers::{self, AttemptPruner};
 
 #[derive(Debug, thiserror::Error)]
@@ -33,6 +37,8 @@ enum StartupError {
     Io(#[from] std::io::Error),
     #[error(transparent)]
     PhotoStorage(#[from] catalog::StorageError),
+    #[error(transparent)]
+    PhotoReader(#[from] catalog::ReadingError),
     #[error("unknown command {0:?}, expected one of: serve, migrate, openapi")]
     UnknownCommand(String),
 }
@@ -67,10 +73,11 @@ async fn serve() -> Result<(), StartupError> {
     let db = Database::connect(&config.database_url).await?;
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
     tracing::info!(addr = %config.bind_addr, "listening");
-    let photos = Arc::new(LocalPhotoStorage::open(config.media_dir.clone())?);
-    tracing::info!(dir = %config.media_dir.display(), "photo storage ready");
+    let photos = photo_storage(&config)?;
+    let reader = photo_reader(&config)?;
     let hasher = PasswordHasher::production()?;
-    let state = app::AppState::new(db, hasher, http_security(config), photos);
+    let mut state = app::AppState::new(db, hasher, http_security(config), photos);
+    state.catalog.photo_reader = reader;
     let pruner = AttemptPruner::spawn(
         state.identity.clone(),
         workers::prune_ticker(workers::PRUNE_ATTEMPTS_EVERY),
@@ -82,6 +89,34 @@ async fn serve() -> Result<(), StartupError> {
         .await;
     pruner.stop().await;
     Ok(served?)
+}
+
+fn photo_storage(config: &Config) -> Result<Arc<dyn PhotoStorage>, StartupError> {
+    match &config.photo_storage {
+        PhotoStorageChoice::Local => {
+            let storage = LocalPhotoStorage::open(config.media_dir.clone())?;
+            tracing::info!(dir = %config.media_dir.display(), "photo storage ready (local)");
+            Ok(Arc::new(storage))
+        }
+        PhotoStorageChoice::R2(settings) => {
+            tracing::info!(bucket = %settings.bucket, "photo storage ready (R2)");
+            Ok(Arc::new(R2PhotoStorage::new(settings.clone())?))
+        }
+    }
+}
+
+fn photo_reader(config: &Config) -> Result<Option<Arc<dyn ProductPhotoReader>>, StartupError> {
+    let Some(reading) = &config.photo_reading else {
+        tracing::info!("photo reading off: OPENAI_API_KEY is not set");
+        return Ok(None);
+    };
+    let reader = OpenAiPhotoReader::new(
+        OPENAI_API_BASE,
+        reading.api_key.clone(),
+        reading.model.clone(),
+    )?;
+    tracing::info!(model = %reading.model.name, effort = %reading.model.reasoning_effort, "photo reading on");
+    Ok(Some(Arc::new(reader)))
 }
 
 fn http_security(config: Config) -> app::HttpSecurity {

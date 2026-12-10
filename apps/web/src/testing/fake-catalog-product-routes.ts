@@ -64,7 +64,7 @@ export const TINY_PNG = new Uint8Array([
 ])
 
 /** Content sniffing, like the API: the declared type isn't trusted. */
-function sniffImage(bytes: Uint8Array): string | null {
+export function sniffImage(bytes: Uint8Array): string | null {
   const starts = (...sig: number[]) => sig.every((b, i) => bytes[i] === b)
   if (starts(0x89, 0x50, 0x4e, 0x47)) return "image/png"
   if (starts(0xff, 0xd8, 0xff)) return "image/jpeg"

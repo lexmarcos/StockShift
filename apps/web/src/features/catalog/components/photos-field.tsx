@@ -123,7 +123,10 @@ function PhotoTile(props: {
   )
 }
 
-function usePhotoPicker(photos: PhotoList) {
+function usePhotoPicker(
+  photos: PhotoList,
+  onPhotoAdded?: (photo: Blob) => void
+) {
   const [preparing, setPreparing] = useState(false)
   const [problems, setProblems] = useState<string[]>([])
   const pick = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -154,6 +157,9 @@ function usePhotoPicker(photos: PhotoList) {
     photos.set((items) => [...items, ...added])
     setProblems(found)
     setPreparing(false)
+    // One photo per pick is enough to read the product; the first one.
+    const first = added[0]
+    if (first?.kind === "new") onPhotoAdded?.(first.file)
   }
   return { pick, preparing, problems }
 }
@@ -166,11 +172,18 @@ function usePhotoPicker(photos: PhotoList) {
  *
  * @example <PhotosField photos={photos} />
  */
-export function PhotosField({ photos }: { photos: PhotoList }) {
+export function PhotosField({
+  photos,
+  onPhotoAdded,
+}: {
+  photos: PhotoList
+  /** Called with the first photo of each pick, already compressed. */
+  onPhotoAdded?: (photo: Blob) => void
+}) {
   const coarse = useCoarsePointer()
   const camera = useRef<HTMLInputElement>(null)
   const gallery = useRef<HTMLInputElement>(null)
-  const { pick, preparing, problems } = usePhotoPicker(photos)
+  const { pick, preparing, problems } = usePhotoPicker(photos, onPhotoAdded)
   const full = photos.items.length >= MAX_PHOTOS
   const accept = ACCEPTED_PHOTO_TYPES.join(",")
   return (
