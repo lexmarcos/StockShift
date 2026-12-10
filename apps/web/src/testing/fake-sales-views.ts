@@ -1,0 +1,126 @@
+import { shownCost } from "@/testing/fake-inventory-rules"
+import type { InventoryStore } from "@/testing/fake-inventory-store"
+import type { SalesCustomerRoutes } from "@/testing/fake-sales-customers"
+import type { MoneyRow } from "@/testing/fake-sales-rules"
+import type {
+  PaymentMethodView,
+  PaymentView,
+  Sale,
+  SaleSummary,
+  UserRef,
+} from "@/types/api"
+
+// How FakeSalesApi stores a sale and shows it (apps/api sales
+// `sale_read.rs`): costs and profit only for `costs.view`.
+
+/** Who asks: their permissions decide whether costs show. */
+type Viewer = { permissions: readonly string[] }
+
+type StoredLine = { code: string; priceCents: number; returned: boolean }
+
+export type StoredSale = {
+  id: string
+  key: string
+  storeId: string
+  status: "completed" | "cancelled"
+  soldAt: string
+  seller: UserRef
+  customerId: string | null
+  note: string | null
+  lines: StoredLine[]
+  subtotal: number
+  discount: number
+  total: number
+  payments: MoneyRow[]
+  cancellation: {
+    by: UserRef
+    at: string
+    reason: string | null
+    refunds: MoneyRow[]
+  } | null
+}
+
+const PAYMENT_VIEWS: readonly PaymentMethodView[] = [
+  "cash",
+  "pix",
+  "debit_card",
+  "credit_card",
+  "fiado",
+]
+
+/**
+ * Stored sales as the API's DTOs, reading units and customers.
+ *
+ * @example new SaleViews(store, customers).view(sale, me).profit_cents
+ */
+export class SaleViews {
+  private readonly store: InventoryStore
+  private readonly customers: SalesCustomerRoutes
+
+  constructor(store: InventoryStore, customers: SalesCustomerRoutes) {
+    this.store = store
+    this.customers = customers
+  }
+
+  summary(sale: StoredSale): SaleSummary {
+    const customer = this.customers.find(sale.customerId)
+    return {
+      id: sale.id,
+      store: this.store.storeRef(sale.storeId) ?? {
+        id: sale.storeId,
+        name: "?",
+      },
+      status: sale.status,
+      sold_at: sale.soldAt,
+      seller: sale.seller,
+      customer: customer ? { id: customer.id, name: customer.name } : null,
+      unit_count: sale.lines.length,
+      total_cents: sale.total,
+    }
+  }
+
+  view(sale: StoredSale, me: Viewer): Sale {
+    const cost = sale.lines.reduce(
+      (sum, line) => sum + this.store.unitByCode(line.code).costCents,
+      0
+    )
+    return {
+      ...this.summary(sale),
+      note: sale.note,
+      lines: sale.lines.map((line) => this.line(line, me)),
+      subtotal_cents: sale.subtotal,
+      discount_cents: sale.discount,
+      total_cents: sale.total,
+      payments: sale.payments.map(asPayment),
+      cost_cents: shownCost(me, cost),
+      profit_cents: me.permissions.includes("costs.view")
+        ? sale.total - cost
+        : null,
+      cancellation: sale.cancellation && {
+        ...sale.cancellation,
+        refunds: sale.cancellation.refunds.map(asPayment),
+      },
+    }
+  }
+
+  private line(line: StoredLine, me: Viewer): Sale["lines"][number] {
+    const unit = this.store.unitByCode(line.code)
+    const { variant, lot } = this.store.unitLine(unit)
+    return {
+      code: line.code,
+      variant,
+      lot,
+      unit_price_cents: line.priceCents,
+      unit_cost_cents: shownCost(me, unit.costCents),
+      returned: line.returned,
+    }
+  }
+}
+
+/** A stored row as the API returns it (rows were checked on the way in). */
+function asPayment(row: MoneyRow): PaymentView {
+  const method = PAYMENT_VIEWS.find((view) => view === row.method)
+  if (!method)
+    throw new Error(`FakeSalesApi stored an unknown method ${row.method}`)
+  return { method, amount_cents: row.amount_cents }
+}

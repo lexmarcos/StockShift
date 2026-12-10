@@ -199,12 +199,12 @@ describe.each(DEVICES)("Nova venda (%s)", (device) => {
   })
 })
 
-describe("Nova venda: the draft", () => {
-  it("keeps the sale and its key across a reload after a lost answer, then retries with the same key (phone)", async () => {
+describe.each(DEVICES)("Nova venda: the draft (%s)", (device) => {
+  it("keeps the sale and its key across a reload after a lost answer, then retries with the same key", async () => {
     const { session, kaiak } = stocked()
     const [first = ""] = kaiak
     session.sales.failWith("createSale", "network")
-    const app = openSales("/vendas/nova", "phone", session)
+    const app = openSales("/vendas/nova", device, session)
     await scan(app, first)
     await closeScanner(app)
     await itemCount(1)
@@ -213,7 +213,7 @@ describe("Nova venda: the draft", () => {
     cleanup()
     session.sales.recover("createSale")
 
-    const again = openSales("/vendas/nova", "phone", session)
+    const again = openSales("/vendas/nova", device, session)
     await itemCount(1)
     expect(
       screen.queryByRole("button", { name: `Tirar ${first} da venda` })
@@ -227,10 +227,10 @@ describe("Nova venda: the draft", () => {
     expect(session.sales.sales.sales).toHaveLength(1)
   })
 
-  it("replays a lost answer with the same key: one sale (desktop)", async () => {
+  it("replays a lost answer with the same key: one sale", async () => {
     const { session, kaiak } = stocked()
     session.sales.failWith("createSale", "lost-response")
-    const app = openSales("/vendas/nova", "desktop", session)
+    const app = openSales("/vendas/nova", device, session)
     await scan(app, kaiak[0] ?? "")
     await closeScanner(app)
     await itemCount(1)
@@ -244,10 +244,10 @@ describe("Nova venda: the draft", () => {
     expect(session.sales.sales.sales).toHaveLength(1)
   })
 
-  it("gets a new key after a definite refusal and says which unit (phone)", async () => {
+  it("gets a new key after a definite refusal and says which unit", async () => {
     const { session, kaiak } = stocked()
     const [first = ""] = kaiak
-    const app = openSales("/vendas/nova", "phone", session)
+    const app = openSales("/vendas/nova", device, session)
     await scan(app, first)
     await closeScanner(app)
     await itemCount(1)
@@ -272,9 +272,9 @@ describe("Nova venda: the draft", () => {
     expect(sold).not.toBe(refused)
   })
 
-  it("reads the prices again when the store's price changed since the scan (desktop)", async () => {
+  it("reads the prices again when the store's price changed since the scan", async () => {
     const { session, kaiak } = stocked()
-    const app = openSales("/vendas/nova", "desktop", session)
+    const app = openSales("/vendas/nova", device, session)
     await scan(app, kaiak[0] ?? "")
     await closeScanner(app)
     await itemCount(1)
@@ -299,7 +299,7 @@ describe("Nova venda: the draft", () => {
   })
 
   it("says what's missing before sending an empty sale", async () => {
-    const app = openSales("/vendas/nova", "phone", stocked().session)
+    const app = openSales("/vendas/nova", device, stocked().session)
     expect(
       await screen.findByText(
         "Nada a receber ainda: leia as etiquetas dos itens."

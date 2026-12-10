@@ -29,14 +29,8 @@ import {
   type FakeDiscount,
   type MoneyRow,
 } from "@/testing/fake-sales-rules"
-import type {
-  PaymentMethodView,
-  PaymentView,
-  Sale,
-  SaleSummary,
-  UnitForSale,
-  UserRef,
-} from "@/types/api"
+import { SaleViews, type StoredSale } from "@/testing/fake-sales-views"
+import type { UnitForSale, UserRef } from "@/types/api"
 
 // Sales of FakeSalesApi, in the API's check order with its exact details
 // (apps/api sales `app/selling.rs`, `cancel.rs`, `scan.rs`, `sale_read.rs`;
@@ -66,30 +60,6 @@ const cancelBody = z.strictObject({
   reason: z.string().nullable().optional(),
 })
 
-type StoredLine = { code: string; priceCents: number; returned: boolean }
-
-export type StoredSale = {
-  id: string
-  key: string
-  storeId: string
-  status: "completed" | "cancelled"
-  soldAt: string
-  seller: UserRef
-  customerId: string | null
-  note: string | null
-  lines: StoredLine[]
-  subtotal: number
-  discount: number
-  total: number
-  payments: MoneyRow[]
-  cancellation: {
-    by: UserRef
-    at: string
-    reason: string | null
-    refunds: MoneyRow[]
-  } | null
-}
-
 /** A sale to seed: units in stock in `store` sold at the store's price. */
 export type SaleFixture = {
   id?: string
@@ -109,24 +79,18 @@ type CheckedSale = Omit<z.infer<typeof createBody>, "discount" | "note"> & {
   note: string | null
 }
 
-const PAYMENT_VIEWS: readonly PaymentMethodView[] = [
-  "cash",
-  "pix",
-  "debit_card",
-  "credit_card",
-  "fiado",
-]
-
 export class SalesSaleRoutes {
   readonly sales: StoredSale[] = []
   pageSize = 30
   private readonly store: InventoryStore
   private readonly customers: SalesCustomerRoutes
+  private readonly views: SaleViews
   private minutes = 0
 
   constructor(store: InventoryStore, customers: SalesCustomerRoutes) {
     this.store = store
     this.customers = customers
+    this.views = new SaleViews(store, customers)
   }
 
   handlers(on: SalesOn): HttpHandler[] {
@@ -254,7 +218,7 @@ export class SalesSaleRoutes {
     const used = this.sales.find((s) => s.key === key)
     if (!used || !this.store.canAccess(call.me.user_id, used.storeId))
       return null
-    return HttpResponse.json(this.view(used, call), { status: 200 })
+    return HttpResponse.json(this.views.view(used, call.me), { status: 200 })
   }
 
   private sell(
@@ -315,7 +279,7 @@ export class SalesSaleRoutes {
       { id: call.me.user_id, display_name: call.me.display_name },
       call.today
     )
-    return HttpResponse.json(this.view(sale, call), { status: 201 })
+    return HttpResponse.json(this.views.view(sale, call.me), { status: 201 })
   }
 
   private record(
@@ -385,7 +349,7 @@ export class SalesSaleRoutes {
     if (denied) return denied
     const sale = this.visibleSale(call)
     if (sale instanceof Response) return sale
-    return HttpResponse.json(this.view(sale, call))
+    return HttpResponse.json(this.views.view(sale, call.me))
   }
 
   private list(call: SalesCall): Response {
@@ -409,61 +373,9 @@ export class SalesSaleRoutes {
         ? String(offset + this.pageSize)
         : null
     return HttpResponse.json({
-      items: page.map((s) => this.summary(s)),
+      items: page.map((s) => this.views.summary(s)),
       next_cursor: next,
     })
-  }
-
-  private summary(sale: StoredSale): SaleSummary {
-    const customer = this.customers.find(sale.customerId)
-    return {
-      id: sale.id,
-      store: this.store.storeRef(sale.storeId) ?? {
-        id: sale.storeId,
-        name: "?",
-      },
-      status: sale.status,
-      sold_at: sale.soldAt,
-      seller: sale.seller,
-      customer: customer ? { id: customer.id, name: customer.name } : null,
-      unit_count: sale.lines.length,
-      total_cents: sale.total,
-    }
-  }
-
-  private view(sale: StoredSale, call: SalesCall): Sale {
-    const cost = sale.lines.reduce(
-      (sum, line) => sum + this.store.unitByCode(line.code).costCents,
-      0
-    )
-    return {
-      ...this.summary(sale),
-      note: sale.note,
-      lines: sale.lines.map((line) => {
-        const unit = this.store.unitByCode(line.code)
-        const { variant, lot } = this.store.unitLine(unit)
-        return {
-          code: line.code,
-          variant,
-          lot,
-          unit_price_cents: line.priceCents,
-          unit_cost_cents: shownCost(call.me, unit.costCents),
-          returned: line.returned,
-        }
-      }),
-      subtotal_cents: sale.subtotal,
-      discount_cents: sale.discount,
-      total_cents: sale.total,
-      payments: sale.payments.map(asPayment),
-      cost_cents: shownCost(call.me, cost),
-      profit_cents: call.me.permissions.includes("costs.view")
-        ? sale.total - cost
-        : null,
-      cancellation: sale.cancellation && {
-        ...sale.cancellation,
-        refunds: sale.cancellation.refunds.map(asPayment),
-      },
-    }
   }
 
   // --- cancelling (cancel.rs): refunds, reason, the UPDATE, the sums, the units
@@ -523,14 +435,6 @@ export class SalesSaleRoutes {
     }
     sale.status = "cancelled"
     sale.cancellation = { by, at, reason, refunds }
-    return HttpResponse.json(this.view(sale, call))
+    return HttpResponse.json(this.views.view(sale, call.me))
   }
-}
-
-/** A stored row as the API returns it (rows were checked on the way in). */
-function asPayment(row: MoneyRow): PaymentView {
-  const method = PAYMENT_VIEWS.find((view) => view === row.method)
-  if (!method)
-    throw new Error(`FakeSalesApi stored an unknown method ${row.method}`)
-  return { method, amount_cents: row.amount_cents }
 }
