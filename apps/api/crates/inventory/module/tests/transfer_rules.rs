@@ -319,6 +319,37 @@ async fn a_send_racing_a_completion_waits_and_is_refused(pool: PgPool) {
     assert_eq!(code_of(&result.unwrap_err()), "SSUNT");
 }
 
+/// A receipt by direct SQL racing a completion: the unit guard doesn't lock
+/// the transfer for a receipt, but the completion holds every unit still in
+/// transit, so the receipt waits for it and then finds nothing to receive.
+#[sqlx::test(migrations = "../../../migrations")]
+async fn a_receipt_racing_a_completion_waits_and_receives_nothing(pool: PgPool) {
+    let r = route(&pool).await;
+    let id = sent(&pool, &r, r.jandu, &[1]).await;
+    let mut completing = as_actor(&pool, &r.acme, r.jandu_op).await;
+    let sql = format!(
+        "UPDATE transfers SET status = 'completed', missing_resolution = 'return' WHERE id = '{id}'"
+    );
+    run(&mut completing, &sql).await.unwrap();
+    let (pool2, tenant, jandu_op, jandu) = (pool.clone(), r.acme.tenant, r.jandu_op, r.jandu);
+    let receiving = tokio::spawn(async move {
+        let mut tx = as_user(&pool2, tenant, Some(jandu_op)).await;
+        let result = sqlx::query(sqlx::AssertSqlSafe(arrive_sql(1, jandu)))
+            .execute(&mut *tx)
+            .await
+            .map(|done| done.rows_affected());
+        (result, tx)
+    });
+    until_waiting_on_a_lock(&pool, &receiving).await;
+    completing.commit().await.unwrap();
+    let (result, _tx) = receiving.await.unwrap();
+    assert_eq!(result.unwrap(), 0, "returned to the origin, not received");
+    assert_eq!(status_of(&pool, &r, 1).await, "in_stock");
+    let mut tx = as_actor(&pool, &r.acme, r.natal_op).await;
+    let home = format!("SELECT count(*) FROM units WHERE code = '{}'", code(1));
+    assert_eq!(count(&mut tx, &home).await, 1, "back at the origin");
+}
+
 #[sqlx::test(migrations = "../../../migrations")]
 async fn transfers_and_lines_are_written_only_by_their_rules(pool: PgPool) {
     let r = route(&pool).await;

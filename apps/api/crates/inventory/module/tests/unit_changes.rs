@@ -94,6 +94,32 @@ async fn a_unit_lost_in_transit_is_written_off_by_its_transfer(pool: PgPool) {
     assert_eq!(code_of(&run(&mut tx, &sql).await.unwrap_err()), "SSUNT");
 }
 
+/// Behind the receive policy (which hides units of completed transfers from
+/// the app role), the guard itself refuses a receipt into a completed
+/// transfer, whoever writes.
+#[sqlx::test(migrations = "../../../migrations")]
+async fn nothing_is_received_once_the_transfer_is_completed(pool: PgPool) {
+    let acme = company(&pool, "ana@acme.test").await;
+    let natal = store(&pool, &acme, "Natal", &[]).await;
+    let jandu = store(&pool, &acme, "Janduís", &[]).await;
+    let kaiak = variant(&pool, &acme, "Kaiak").await;
+    receive(&pool, &acme, acme.owner, (natal, kaiak), &[code(1)]).await;
+    let mut tx = as_superuser(&pool, &acme).await;
+    settle_by_hand(&mut tx).await;
+    let transfer = transfer_in(&mut tx, natal, jandu).await.unwrap();
+    let place = Place {
+        natal,
+        jandu,
+        transfer,
+    };
+    reach(&mut tx, UnitStatus::InTransit, place).await;
+    complete_without_settling(&mut tx, transfer, "return")
+        .await
+        .unwrap();
+    let sql = unit_update(&format!("status = 'in_stock', store_id = '{jandu}'"));
+    assert_eq!(code_of(&run(&mut tx, &sql).await.unwrap_err()), "SSUNT");
+}
+
 fn unit_update(set: &str) -> String {
     format!("UPDATE units SET {set} WHERE code = '{}'", code(1))
 }
