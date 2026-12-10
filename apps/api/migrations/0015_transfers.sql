@@ -278,12 +278,14 @@ CREATE CONSTRAINT TRIGGER transfers_size AFTER INSERT ON transfers
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION inventory_assert_transfer_size();
 
 -- Write-off sizes: 1..200 units for the ones people make; at least one for
--- those a completion (or a count, 0016) makes, which can be larger. Now
--- SECURITY DEFINER: a write-off of units lost in transit is of the origin,
--- which the destination user who completed may not see, and the check runs
--- at their commit. Tenant filtered by hand.
+-- those a completion (or a count, 0016) makes, which can be larger. A
+-- completion's write-off is of the origin, which the destination user may
+-- not see; the deferred check still sees it because a deferred trigger runs
+-- as the role that queued it (here stockshift_auth, inside the completion's
+-- SECURITY DEFINER trigger; checked on PostgreSQL 18 and by the test that
+-- completes "lost" as a destination-only user).
 CREATE OR REPLACE FUNCTION inventory_assert_write_off_size(p_write_off uuid) RETURNS void
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
+LANGUAGE plpgsql SET search_path = pg_catalog, public
 AS $$
 DECLARE
   v_units bigint;
@@ -299,10 +301,6 @@ BEGIN
   END IF;
 END
 $$;
-
-ALTER FUNCTION inventory_assert_write_off_size(uuid) OWNER TO stockshift_auth;
-REVOKE EXECUTE ON FUNCTION inventory_assert_write_off_size(uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION inventory_assert_write_off_size(uuid) TO stockshift_app;
 
 -- ---------------------------------------------------------------------------
 -- The unit life cycle, as named changes (mirrored by

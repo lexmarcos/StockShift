@@ -125,6 +125,14 @@ async fn one_open_count_per_store_and_closed_counts_are_read_only(pool: PgPool) 
     let outsider = member(&pool, &s.acme, "stock_operator").await;
     let mut tx = as_actor(&pool, &s.acme, outsider).await;
     assert_eq!(count(&mut tx, "SELECT count(*) FROM stock_counts").await, 0);
+    // Nor read its lines (or a closed one's) through the definer function.
+    for counted in [open, id] {
+        let lines = format!("SELECT count(*) FROM inventory_count_lines('{counted}')");
+        assert_eq!(count(&mut tx, &lines).await, 0, "{counted}");
+    }
+    let mut natal = as_actor(&pool, &s.acme, s.natal_op).await;
+    let lines = format!("SELECT count(*) FROM inventory_count_lines('{open}')");
+    assert_eq!(count(&mut natal, &lines).await, 3, "its store's people do");
     let refused = run(&mut tx, &scan_sql(open, s.natal, &code(1)))
         .await
         .unwrap_err();
@@ -253,4 +261,24 @@ async fn a_count_changes_units_only_as_its_closing_decided(pool: PgPool) {
     let mut tx = as_actor(&pool, &s.acme, s.both_op).await;
     let found = run(&mut tx, &write_off(second, 1)).await.unwrap_err();
     assert_eq!(code_of(&found), "SSUNT", "a found unit isn't missing");
+}
+
+/// People's write-offs stop at 200 units; a count's has no such cap (a store
+/// may miss more than 200 at once).
+#[sqlx::test(migrations = "../../../migrations")]
+async fn a_count_writes_off_more_than_200_missing_units(pool: PgPool) {
+    let acme = company(&pool, "ana@acme.test").await;
+    let natal = store(&pool, &acme, "Natal", &[]).await;
+    let kaiak = variant(&pool, &acme, "Kaiak").await;
+    let codes: Vec<String> = (1..=201).map(code).collect();
+    receive(&pool, &acme, acme.owner, (natal, kaiak), &codes).await;
+    let mut tx = as_actor(&pool, &acme, acme.owner).await;
+    let id = count_in(&mut tx, natal).await.unwrap();
+    run(&mut tx, &close_sql(id, "write_off", false))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let mut tx = as_actor(&pool, &acme, acme.owner).await;
+    let gone = "SELECT count(*) FROM units WHERE status = 'written_off'";
+    assert_eq!(count(&mut tx, gone).await, 201);
 }
