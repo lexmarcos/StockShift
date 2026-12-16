@@ -234,6 +234,14 @@ function salesRoutes(): RouteObject[] {
       lazy: () => lazyRoute(() => import("./routes/sales/charges")),
     },
     {
+      path: paths.sales.paymentLinks.path,
+      lazy: () => lazyRoute(() => import("./routes/sales/payment-links")),
+    },
+    {
+      path: paths.sales.paymentLink.path,
+      lazy: () => lazyRoute(() => import("./routes/sales/payment-link")),
+    },
+    {
       path: paths.sales.customers.path,
       lazy: () => lazyRoute(() => import("./routes/sales/customers")),
     },

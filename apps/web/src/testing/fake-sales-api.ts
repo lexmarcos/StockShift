@@ -22,6 +22,8 @@ import {
   type CustomerPaymentFixture,
   type SalesFiadoBook,
 } from "@/testing/fake-sales-fiado"
+import type { PaymentLinkFixture } from "@/testing/fake-sales-link-rules"
+import type { SalesLinkBook } from "@/testing/fake-sales-links"
 import { SalesSaleRoutes, type SaleFixture } from "@/testing/fake-sales-sales"
 
 export type { SalesRoute }
@@ -41,7 +43,8 @@ type Answer = (call: SalesCall) => Response
  * installments, customer payments, accounts and the late list, judged on
  * the inventory fake's day (`inventory.onDay(…)` moves it). Card charges
  * (`fake-sales-charges.ts`): made, answered, listed and paid into sales,
- * and the public return, which needs no session.
+ * and the public return, which needs no session. Payment links
+ * (`fake-sales-links.ts`): off until `withLinks()`.
  *
  * @example
  * const sales = new FakeSalesApi(auth, inventory).withCustomer({ name: "Maria" })
@@ -112,6 +115,23 @@ export class FakeSalesApi {
   /** A charge made before the test (approved by default), on the fake's day. */
   withCharge(fixture: ChargeFixture): this {
     this.charges.seed(fixture, this.inventory.currentDay())
+    return this
+  }
+
+  /** Payment links, to assert on and to move their clock. */
+  get links(): SalesLinkBook {
+    return this.sales.links
+  }
+
+  /** The company has an InfinitePay account to charge by link. */
+  withLinks(): this {
+    this.links.enabled = true
+    return this
+  }
+
+  /** A link someone else made before the test (waiting for 24 h by default). */
+  withPaymentLink(fixture: PaymentLinkFixture): this {
+    this.links.seed(fixture, this.inventory.currentDay())
     return this
   }
 

@@ -2,6 +2,7 @@ import { ApiError } from "@/lib/api-client"
 import { apiErrorMessage } from "@/lib/api-error-message"
 import { formatDay } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
+import { reservedUntil, reservedWords } from "@/utils/reserved-unit"
 
 import { chargeMessage } from "./describe-charge-error"
 import { fiadoMessage } from "./describe-fiado-error"
@@ -13,19 +14,29 @@ import { formatPhone } from "./phone"
 // (`domain/src/status.rs`, `app/selling.rs`: "unit X can't be sold: why")
 // and the RAISEs of migrations 0021 (sales guards, "adds up") and 0014
 // (archived store); fiado's in `describe-fiado-error.ts`, card charges' in
-// `describe-charge-error.ts`. The tests quote those details.
+// `describe-charge-error.ts`, payment links' in
+// `describe-payment-link-error.ts`. The tests quote those details.
 
 const UNIT_CODE = "[2-9A-HJKMNP-Z]{7}"
 
 /**
  * Why a unit can't be sold, in words: the lookup's `refusal` or the sale's
- * 409 ("already sold", "expired on 2026-12-01"…).
+ * 409 ("already sold", "expired on 2026-12-01", "reserved by a payment link
+ * until 2026-12-17T18:10:00Z"…).
  *
  * @example refusalWords("expired on 2026-12-01") // "venceu em 01/12/2026"
  */
 export function refusalWords(refusal: string): string {
   const expired = /^expired on (\d{4}-\d{2}-\d{2})$/.exec(refusal)?.[1]
   if (expired) return `venceu em ${formatDay(expired)}`
+  const reserved = reservedUntil(refusal)
+  if (reserved) return reservedWords(reserved)
+  const tooSoon =
+    /^expires on (\d{4}-\d{2}-\d{2}), before the payment link does$/.exec(
+      refusal
+    )?.[1]
+  if (tooSoon)
+    return `vence em ${formatDay(tooSoon)}, antes do prazo do link de pagamento`
   if (refusal === "already sold") return "já foi vendida"
   if (refusal === "already written off") return "já foi baixada"
   if (refusal === "in another store") return "está em outra loja"
@@ -33,9 +44,27 @@ export function refusalWords(refusal: string): string {
   return "não pode ser vendida agora"
 }
 
+const UNIT_REFUSED = new RegExp(
+  `^unit (${UNIT_CODE}) (?:can't be sold: (.+)|is (reserved by .+)|(expires on .+))$`
+)
+
 /**
- * The unit a sale refused and why (409 "unit X can't be sold: why"), or
- * null for another error.
+ * The unit `detail` names and why it can't be sold (or charged by link), or
+ * null when it says something else.
+ *
+ * @example unitRefusal("unit 7K3QX9M can't be sold: already sold") // { code: "7K3QX9M", why: "já foi vendida" }
+ */
+export function unitRefusal(
+  detail: string
+): { code: string; why: string } | null {
+  const [, code, ...refusals] = UNIT_REFUSED.exec(detail) ?? []
+  const refusal = refusals.find(Boolean)
+  return code && refusal ? { code, why: refusalWords(refusal) } : null
+}
+
+/**
+ * The unit a sale (or a payment link) refused and why (409 "unit X can't be
+ * sold: why"), or null for another error.
  *
  * @example saleUnitConflict(new ApiError(409, "unit 7K3QX9M can't be sold: already sold", null)) // { code: "7K3QX9M", why: "já foi vendida" }
  */
@@ -43,11 +72,7 @@ export function saleUnitConflict(
   error: unknown
 ): { code: string; why: string } | null {
   if (!(error instanceof ApiError) || error.status !== 409) return null
-  const match = new RegExp(`^unit (${UNIT_CODE}) can't be sold: (.+)$`).exec(
-    error.detail
-  )
-  if (!match?.[1] || !match[2]) return null
-  return { code: match[1], why: refusalWords(match[2]) }
+  return unitRefusal(error.detail)
 }
 
 /**

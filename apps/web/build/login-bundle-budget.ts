@@ -74,11 +74,14 @@ export const RECEIPT_ONLY_MODULES: RegExp[] = [
  * Card charges in InfinitePay's app: everything named `charge` in sales
  * (charging, "Cobranças sem venda", and the public return page, which is a
  * guest route of its own but not a screen a login downloads), their routes
- * and the check for a phone.
+ * and the check for a phone; and its payment links, everything named
+ * `payment-link` in sales and their routes.
  */
 export const CHARGE_ONLY_MODULES: RegExp[] = [
   /\/src\/features\/sales\/[^/]+\/[^/]*charge[^/]*$/,
   /\/src\/app\/routes\/sales\/charge[^/]*$/,
+  /\/src\/features\/sales\/[^/]+\/[^/]*payment-link[^/]*$/,
+  /\/src\/app\/routes\/sales\/payment-link[^/]*$/,
   /\/src\/lib\/phone-system\.ts$/,
 ]
 

@@ -6,6 +6,8 @@ export type NavigationItem = {
   label: string
   /** One line under the label saying what's there. */
   description?: string
+  /** Something there waits for her: the description reads louder. */
+  attention?: boolean
   icon: IconSvgElement
   to: string
 }
@@ -51,7 +53,13 @@ function NavigationRow({ item }: { item: NavigationItem }) {
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-base font-medium">{item.label}</span>
         {item.description && (
-          <span className="text-sm text-muted-foreground">
+          <span
+            className={
+              item.attention
+                ? "text-sm font-medium"
+                : "text-sm text-muted-foreground"
+            }
+          >
             {item.description}
           </span>
         )}

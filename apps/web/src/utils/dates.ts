@@ -17,3 +17,23 @@ const MOMENT = new Intl.DateTimeFormat("pt-BR", {
 export function formatMoment(iso: string): string {
   return MOMENT.format(new Date(iso))
 }
+
+const SHORT_MOMENT = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: COMPANY_TIME_ZONE,
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+})
+
+/**
+ * An instant a day or so away, as she says it, in the company's time zone
+ * (the year would only be noise).
+ *
+ * @example formatShortMoment("2026-12-17T18:10:00Z") // "17/12 às 15:10"
+ */
+export function formatShortMoment(iso: string): string {
+  const parts = SHORT_MOMENT.formatToParts(new Date(iso))
+  const part = (type: string) => parts.find((p) => p.type === type)?.value
+  return `${part("day")}/${part("month")} às ${part("hour")}:${part("minute")}`
+}

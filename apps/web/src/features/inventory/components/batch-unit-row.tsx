@@ -11,6 +11,7 @@ import { variantTitle } from "@/utils/variant-words"
 import { useUnit } from "../api/get-unit"
 import {
   unitConflictWords,
+  type UnitConflict,
   type UnitConflictReason,
 } from "../utils/describe-inventory-error"
 
@@ -41,7 +42,7 @@ export function BatchUnitRow(props: {
   code: string
   storeId: string
   /** Why the API refused this code (409 or 404), when the last try named it. */
-  conflict: UnitConflictReason | null
+  conflict: UnitConflict | null
   onBlock: (code: string, blocked: boolean) => void
   /** "Tirar da lista"; absent while the list is locked (a transfer awaiting "Tentar de novo"). */
   onRemove?: () => void
@@ -49,8 +50,10 @@ export function BatchUnitRow(props: {
   const unit = useUnit(props.code)
   const missing = unit.error instanceof ApiError && unit.error.status === 404
   const block = unit.data ? unitBlock(unit.data, props.storeId) : null
-  const reason = props.conflict ?? block ?? (missing ? "missing" : null)
-  const problem = reason ? unitConflictWords(reason) : null
+  const reason = props.conflict?.reason ?? block ?? (missing ? "missing" : null)
+  const problem = reason
+    ? unitConflictWords(reason, props.conflict?.until)
+    : null
   const { onBlock, code } = props
   useEffect(() => {
     onBlock(code, problem !== null)

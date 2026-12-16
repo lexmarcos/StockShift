@@ -1,12 +1,13 @@
 import { ApiError } from "@/lib/api-client"
 import { apiErrorMessage } from "@/lib/api-error-message"
+import { reservedUntil, reservedWords } from "@/utils/reserved-unit"
 
 // pt-BR for the inventory API's failures, picked by the English detail.
 // Keep the fragments in sync with apps/api: `crates/inventory/module/src/
 // app/error.rs` and `write_offs.rs`, `domain/src/status.rs` (why a unit
 // can't leave), `domain/src/lib.rs`, catalog `text.rs` (names and notes),
 // `app/transfers.rs` and `counts.rs`, and the RAISEs of migrations 0014,
-// 0015 and 0017. The tests quote those details.
+// 0015, 0017 and 0027 (reserved units). The tests quote those details.
 
 /**
  * Why a unit can't leave in a write-off: a 409 "unit X can't be written
@@ -18,15 +19,22 @@ export type UnitConflictReason =
   | "other-store"
   | "written-off"
   | "in-transit"
+  | "reserved"
   | "missing"
 
-export type UnitConflict = { code: string; reason: UnitConflictReason }
+export type UnitConflict = {
+  code: string
+  reason: UnitConflictReason
+  /** `reserved`: until when a payment link holds it (an ISO instant). */
+  until?: string
+}
 
 const CONFLICT_FRAGMENTS: ReadonlyArray<[string, UnitConflictReason]> = [
   ["already sold", "sold"],
   ["in another store", "other-store"],
   ["already written off", "written-off"],
   ["in transit", "in-transit"],
+  ["reserved by a payment link", "reserved"],
 ]
 
 const CONFLICT_WORDS: Record<UnitConflictReason, string> = {
@@ -34,6 +42,7 @@ const CONFLICT_WORDS: Record<UnitConflictReason, string> = {
   "other-store": "está em outra loja",
   "written-off": "já baixada",
   "in-transit": "em transferência",
+  reserved: "está reservada num link de pagamento",
   missing: "não encontrada",
 }
 
@@ -55,7 +64,9 @@ export function unitConflict(error: unknown): UnitConflict | null {
       error.detail.includes(`can't be ${action}: ${fragment}`)
     )
   )
-  return match ? { code, reason: match[1] } : null
+  if (!match) return null
+  const until = reservedUntil(error.detail)
+  return { code, reason: match[1], ...(until && { until }) }
 }
 
 /** What a document does to the units it takes ("unit X can't be …"). */
@@ -105,9 +116,17 @@ export function alreadySettled(error: unknown): boolean {
   )
 }
 
-/** "já vendida", "está em outra loja"… for a unit in a list. */
-export function unitConflictWords(reason: UnitConflictReason): string {
-  return CONFLICT_WORDS[reason]
+/**
+ * "já vendida", "está em outra loja"… for a unit in a list; a reserved one
+ * also says `until` when.
+ *
+ * @example unitConflictWords("reserved", "2026-12-17T18:10:00Z") // "está reservada num link de pagamento até 17/12 às 15:10"
+ */
+export function unitConflictWords(
+  reason: UnitConflictReason,
+  until?: string
+): string {
+  return until ? reservedWords(until) : CONFLICT_WORDS[reason]
 }
 
 const NOT_FOUND =
@@ -124,7 +143,7 @@ export function inventoryErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return apiErrorMessage(error)
   const conflict = unitConflict(error)
   if (conflict)
-    return `A unidade ${conflict.code} não pode sair (${unitConflictWords(conflict.reason)}).`
+    return `A unidade ${conflict.code} não pode sair (${unitConflictWords(conflict.reason, conflict.until)}).`
   const code = notInTransfer(error)
   if (code)
     return `A unidade ${code} não faz parte desta transferência. Separe-a e confira de onde veio.`

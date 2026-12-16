@@ -321,7 +321,7 @@ export class InventoryCountRoutes {
     for (const line of count.lines ?? []) {
       const unit = this.store.unitByCode(line.code)
       if (line.place !== "other_store" || unit.status !== "in_stock") continue
-      if (unit.storeId === null) continue
+      if (unit.storeId === null || this.store.reservedBy(unit.code)) continue
       if (!this.store.canAccess(call.me.user_id, unit.storeId)) continue
       const from = this.store.storeRef(unit.storeId)
       unit.storeId = count.storeId
@@ -340,6 +340,8 @@ export class InventoryCountRoutes {
     for (const line of count.lines ?? []) {
       const unit = this.store.unitByCode(line.code)
       if (line.place !== "missing" || unit.status !== "in_stock") continue
+      // A payment link holds it: reported, not written off (migration 0027).
+      if (this.store.reservedBy(unit.code)) continue
       unit.status = "written_off"
       this.store.record(unit, {
         kind: "written_off",

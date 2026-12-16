@@ -1,6 +1,7 @@
 // Guard test: card charges in InfinitePay's app (charging, the charges
-// without a sale, the public return page, the phone check) never join the
-// login's JS; they load with the sales screens and the return page's route.
+// without a sale, the public return page, the phone check) and payment links
+// never join the login's JS; they load with the sales screens and the return
+// page's route.
 import { describe, expect, it } from "vitest"
 
 import {
@@ -57,6 +58,11 @@ describe("card charges on the login", () => {
     "src/features/sales/components/charge-return-screen.tsx",
     "src/features/sales/hooks/use-charge-step.ts",
     "src/features/sales/utils/describe-charge-error.ts",
+    "src/app/routes/sales/payment-link.tsx",
+    "src/app/routes/sales/payment-links.tsx",
+    "src/features/sales/api/create-payment-link.ts",
+    "src/features/sales/components/payment-link-screen.tsx",
+    "src/features/sales/utils/payment-link-address.ts",
     "src/lib/phone-system.ts",
   ])("fails when %s is bundled into the entry", (module) => {
     const js = initialJsOf(loginWith([module]), "/entrar", LOGIN)

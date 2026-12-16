@@ -18,6 +18,7 @@ import { unitCount } from "@/utils/variant-words"
 
 import { useSaleCharges, type SaleCharges } from "../hooks/use-sale-charges"
 import { useSaleDraft, type ChangeSaleDraft } from "../hooks/use-sale-draft"
+import { useSaleLink, type SaleLink } from "../hooks/use-sale-payment-link"
 import { useSaleScans, type RefusedRead } from "../hooks/use-sale-scans"
 import { useSubmitSale } from "../hooks/use-submit-sale"
 import { approvedCents } from "../utils/charge-rows"
@@ -69,7 +70,14 @@ function useSaleMoney(draft: SaleDraft, tried: boolean, today: string) {
   }
 }
 
-function SendFailure(props: { error: unknown; uncertain: boolean }) {
+function SendFailure(props: {
+  error: unknown
+  uncertain: boolean
+  link: SaleLink
+}) {
+  const { link } = props
+  if (link.failure) return <ErrorAlert message={link.failure} />
+  if (link.pending || link.awaiting) return null
   if (props.uncertain) return <ErrorAlert message={UNCERTAIN_SALE} />
   if (!props.error) return null
   const message = salesErrorMessage(props.error)
@@ -128,6 +136,7 @@ function AnswerAction({ charges }: { charges: SaleCharges }) {
 function SaleActions(props: {
   locked: boolean
   pending: boolean
+  pendingLabel: string
   onScan: () => void
   onSend: () => void
 }) {
@@ -147,7 +156,7 @@ function SaleActions(props: {
         <PendingButton
           pending={props.pending}
           label={props.locked ? "Tentar de novo" : "Finalizar venda"}
-          pendingLabel="Finalizando"
+          pendingLabel={props.pendingLabel}
           onClick={props.onSend}
         />
       </div>
@@ -225,19 +234,38 @@ function SaleForm() {
     change((d) => ({ ...d, customer }))
   )
   const clearFailure = submission.mutation.reset
+  const finishClean = () => {
+    finish()
+    clearFailure()
+    setTried(false)
+  }
+  const link = useSaleLink({
+    draft,
+    change,
+    finish: finishClean,
+    onAsking: () => {
+      clearFailure()
+      setTried(false)
+    },
+  })
   const charges = useSaleCharges({
     draft,
     change,
     finish: () => {
-      finish()
-      clearFailure()
-      setTried(false)
+      finishClean()
+      link.clearFailure()
     },
     today,
-    onCharging: clearFailure,
+    onCharging: () => {
+      clearFailure()
+      link.clearFailure()
+    },
   })
   const locked = draft.uncertain || charges.unanswered !== null
   const send = () => {
+    // The link asked for may hold these units: only it may go out again.
+    if (link.awaiting) return link.retry()
+    link.clearFailure()
     setTried(true)
     if (saleProblem(draft, today) === null) submission.submit()
   }
@@ -253,7 +281,8 @@ function SaleForm() {
         ) : (
           <SaleActions
             locked={draft.uncertain}
-            pending={submission.mutation.isPending}
+            pending={submission.mutation.isPending || link.pending}
+            pendingLabel={link.pending ? "Gerando link" : "Finalizando"}
             onScan={() => setScanning(true)}
             onSend={send}
           />
@@ -282,6 +311,7 @@ function SaleForm() {
           <SendFailure
             error={submission.mutation.error}
             uncertain={draft.uncertain}
+            link={link}
           />
         }
       />
@@ -303,6 +333,7 @@ function SaleForm() {
           onChooseCustomer: picker.choose,
         }}
         charges={charges}
+        link={link}
       />
       {!locked && (count > 0 || approvedCents(draft.payments) > 0) && (
         <Button
@@ -315,6 +346,7 @@ function SaleForm() {
         </Button>
       )}
       {charges.overlay}
+      {link.overlay}
       <BarcodeScanner
         open={scanning}
         title="Ler etiquetas"
@@ -337,8 +369,9 @@ function SaleForm() {
  * at the store's price, a refused one is said with the reason; then the
  * customer (optional), a discount on the total (R$ or %), the payment (one
  * method by default, "Dividir pagamento" for more; on phones a card can be
- * charged in InfinitePay's app, and the sale waits for her answer) and
- * "Finalizar venda", pinned at the bottom. The draft and its idempotency key survive a call
+ * charged in InfinitePay's app, and the sale waits for her answer; or the
+ * whole sale by a payment link, where the API offers it) and "Finalizar
+ * venda", pinned at the bottom. The draft and its idempotency key survive a call
  * or a reload; a lost answer locks it to "Tentar de novo" with the same
  * key. A sale with nothing read happens in the current store (the route
  * remounts the screen when it switches).

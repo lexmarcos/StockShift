@@ -143,6 +143,21 @@ export type CardChargeReturnRequest = Schemas["CardChargeReturnRequest"]
 export type CardChargeStatusView = Schemas["CardChargeStatusView"]
 export type ChargeCodes = Schemas["ChargeCodes"]
 
+// Payment links: an InfinitePay address the customer pays instead of paying
+// at the counter; the units stay reserved while it is valid.
+export type PaymentLink = Schemas["PaymentLink"]
+export type PaymentLinkSummary = Schemas["PaymentLinkSummary"]
+export type PaymentLinkPage = Schemas["PaymentLinkPage"]
+export type PaymentLinkLine = Schemas["PaymentLinkLine"]
+export type PaymentLinkStatusView = Schemas["PaymentLinkStatusView"]
+export type PaymentLinkAvailability = Schemas["PaymentLinkAvailability"]
+export type PaymentLinkRef = Schemas["PaymentLinkRef"]
+export type LinkPayment = Schemas["LinkPayment"]
+export type Unsold = Schemas["Unsold"]
+export type UrlProblem = Schemas["UrlProblem"]
+export type CreatePaymentLinkRequest = Schemas["CreatePaymentLinkRequest"]
+export type ConfirmPaymentLinkRequest = Schemas["ConfirmPaymentLinkRequest"]
+
 // Fiado: the part of a sale paid later in monthly installments, what
 // customers pay towards it, their account and the late list.
 export type InstallmentsRequest = Schemas["InstallmentsRequest"]

@@ -1,5 +1,5 @@
 import { HttpResponse, type HttpHandler } from "msw"
-import { z } from "zod"
+import type { z } from "zod"
 
 import { problem } from "@/testing/fake-http"
 import {
@@ -23,7 +23,11 @@ import {
   type SalesOn,
 } from "@/testing/fake-sales-customers"
 import { SalesFiadoBook } from "@/testing/fake-sales-fiado"
+import { totalOf, type StoredLink } from "@/testing/fake-sales-link-rules"
+import { SalesLinkBook } from "@/testing/fake-sales-links"
 import {
+  cancelSaleBody,
+  createSaleBody,
   discountCents,
   discountOf,
   fiadoRefusal,
@@ -35,38 +39,8 @@ import {
 import { SaleViews, type StoredSale } from "@/testing/fake-sales-views"
 import type { UnitForSale, UserRef } from "@/types/api"
 
-// Sales of FakeSalesApi, in the API's check order with its exact details
-// (apps/api sales `app/selling.rs`, `cancel.rs`, `scan.rs`, `sale_read.rs`;
-// inventory `app/selling.rs`; migrations 0021–0022).
-
-const rowSchema = z.strictObject({
-  method: z.string(),
-  amount_cents: z.number(),
-  installments: z
-    .strictObject({ count: z.number(), first_due_on: z.string() })
-    .nullable()
-    .optional(),
-  charge_id: z.string().nullable().optional(),
-})
-const createBody = z.strictObject({
-  store_id: z.string(),
-  idempotency_key: z.string(),
-  unit_codes: z.array(z.string()),
-  customer_id: z.string().nullable().optional(),
-  discount: z
-    .union([
-      z.strictObject({ cents: z.number() }),
-      z.strictObject({ percent: z.number() }),
-    ])
-    .nullable()
-    .optional(),
-  payments: z.array(rowSchema),
-  note: z.string().nullable().optional(),
-})
-const cancelBody = z.strictObject({
-  refunds: z.array(rowSchema),
-  reason: z.string().nullable().optional(),
-})
+// Sales of FakeSalesApi, in the API's check order with its exact details (sales
+// `app/selling.rs`, `cancel.rs`, `scan.rs`, `sale_read.rs`; migrations 0021–0022).
 
 /**
  * A sale to seed: units in stock in `store` sold at the store's price, on
@@ -86,7 +60,7 @@ export type SaleFixture = {
 const SELL = { action: "sold" }
 
 /** A sale's request once its input passed the domain's checks. */
-type CheckedSale = Omit<z.infer<typeof createBody>, "discount" | "note"> & {
+type CheckedSale = Omit<z.infer<typeof createSaleBody>, "discount" | "note"> & {
   discount: FakeDiscount
   note: string | null
 }
@@ -100,6 +74,8 @@ export class SalesSaleRoutes {
   private readonly fiado: SalesFiadoBook
   /** Card charges made in InfinitePay's app (`fake-sales-charges.ts`). */
   readonly charges: SalesChargeBook
+  /** Payment links (`fake-sales-links.ts`). */
+  readonly links: SalesLinkBook
   private minutes = 0
 
   constructor(store: InventoryStore, customers: SalesCustomerRoutes) {
@@ -107,6 +83,10 @@ export class SalesSaleRoutes {
     this.customers = customers
     this.fiado = new SalesFiadoBook(store, customers, () => this.sales)
     this.charges = new SalesChargeBook(store)
+    this.links = new SalesLinkBook(store, customers, {
+      refusal: (...asked) => this.refusal(...asked),
+      makeSale: (link, by, today) => this.sellLink(link, by, today),
+    })
     this.views = new SaleViews(store, customers, this.fiado, this.charges)
   }
 
@@ -124,6 +104,7 @@ export class SalesSaleRoutes {
       on("post", "/sales/:id/cancel", "cancelSale", (c) => this.cancel(c)),
       ...this.fiado.handlers(on),
       ...this.charges.handlers(on),
+      ...this.links.handlers(on),
     ]
   }
 
@@ -197,18 +178,46 @@ export class SalesSaleRoutes {
     }
   }
 
-  /** Status and store first (a write-off's words), then expiry on the sale's day. */
+  /** Status and store (a write-off's words), expiry on the sale's day, then a reservation. */
   private refusal(
     unit: StoredUnit,
     storeId: string,
-    today: string
+    today: string,
+    link?: string
   ): string | null {
     const why = whyUnavailable(unit, storeId)
     if (why) return why
     const expiresOn = this.store.lot(unit.lotId).expires_on
     return expiresOn != null && expiresOn < today
       ? `expired on ${expiresOn}`
-      : null
+      : this.store.reservedBy(unit.code, link)
+  }
+
+  /** `sales_make_link_sale`: the link's prices, discount, customer and note. */
+  private sellLink(link: StoredLink, by: UserRef, today: string): string {
+    const payment = {
+      method: link.method ?? "pix",
+      amount_cents: totalOf(link),
+      payment_link_id: link.id,
+    }
+    const { storeId, customerId, note, subtotal, discount } = link
+    const key = this.store.nextId("link-sale-key")
+    const sale = this.record(
+      {
+        key,
+        storeId,
+        customerId,
+        note,
+        subtotal,
+        discount,
+        payments: [payment],
+      },
+      link.lines.map(({ code }) => this.store.unitByCode(code)),
+      by,
+      today
+    )
+    sale.lines = link.lines.map((line) => ({ ...line, returned: false }))
+    return sale.id
   }
 
   // --- making a sale (selling.rs)
@@ -216,7 +225,7 @@ export class SalesSaleRoutes {
   private create(call: SalesCall): Response {
     const denied = needsCreate(call)
     if (denied) return denied
-    const input = createBody.parse(call.body)
+    const input = createSaleBody.parse(call.body)
     const discount = discountOf(input.discount)
     if ("problem" in discount) return problem(422, discount.problem)
     const codes = parseUnitCodes(input.unit_codes)
@@ -417,7 +426,7 @@ export class SalesSaleRoutes {
   private cancel(call: SalesCall): Response {
     if (!call.me.permissions.includes("sales.cancel"))
       return problem(403, "missing permission sales.cancel")
-    const input = cancelBody.parse(call.body)
+    const input = cancelSaleBody.parse(call.body)
     const rows = refundsProblem(input.refunds)
     if (rows) return problem(422, rows)
     const reason = input.reason?.trim() ? input.reason : null

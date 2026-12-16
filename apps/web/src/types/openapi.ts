@@ -763,6 +763,169 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/payment-links": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * A store's links that still ask for something, newest first, 30 per page:
+     *     waiting (expired ones too) and paid without a sale. With `given_up=true`,
+     *     those given up instead: the customer can pay one until its deadline.
+     */
+    get: operations["list_payment_links"]
+    put?: never
+    /**
+     * Makes a link for units in stock in one store, at the store's prices now,
+     *     and reserves them while it is valid (24 h). InfinitePay failing doesn't
+     *     undo it: the answer then has `url: null` and `url_problem`.
+     */
+    post: operations["create_payment_link"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/payment-links/availability": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Whether this company can charge by link, and whether InfinitePay confirms
+     *     the payment by itself.
+     */
+    get: operations["payment_link_availability"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/payment-links/{id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations["show_payment_link"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/payment-links/{id}/confirm": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * The seller saw the payment in InfinitePay's app. The link makes its sale
+     *     (`sold`, `sale_id`), or turns `paid` with `unsold` when it can't, or when
+     *     it had been given up. Again changes nothing.
+     */
+    post: operations["confirm_payment_link"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/payment-links/{id}/give-up": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Frees the units of a waiting link. The customer can still pay it until
+     *     the deadline. Again changes nothing.
+     */
+    post: operations["give_up_payment_link"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/payment-links/{id}/refund": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * A paid link's money was given back in InfinitePay's app (this only
+     *     records it). Again changes nothing.
+     */
+    post: operations["refund_payment_link"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/payment-links/{id}/sell": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Makes the sale of a paid link now. Still impossible: 200, `paid`, with
+     *     the reason in `unsold`. Again, once sold, changes nothing.
+     */
+    post: operations["sell_payment_link"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/payment-links/{id}/url": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Asks InfinitePay again for the address of a link that has none. Still
+     *     none: 200 with `url: null` and `url_problem`.
+     */
+    post: operations["retry_payment_link_url"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/permissions": {
     parameters: {
       query?: never
@@ -1628,6 +1791,10 @@ export interface components {
     CompleteTransferRequest: {
       missing?: components["schemas"]["TransferMissingView"] | null
     }
+    ConfirmPaymentLinkRequest: {
+      /** @description pix or credit_card: what InfinitePay's app shows. */
+      method: components["schemas"]["PaymentMethodView"]
+    }
     Count: {
       /** Format: date-time */
       closed_at?: string | null
@@ -1736,6 +1903,26 @@ export interface components {
       note?: string | null
       /** Format: uuid */
       store_id: string
+    }
+    CreatePaymentLinkRequest: {
+      /** Format: uuid */
+      customer_id?: string | null
+      discount?: components["schemas"]["DiscountRequest"] | null
+      /**
+       * Format: uuid
+       * @description A fresh UUID per link, reused on retries: the same request again
+       *     returns the same link (200), never a second one.
+       */
+      idempotency_key: string
+      /** @description Becomes the sale's note. InfinitePay never sees it. */
+      note?: string | null
+      /** Format: uuid */
+      store_id: string
+      /**
+       * @description 1..200 codes, bare or `SS1:`-prefixed, each sellable in the store and
+       *     in no other waiting link.
+       */
+      unit_codes: string[]
     }
     CreateProductRequest: {
       /** Format: uuid */
@@ -2069,6 +2256,23 @@ export interface components {
       /** @description Pass as `cursor` for the next page; `null` on the last page. */
       next_cursor?: string | null
     }
+    /** @enum {string} */
+    LinkConfirmer: "seller" | "infinitepay"
+    /** @description What is known of the payment. */
+    LinkPayment: {
+      confirmed_by: components["schemas"]["LinkConfirmer"]
+      /** Format: int32 */
+      installments?: number | null
+      /** @description pix or credit_card. */
+      method: components["schemas"]["PaymentMethodView"]
+      /**
+       * Format: int64
+       * @description What the customer paid, interest included; `null`, like the fields
+       *     below, when the seller confirmed.
+       */
+      paid_cents?: number | null
+      receipt_url?: string | null
+    }
     LoginRequest: {
       email: string
       password: components["schemas"]["RawPassword"]
@@ -2208,6 +2412,123 @@ export interface components {
        * @description `null`, like `aut`, when InfinitePay's app never came back.
        */
       nsu?: string | null
+    }
+    PaymentLink: {
+      /** Format: date-time */
+      created_at: string
+      created_by: components["schemas"]["UserRef"]
+      customer?: components["schemas"]["CustomerRef"] | null
+      /**
+       * Format: date-time
+       * @description When it was last confirmed, sold or given up, and by whom.
+       */
+      decided_at?: string | null
+      decided_by?: components["schemas"]["UserRef"] | null
+      /** @description What InfinitePay's page calls the purchase. */
+      description: string
+      /**
+       * Format: int64
+       * @description On the total only, in cents.
+       */
+      discount_cents: number
+      /** @description Waiting past `expires_at`. */
+      expired: boolean
+      /**
+       * Format: date-time
+       * @description 24 h after `created_at`.
+       */
+      expires_at: string
+      /** Format: uuid */
+      id: string
+      /** @description In code order. */
+      lines: components["schemas"]["PaymentLinkLine"][]
+      note?: string | null
+      payment?: components["schemas"]["LinkPayment"] | null
+      /** Format: date-time */
+      refunded_at?: string | null
+      /**
+       * Format: date-time
+       * @description Until when its units can't be sold otherwise: a little past
+       *     `expires_at`; `null` once they can.
+       */
+      reserved_until?: string | null
+      /**
+       * Format: uuid
+       * @description `null` unless sold (it stays once that sale is cancelled).
+       */
+      sale_id?: string | null
+      status: components["schemas"]["PaymentLinkStatusView"]
+      store: components["schemas"]["StoreRef"]
+      /** Format: int64 */
+      subtotal_cents: number
+      /**
+       * Format: int64
+       * @description What the customer is charged (interest apart).
+       */
+      total_cents: number
+      unsold?: components["schemas"]["Unsold"] | null
+      /**
+       * @description What the customer opens; `null` while InfinitePay gave none:
+       *     `POST /payment-links/{id}/url` asks again.
+       */
+      url?: string | null
+      url_problem?: components["schemas"]["UrlProblem"] | null
+    }
+    /** @description Whether this company can charge by link. */
+    PaymentLinkAvailability: {
+      /** @description InfinitePay tells when a link is paid; `false` = the seller confirms. */
+      automatic: boolean
+      /** @description `POST /payment-links` works; `false` hides the feature. */
+      available: boolean
+    }
+    PaymentLinkLine: {
+      code: string
+      /**
+       * Format: int64
+       * @description The store's effective price when the link was made: what it sells for.
+       */
+      unit_price_cents: number
+      variant: components["schemas"]["VariantRef"]
+    }
+    PaymentLinkPage: {
+      /** @description Newest first. */
+      items: components["schemas"]["PaymentLinkSummary"][]
+      /** @description Pass as `cursor` for the next page; `null` on the last page. */
+      next_cursor?: string | null
+    }
+    /** @description The payment link a sale was paid through. */
+    PaymentLinkRef: {
+      /** Format: uuid */
+      id: string
+    }
+    /** @enum {string} */
+    PaymentLinkStatusView:
+      | "waiting"
+      | "sold"
+      | "cancelled"
+      | "paid"
+      | "refunded"
+    PaymentLinkSummary: {
+      /** Format: date-time */
+      created_at: string
+      customer?: components["schemas"]["CustomerRef"] | null
+      description: string
+      /** @description Waiting past `expires_at`. */
+      expired: boolean
+      /** Format: date-time */
+      expires_at: string
+      /** Format: uuid */
+      id: string
+      /** @description waiting or paid. */
+      status: components["schemas"]["PaymentLinkStatusView"]
+      store: components["schemas"]["StoreRef"]
+      /** Format: int64 */
+      total_cents: number
+      /** Format: int32 */
+      unit_count: number
+      unsold?: components["schemas"]["Unsold"] | null
+      /** @description `null` while InfinitePay gave none. */
+      url?: string | null
     }
     /** @enum {string} */
     PaymentMethodView: "cash" | "pix" | "debit_card" | "credit_card" | "fiado"
@@ -2487,6 +2808,7 @@ export interface components {
       amount_cents: number
       charge?: components["schemas"]["PaymentCharge"] | null
       method: components["schemas"]["PaymentMethodView"]
+      payment_link?: components["schemas"]["PaymentLinkRef"] | null
     }
     /** @enum {string} */
     SaleStatusView: "completed" | "cancelled"
@@ -2495,6 +2817,7 @@ export interface components {
       fiado?: components["schemas"]["FiadoSummary"] | null
       /** Format: uuid */
       id: string
+      payment_link?: components["schemas"]["PaymentLinkRef"] | null
       seller: components["schemas"]["UserRef"]
       /** Format: date-time */
       sold_at: string
@@ -2720,8 +3043,8 @@ export interface components {
       price_cents: number
       /**
        * @description Why not ("already sold", "in another store", "in transit between
-       *     stores", "already written off", "expired on 2026-12-01"); `null`
-       *     when sellable.
+       *     stores", "already written off", "expired on 2026-12-01", "reserved by a
+       *     payment link until 2026-12-17T15:10:00Z", in UTC); `null` when sellable.
        */
       refusal?: string | null
       /** @description Whether it can be sold in this store now. */
@@ -2740,6 +3063,18 @@ export interface components {
     }
     /** @enum {string} */
     UnitStatusView: "in_stock" | "in_transit" | "sold" | "written_off"
+    /** @description Why a paid link made no sale, as of the last try. */
+    Unsold: {
+      /** @description "unit 7K3QX9M can't be sold: already sold". */
+      detail: string
+      reason: components["schemas"]["UnsoldReason"]
+    }
+    /** @enum {string} */
+    UnsoldReason:
+      | "given_up"
+      | "unit_unavailable"
+      | "customer_archived"
+      | "refused"
     UpdateCustomerRequest: {
       /** @description Absent = unchanged. */
       name?: string | null
@@ -2777,6 +3112,11 @@ export interface components {
       /** Format: int64 */
       weight_grams?: number | null
     }
+    /**
+     * @description Why InfinitePay gave no address to this request.
+     * @enum {string}
+     */
+    UrlProblem: "refused" | "unavailable"
     UserRef: {
       display_name: string
       /** Format: uuid */
@@ -5514,6 +5854,525 @@ export interface operations {
       }
     }
   }
+  list_payment_links: {
+    parameters: {
+      query: {
+        /** @description Only this store's links (one the caller can't access lists nothing). */
+        store_id: string
+        /** @description true = those given up instead (one may still have been paid). */
+        given_up?: boolean
+        /** @description `next_cursor` from the previous page. */
+        cursor?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PaymentLinkPage"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description No store, or a bad cursor */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  create_payment_link: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreatePaymentLinkRequest"]
+      }
+    }
+    responses: {
+      /** @description This idempotency key's link, as it is now */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PaymentLink"]
+        }
+      }
+      /** @description Created; see url_problem when url is null */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PaymentLink"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown store, unit or customer */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description A unit can't be sold (as in POST /sales), is reserved by another link or expires before the link does, the customer is archived, or the key was used with other content */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Bad input, a discount over the subtotal, or a total under 1.00 */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description payment links are not configured */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  payment_link_availability: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PaymentLinkAvailability"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  show_payment_link: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PaymentLink"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  confirm_payment_link: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ConfirmPaymentLinkRequest"]
+      }
+    }
+    responses: {
+      /** @description sold or paid */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PaymentLink"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Already refunded */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description A method other than pix or credit_card */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  give_up_payment_link: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PaymentLink"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Already paid, sold or refunded */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  refund_payment_link: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PaymentLink"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Never confirmed as paid, or it made a sale */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  sell_payment_link: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description sold, or still paid */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PaymentLink"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Never confirmed as paid, or refunded */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  retry_payment_link_url: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PaymentLink"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description It already has one, expired, was given up or was paid */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description payment links are not configured */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
   list_permissions: {
     parameters: {
       query?: never
@@ -5920,7 +6779,7 @@ export interface operations {
           "application/json": components["schemas"]["ProblemDetails"]
         }
       }
-      /** @description A unit can't be sold (already sold, written off, in another store, in transit, expired), the customer is archived, a card charge isn't approved or already paid a sale, or the key belongs to a sale the caller can't see */
+      /** @description A unit can't be sold (already sold, written off, in another store, in transit, expired, reserved by a payment link), the customer is archived, a card charge isn't approved or already paid a sale, or the key belongs to a sale the caller can't see */
       409: {
         headers: {
           [name: string]: unknown

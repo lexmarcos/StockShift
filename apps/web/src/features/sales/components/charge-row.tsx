@@ -1,10 +1,9 @@
-import { useId } from "react"
-
 import { Button } from "@/components/ui/button"
 import { formatBrl } from "@/utils/money"
 
 import type { RowCharge, RowChargeStatus } from "../utils/charge-state"
 import { cardWords, type PaymentMethod } from "../utils/payment-methods"
+import { ReasonedButton } from "./reasoned-button"
 
 /** What a sale's card rows can do with InfinitePay's app. */
 export type ChargeContext = {
@@ -30,24 +29,13 @@ export function ChargeButton(props: {
   problem: string | null
   onCharge: () => void
 }) {
-  const id = useId()
   return (
-    <div className="flex flex-col gap-2">
-      <Button
-        variant="secondary"
-        size="lg"
-        disabled={props.problem !== null}
-        aria-describedby={props.problem ? id : undefined}
-        onClick={props.onCharge}
-      >
-        Cobrar com InfinitePay · {formatBrl(props.amountCents)}
-      </Button>
-      {props.problem && (
-        <p id={id} className="text-base text-muted-foreground">
-          Para cobrar com InfinitePay: {props.problem}
-        </p>
-      )}
-    </div>
+    <ReasonedButton
+      problem={props.problem && `Para cobrar com InfinitePay: ${props.problem}`}
+      onPress={props.onCharge}
+    >
+      Cobrar com InfinitePay · {formatBrl(props.amountCents)}
+    </ReasonedButton>
   )
 }
 

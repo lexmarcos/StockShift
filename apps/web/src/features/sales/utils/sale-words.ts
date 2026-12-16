@@ -22,6 +22,16 @@ export function paymentWords(payment: PaymentView): string {
 }
 
 /**
+ * A sale's payment as she reads it: one made by a payment link says so.
+ *
+ * @example salePaymentWords(payment) // "Link InfinitePay · Pix · R$ 159,90"
+ */
+export function salePaymentWords(payment: SalePaymentView): string {
+  const words = paymentWords(payment)
+  return payment.payment_link ? `Link InfinitePay · ${words}` : words
+}
+
+/**
  * The InfinitePay charge a payment was made with, or null: installments on
  * credit, and the authorization code when its app brought one.
  *
@@ -39,10 +49,14 @@ export function chargeNote(payment: SalePaymentView): string | null {
     .join(" · ")
 }
 
-/** What InfinitePay charged of a sale, in cents: it goes back in its app. */
+/**
+ * What InfinitePay charged of a sale, by its app or by a payment link, in
+ * cents: it goes back in its app.
+ */
 export function infinitePayCents(payments: readonly SalePaymentView[]): number {
   return payments.reduce(
-    (sum, payment) => (payment.charge ? sum + payment.amount_cents : sum),
+    (sum, payment) =>
+      payment.charge || payment.payment_link ? sum + payment.amount_cents : sum,
     0
   )
 }

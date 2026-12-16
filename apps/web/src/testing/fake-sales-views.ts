@@ -6,6 +6,7 @@ import type {
   FiadoSummary,
   FiadoView,
   PaymentCharge,
+  PaymentLinkRef,
   PaymentMethodView,
   PaymentView,
   Sale,
@@ -101,6 +102,7 @@ export class SaleViews {
       unit_count: sale.lines.length,
       total_cents: sale.total,
       fiado: this.fiado.summary(sale),
+      payment_link: paymentLinkOf(sale.payments),
     }
   }
 
@@ -119,6 +121,7 @@ export class SaleViews {
       payments: sale.payments.map((row) => ({
         ...asPayment(row),
         charge: this.charges.paymentCharge(row),
+        payment_link: paymentLinkOf([row]),
       })),
       cost_cents: shownCost(me, cost),
       profit_cents: me.permissions.includes("costs.view")
@@ -145,6 +148,12 @@ export class SaleViews {
       returned: line.returned,
     }
   }
+}
+
+/** The link among `rows`: a link's sale has that one payment. */
+function paymentLinkOf(rows: readonly MoneyRow[]): PaymentLinkRef | null {
+  const id = rows.find((row) => row.payment_link_id)?.payment_link_id
+  return id ? { id } : null
 }
 
 /** A stored row as the API returns it (rows were checked on the way in). */

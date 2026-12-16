@@ -49,6 +49,15 @@ export type SalesRoute =
   | "declineCardCharge"
   | "refundCardCharge"
   | "cardChargeReturn"
+  | "paymentLinkAvailability"
+  | "createPaymentLink"
+  | "paymentLinks"
+  | "paymentLink"
+  | "paymentLinkUrl"
+  | "confirmPaymentLink"
+  | "giveUpPaymentLink"
+  | "sellPaymentLink"
+  | "refundPaymentLink"
 
 export type StoredCustomer = Customer
 

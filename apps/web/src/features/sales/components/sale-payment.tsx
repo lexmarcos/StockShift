@@ -1,13 +1,17 @@
 import type { ReactNode } from "react"
 
+import { formatBrl } from "@/utils/money"
+
 import type { SaleCharges } from "../hooks/use-sale-charges"
 import type { ChangeSaleDraft } from "../hooks/use-sale-draft"
+import type { LinkOffer, SaleLink } from "../hooks/use-sale-payment-link"
 import { chargeGap } from "../utils/charge-gap"
 import type { SaleDraft } from "../utils/sale-draft"
 import { ChargeGapNotice } from "./charge-gap-notice"
 import { DiscountField } from "./discount-field"
 import type { FiadoContext } from "./fiado-terms-field"
 import { PaymentRowsField, type PaymentRowsWords } from "./payment-rows-field"
+import { ReasonedButton } from "./reasoned-button"
 import { SaleTotals } from "./sale-totals"
 
 const PAYMENT_ROWS_WORDS: PaymentRowsWords = {
@@ -31,12 +35,24 @@ export type SaleMoney = {
   paymentProblem: string | null
 }
 
+/** "Cobrar por link": for the whole sale, whatever the rows say. */
+function LinkOfferButton({ offer }: { offer: LinkOffer }) {
+  return (
+    <ReasonedButton
+      problem={offer.problem && `Para cobrar por link: ${offer.problem}`}
+      onPress={offer.onAsk}
+    >
+      Cobrar por link · {formatBrl(offer.amountCents)}
+    </ReasonedButton>
+  )
+}
+
 /**
  * "Pagamento" of a new sale: the discount, the totals and how it is paid
- * (with InfinitePay on card rows), and what to do when the total moved
- * after the card was charged.
+ * (with InfinitePay on card rows, or the whole of it by a payment link),
+ * and what to do when the total moved after the card was charged.
  *
- * @example <SalePayment draft={draft} change={change} money={money} locked={false} fiado={fiado} charges={charges} />
+ * @example <SalePayment draft={draft} change={change} money={money} locked={false} fiado={fiado} charges={charges} link={link} />
  */
 export function SalePayment(props: {
   draft: SaleDraft
@@ -45,8 +61,9 @@ export function SalePayment(props: {
   locked: boolean
   fiado: FiadoContext
   charges: SaleCharges
+  link: SaleLink
 }): ReactNode {
-  const { draft, change, money, locked, charges } = props
+  const { draft, change, money, locked, charges, link } = props
   return (
     <section aria-labelledby="sale-money" className="flex flex-col gap-4">
       <h2 id="sale-money" className="text-lg font-medium">
@@ -59,19 +76,23 @@ export function SalePayment(props: {
         onChange={(discount) => change((d) => ({ ...d, discount }))}
       />
       <SaleTotals subtotal={money.subtotal} discount={money.discountCents} />
-      <PaymentRowsField
-        words={
-          money.subtotal === 0 ? EMPTY_SALE_ROWS_WORDS : PAYMENT_ROWS_WORDS
-        }
-        rows={draft.payments}
-        targetCents={money.total}
-        // The notice below says the same gap, with the ways out.
-        problem={chargeGap(draft) ? null : money.paymentProblem}
-        disabled={locked}
-        fiado={props.fiado}
-        charges={charges.rows}
-        onChange={(payments) => change((d) => ({ ...d, payments }))}
-      />
+      {link.awaiting ? (
+        <p className="text-base">A venda toda vai por link de pagamento.</p>
+      ) : (
+        <PaymentRowsField
+          words={
+            money.subtotal === 0 ? EMPTY_SALE_ROWS_WORDS : PAYMENT_ROWS_WORDS
+          }
+          rows={draft.payments}
+          targetCents={money.total}
+          // The notice below says the same gap, with the ways out.
+          problem={chargeGap(draft) ? null : money.paymentProblem}
+          disabled={locked}
+          fiado={props.fiado}
+          charges={charges.rows}
+          onChange={(payments) => change((d) => ({ ...d, payments }))}
+        />
+      )}
       {!locked && (
         <ChargeGapNotice
           draft={draft}
@@ -79,6 +100,7 @@ export function SalePayment(props: {
           onRelease={charges.onRecharge}
         />
       )}
+      {link.offer && <LinkOfferButton offer={link.offer} />}
     </section>
   )
 }

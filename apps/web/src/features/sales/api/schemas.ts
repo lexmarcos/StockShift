@@ -15,6 +15,7 @@ import type {
   LatePage,
   Lot,
   PaymentCharge,
+  PaymentLinkRef,
   PaymentMethodView,
   PaymentView,
   ReceivedPayment,
@@ -35,17 +36,17 @@ import type {
 // here. Nullable fields are required: the API always sends them. Costs and
 // profit are `null` for callers without `costs.view` (`ShownCost`).
 
-const storeRefSchema: z.ZodType<StoreRef> = z.object({
+export const storeRefSchema: z.ZodType<StoreRef> = z.object({
   id: z.string(),
   name: z.string(),
 })
 
-const userRefSchema: z.ZodType<UserRef> = z.object({
+export const userRefSchema: z.ZodType<UserRef> = z.object({
   id: z.string(),
   display_name: z.string(),
 })
 
-const variantRefSchema: z.ZodType<VariantRef> = z.object({
+export const variantRefSchema: z.ZodType<VariantRef> = z.object({
   id: z.string(),
   label: z.string().nullable(),
   product: z.object({
@@ -87,11 +88,16 @@ const paymentChargeSchema: z.ZodType<PaymentCharge> = z.object({
   card_brand: z.string().nullable(),
 })
 
-/** A sale's payment; a refund (`paymentSchema`) never carries a charge. */
+const paymentLinkRefSchema: z.ZodType<PaymentLinkRef> = z.object({
+  id: z.string(),
+})
+
+/** A sale's payment; a refund (`paymentSchema`) never carries a charge or a link. */
 const salePaymentSchema: z.ZodType<SalePaymentView> = z.object({
   method: paymentMethodSchema,
   amount_cents: z.number().int(),
   charge: paymentChargeSchema.nullable(),
+  payment_link: paymentLinkRefSchema.nullable(),
 })
 
 const saleStatusSchema: z.ZodType<SaleStatusView> = z.enum([
@@ -99,7 +105,7 @@ const saleStatusSchema: z.ZodType<SaleStatusView> = z.enum([
   "cancelled",
 ])
 
-const customerRefSchema: z.ZodType<CustomerRef> = z.object({
+export const customerRefSchema: z.ZodType<CustomerRef> = z.object({
   id: z.string(),
   name: z.string(),
 })
@@ -180,6 +186,7 @@ const saleSummarySchema: z.ZodType<SaleSummary> = z.object({
   unit_count: z.number().int(),
   total_cents: z.number().int(),
   fiado: fiadoSummarySchema.nullable(),
+  payment_link: paymentLinkRefSchema.nullable(),
 })
 
 export const salePageSchema: z.ZodType<SalePage> = z.object({

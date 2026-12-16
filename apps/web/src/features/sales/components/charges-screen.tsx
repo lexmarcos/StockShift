@@ -162,6 +162,16 @@ export function ChargesScreen() {
             venda da loja {store.name}.
           </p>
           <ChargeList key={store.id} storeId={store.id} />
+          {/* Vendas links them only while one is open: this way is always here. */}
+          <p className="text-base text-muted-foreground">
+            Cobrou por link?{" "}
+            <Link
+              to={paths.sales.paymentLinks.getHref()}
+              className="text-link underline-offset-4 hover:underline"
+            >
+              Ver links de pagamento
+            </Link>
+          </p>
         </>
       )}
     </Page>

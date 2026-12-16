@@ -161,7 +161,7 @@ function BatchForm({
                   key={code}
                   code={code}
                   storeId={storeId}
-                  conflict={conflict?.code === code ? conflict.reason : null}
+                  conflict={conflict?.code === code ? conflict : null}
                   onBlock={list.markBlocked}
                   onRemove={() => {
                     if (conflict?.code === code) writeOff.mutation.reset()

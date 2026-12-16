@@ -13,7 +13,12 @@ import { formatBrl } from "@/utils/money"
 
 import { useSale } from "../api/get-sale"
 import { salesErrorMessage } from "../utils/describe-sales-error"
-import { chargeNote, paymentWords, signedBrl } from "../utils/sale-words"
+import {
+  chargeNote,
+  paymentWords,
+  salePaymentWords,
+  signedBrl,
+} from "../utils/sale-words"
 import { CancelSaleOverlay } from "./cancel-sale-overlay"
 import { SaleReceiptSection } from "./receipt-sale-section"
 import { SaleFiado } from "./sale-fiado"
@@ -88,6 +93,8 @@ function Lines({ sale }: { sale: Sale }) {
 }
 
 function Money({ sale }: { sale: Sale }) {
+  // The link's page is for who sells, like everything about links.
+  const canSell = hasPermission(useUser(), PERMISSIONS.salesCreate)
   return (
     <section aria-labelledby="sale-money" className="flex flex-col gap-3">
       <h2 id="sale-money" className="text-lg font-medium">
@@ -100,8 +107,9 @@ function Money({ sale }: { sale: Sale }) {
       <MoneyList
         label="Pagamento"
         rows={sale.payments.map((payment) => ({
-          text: paymentWords(payment),
+          text: salePaymentWords(payment),
           note: chargeNote(payment),
+          linkId: (canSell && payment.payment_link?.id) || null,
         }))}
         empty="Nada a receber: o desconto cobriu a venda toda."
       />
@@ -125,8 +133,8 @@ function Money({ sale }: { sale: Sale }) {
   )
 }
 
-/** One payment or refund, with the InfinitePay charge under it. */
-type MoneyLine = { text: string; note: string | null }
+/** One payment or refund, with the InfinitePay charge or link under it. */
+type MoneyLine = { text: string; note: string | null; linkId: string | null }
 
 function MoneyList(props: {
   label: string
@@ -151,6 +159,14 @@ function MoneyList(props: {
                 <span className="text-sm text-muted-foreground">
                   {row.note}
                 </span>
+              )}
+              {row.linkId && (
+                <Link
+                  to={paths.sales.paymentLink.getHref(row.linkId)}
+                  className="self-start text-base text-link underline-offset-4 hover:underline"
+                >
+                  Ver link de pagamento
+                </Link>
               )}
             </li>
           ))}
@@ -186,6 +202,7 @@ function Cancelled({ sale }: { sale: Sale }) {
         rows={cancellation.refunds.map((refund) => ({
           text: paymentWords(refund),
           note: null,
+          linkId: null,
         }))}
         empty="Nada foi devolvido: nada tinha sido recebido."
       />

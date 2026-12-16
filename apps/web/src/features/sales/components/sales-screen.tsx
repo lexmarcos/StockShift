@@ -13,6 +13,7 @@ import { hasPermission, PERMISSIONS } from "@/lib/authorization"
 import { useCurrentStore } from "@/lib/current-store"
 
 import { ChargesLink } from "./charges-link"
+import { PaymentLinksLink } from "./payment-links-link"
 import { SaleList } from "./sale-list"
 import { SaleNoStore } from "./sale-no-store"
 
@@ -30,7 +31,8 @@ function NewSaleLink() {
 /**
  * "Vendas": the current store's sales, newest first (or "Todas as lojas",
  * every store she reaches), each opening its page; above them "Clientes",
- * "Fiado atrasado" and, for who sells, "Cobranças sem venda".
+ * "Fiado atrasado" and, for who sells, the payment links still open (when
+ * there are some) and "Cobranças sem venda".
  * "Nova venda" (pinned at the bottom on phones) with `sales.create`.
  *
  * @example <SalesScreen />
@@ -70,6 +72,7 @@ export function SalesScreen() {
           },
         ]}
       />
+      {canSell && <PaymentLinksLink storeId={store.id} />}
       {canSell && <ChargesLink storeId={store.id} />}
       <section aria-labelledby="sales-recent" className="flex flex-col gap-3">
         <h2 id="sales-recent" className="text-lg font-medium">

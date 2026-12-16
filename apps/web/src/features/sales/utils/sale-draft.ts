@@ -51,6 +51,13 @@ export type SaleDraft = {
    * locked to "Tentar de novo" with the same key until an answer settles it.
    */
   uncertain: boolean
+  /**
+   * What `uncertain` is about when it isn't a sale: the units were asked to
+   * be charged by a payment link, which may already hold them. Only that
+   * same request may go out until an answer settles it
+   * (`utils/payment-link-draft.ts`).
+   */
+  sent?: "link"
 }
 
 const variantSchema: z.ZodType<VariantRef> = z.object({
@@ -118,6 +125,8 @@ const saleDraftSchema: z.ZodType<SaleDraft> = z.object({
   payments: z.array(paymentRowSchema).min(1).max(MAX_PAYMENT_ROWS),
   customer: z.object({ id: z.string(), name: z.string() }).nullable(),
   uncertain: z.boolean(),
+  // Absent in drafts saved before payment links.
+  sent: z.enum(["link"]).optional(),
 })
 
 /** One draft per person on a device. */

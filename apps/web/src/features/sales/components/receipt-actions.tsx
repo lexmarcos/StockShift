@@ -1,9 +1,4 @@
-import {
-  Copy01Icon,
-  Pdf01Icon,
-  Tick02Icon,
-  WhatsappIcon,
-} from "@hugeicons/core-free-icons"
+import { Pdf01Icon, WhatsappIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useEffect, useState } from "react"
 
@@ -14,13 +9,13 @@ import { PdfReadyActions, type PdfFile } from "@/components/labels/pdf-ready"
 import { Button } from "@/components/ui/button"
 import { FieldError } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
-import { copyText } from "@/lib/clipboard"
 import { formatMoment } from "@/utils/dates"
 
 import { formatPhone } from "../utils/phone"
 import type { ReceiptDocument } from "../utils/receipt-model"
 import { receiptText } from "../utils/receipt-text"
 import { receiptWhatsappLink } from "../utils/receipt-whatsapp"
+import { CopyButton } from "./copy-button"
 
 // The receipt's three ways out, in place (never an overlay of their own:
 // one host is already an overlay): "Recibo em PDF" (then share/open and
@@ -68,7 +63,11 @@ export function ReceiptActions(props: Props) {
             : "Você escolhe o contato no WhatsApp."}
         </p>
       </div>
-      <CopyReceiptText text={receiptText(props.receipt)} />
+      <CopyButton
+        text={receiptText(props.receipt)}
+        label="Copiar texto"
+        copiedLabel="Texto copiado"
+      />
     </div>
   )
 }
@@ -149,39 +148,6 @@ function ReceiptPdf(props: {
         <FieldError>
           Não deu para gerar o PDF. Recarregue a página e tente de novo.
         </FieldError>
-      )}
-    </div>
-  )
-}
-
-/**
- * "Copiar texto": the whole message. Where the browser can't copy (plain
- * HTTP on a LAN address), the text shows selectable, to copy by hand.
- */
-function CopyReceiptText({ text }: { text: string }) {
-  const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle")
-  const onCopy = async () =>
-    setCopy((await copyText(text)) ? "copied" : "failed")
-  return (
-    <div className="flex flex-col gap-2">
-      <Button variant="outline" size="lg" onClick={() => void onCopy()}>
-        <HugeiconsIcon
-          icon={copy === "copied" ? Tick02Icon : Copy01Icon}
-          data-icon="inline-start"
-          aria-hidden
-        />
-        {copy === "copied" ? "Texto copiado" : "Copiar texto"}
-      </Button>
-      {copy === "failed" && (
-        <>
-          <p role="alert" className="text-base text-destructive">
-            Não deu para copiar neste navegador. Selecione o texto abaixo e
-            copie.
-          </p>
-          <p className="rounded-2xl border border-dashed px-4 py-3 text-base break-words whitespace-pre-wrap select-all">
-            {text}
-          </p>
-        </>
       )}
     </div>
   )

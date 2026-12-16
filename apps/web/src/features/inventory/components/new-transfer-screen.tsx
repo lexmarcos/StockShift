@@ -218,7 +218,7 @@ function TransferForm(props: {
 
 function conflictFor(error: unknown, code: string) {
   const conflict = unitConflict(error)
-  return conflict?.code === code ? conflict.reason : null
+  return conflict?.code === code ? conflict : null
 }
 
 function SendFailure(props: { error: unknown; uncertain: boolean }) {

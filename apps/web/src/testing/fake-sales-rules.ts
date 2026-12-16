@@ -5,6 +5,8 @@
 // `features/sales/utils` (phone, percent), so a bug there can't hide
 // behind the same bug here.
 
+import { z } from "zod"
+
 import {
   firstDueProblem,
   termsProblem,
@@ -21,6 +23,8 @@ export type MoneyRow = {
   amount_cents: number
   installments?: FakeTerms | null
   charge_id?: string | null
+  /** The payment link that made the sale (never in a request). */
+  payment_link_id?: string
 }
 
 /** Rust's `{:?}` of a string, close enough: JSON quoting. */
@@ -129,6 +133,40 @@ export function refundsProblem(rows: readonly MoneyRow[]): string | null {
   if (fiado === -1) return null
   return `refunds[${fiado}].method "fiado" is unknown, expected ${REFUND_EXPECTED}`
 }
+
+/** The request's `discount`: one of the two, or none. */
+export const discountBody = z
+  .union([
+    z.strictObject({ cents: z.number() }),
+    z.strictObject({ percent: z.number() }),
+  ])
+  .nullable()
+  .optional()
+
+const rowSchema = z.strictObject({
+  method: z.string(),
+  amount_cents: z.number(),
+  installments: z
+    .strictObject({ count: z.number(), first_due_on: z.string() })
+    .nullable()
+    .optional(),
+  charge_id: z.string().nullable().optional(),
+})
+/** `POST /sales`. */
+export const createSaleBody = z.strictObject({
+  store_id: z.string(),
+  idempotency_key: z.string(),
+  unit_codes: z.array(z.string()),
+  customer_id: z.string().nullable().optional(),
+  discount: discountBody,
+  payments: z.array(rowSchema),
+  note: z.string().nullable().optional(),
+})
+/** `POST /sales/{id}/cancel`. */
+export const cancelSaleBody = z.strictObject({
+  refunds: z.array(rowSchema),
+  reason: z.string().nullable().optional(),
+})
 
 export type FakeDiscount =
   | { kind: "none" }

@@ -122,9 +122,10 @@ export const paths = {
     },
   },
   // "Vendas": selling in the current store, the sales of her stores and the
-  // company's customers, who is late on fiado and the card charges no sale
-  // used. "nova", "clientes", "atrasados" and "cobrancas" outrank `:saleId`,
-  // "novo" outranks `:customerId` (static segments win).
+  // company's customers, who is late on fiado, the card charges no sale used
+  // and the payment links. "nova", "clientes", "atrasados", "cobrancas" and
+  // "links" outrank `:saleId`, "novo" outranks `:customerId` (static segments
+  // win).
   sales: {
     list: {
       path: "/vendas",
@@ -147,6 +148,16 @@ export const paths = {
     charges: {
       path: "/vendas/cobrancas",
       getHref: (): string => "/vendas/cobrancas",
+    },
+    paymentLinks: {
+      path: "/vendas/links",
+      getHref: (): string => "/vendas/links",
+    },
+    paymentLink: {
+      path: "/vendas/links/:linkId",
+      /** @example paths.sales.paymentLink.getHref("l-1") // "/vendas/links/l-1" */
+      getHref: (linkId: string): string =>
+        `/vendas/links/${encodeURIComponent(linkId)}`,
     },
     // Where InfinitePay's app comes back to, in whatever browser it opens:
     // public, outside "/vendas" and its guards.

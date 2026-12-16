@@ -116,6 +116,13 @@ export class InventoryStore {
   private counter = 0
   private readonly catalog: FakeCatalogApi | undefined
 
+  /**
+   * Why a payment link reserves the unit now ("reserved by a payment link
+   * until …Z"), or null; `FakeSalesApi`'s links answer (`exceptLink`: the
+   * one selling it).
+   */
+  reservedBy: (code: string, exceptLink?: string) => string | null = () => null
+
   constructor(catalog?: FakeCatalogApi) {
     this.catalog = catalog
   }
@@ -291,8 +298,21 @@ export class InventoryStore {
     if (units instanceof Response) return units
     const refused = units
       .toSorted((a, b) => a.code.localeCompare(b.code))
-      .find((unit) => whyUnavailable(unit, take.storeId) !== null)
-    return refused ? problem(409, unavailable(refused, take)) : units
+      .find((unit) => this.whyNot(unit, take.storeId) !== null)
+    return refused ? problem(409, this.unavailable(refused, take)) : units
+  }
+
+  /** The API's `why_not`: status, store, then a reservation. */
+  private whyNot(unit: StoredUnit, storeId: string): string | null {
+    return whyUnavailable(unit, storeId) ?? this.reservedBy(unit.code)
+  }
+
+  private unavailable(
+    unit: StoredUnit,
+    take: { storeId: string; action: string }
+  ): string {
+    const why = this.whyNot(unit, take.storeId) ?? "in another store"
+    return `unit ${unit.code} can't be ${take.action}: ${why}`
   }
 
   /**
@@ -311,7 +331,7 @@ export class InventoryStore {
       if (!unit || !this.unitVisible(userId, unit))
         return problem(404, `unit ${code} not found`)
       if (!this.unitLockable(userId, unit))
-        return problem(409, unavailable(unit, take))
+        return problem(409, this.unavailable(unit, take))
       units.push(unit)
     }
     return units
@@ -359,12 +379,4 @@ export function whyUnavailable(
     UNAVAILABLE[unit.status] ??
     (unit.storeId === storeId ? null : "in another store")
   )
-}
-
-function unavailable(
-  unit: StoredUnit,
-  take: { storeId: string; action: string }
-): string {
-  const why = whyUnavailable(unit, take.storeId) ?? "in another store"
-  return `unit ${unit.code} can't be ${take.action}: ${why}`
 }
