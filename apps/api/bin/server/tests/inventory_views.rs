@@ -15,7 +15,7 @@ use time::Month;
 
 mod support;
 
-use support::catalog::expect;
+use support::catalog::{expect, id_of, post};
 use support::inventory::{
     app_at, entry_body, post_entry, product_variant, put, receive, stores, utc, write_off,
     write_off_body,
@@ -283,4 +283,56 @@ async fn the_overview_pages_through_every_variant_once(pool: PgPool) {
     let expected: Vec<String> = (0..31).map(|n| format!("Produto {n:02}")).collect();
     assert_eq!(names, expected);
     assert_eq!(second["next_cursor"], Value::Null);
+}
+
+/// Variations of one product follow the numbers in their labels, like the
+/// product page, and stay together before a longer product name.
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_overview_lists_variations_by_the_number_in_their_label(pool: PgPool) {
+    let app = support::app(pool);
+    let s = stores(&app, "acme").await;
+    let sizes = |name: &str, labels: &[&str]| {
+        let variants: Vec<Value> = labels
+            .iter()
+            .map(|label| json!({ "label": label, "sale_price_cents": 100 }))
+            .collect();
+        json!({ "name": name, "variants": variants })
+    };
+    for body in [
+        sizes("Kaiak Aventura", &["25 ml", "5 ml"]),
+        sizes("Kaiak", &["100 ml", "50 ml"]),
+    ] {
+        let reply = post(&app, &s.shop.owner, "/catalog/products", body).await;
+        let product = expect(&reply, StatusCode::CREATED);
+        for variant in product["variants"].as_array().unwrap() {
+            receive(&app, &s.shop.operator, &s.natal, &id_of(variant), 1).await;
+        }
+    }
+
+    let page = expect(
+        &get(&app, "/stock/overview", &s.shop.seller).await,
+        StatusCode::OK,
+    );
+    let shown: Vec<String> = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            let variant = &item["variant"];
+            format!(
+                "{} {}",
+                variant["product"]["name"].as_str().unwrap(),
+                variant["label"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            "Kaiak 50 ml",
+            "Kaiak 100 ml",
+            "Kaiak Aventura 5 ml",
+            "Kaiak Aventura 25 ml"
+        ]
+    );
 }

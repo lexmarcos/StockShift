@@ -35,7 +35,7 @@ async fn a_product_is_created_with_its_variants_tags_and_barcodes(pool: PgPool) 
     assert_eq!(product["description"], "Amadeirado aromático");
     assert_eq!(product["archived"], false);
     assert_eq!(product["brand"], Value::Null);
-    assert_eq!(labels(&product), [json!("100 ml"), json!("50 ml")]);
+    assert_eq!(labels(&product), [json!("50 ml"), json!("100 ml")]);
     let big = variant(&product, "100 ml");
     assert_eq!(big["barcodes"], json!([EAN_A]));
     assert_eq!(big["weight_grams"], 250);
@@ -54,6 +54,40 @@ async fn a_product_is_created_with_its_variants_tags_and_barcodes(pool: PgPool) 
     )
     .await;
     assert_eq!(expect(&shown, StatusCode::OK), product);
+}
+
+/// By number, not by digit; archived ones last, in the same order.
+#[sqlx::test(migrations = "../../migrations")]
+async fn variations_are_listed_by_the_number_in_their_label(pool: PgPool) {
+    let app = support::app(pool);
+    let ana = owner_only(&app, "acme").await;
+    let sizes = ["100 ml", "7,5 ml", "1000 ml", "50 ml", "Refil", "9 ml"];
+    let body = json!({
+        "name": "Kaiak",
+        "variants": sizes.map(|label| json!({ "label": label, "sale_price_cents": 100 })),
+    });
+    let product = expect(
+        &post(&app, &ana, "/catalog/products", body).await,
+        StatusCode::CREATED,
+    );
+    assert_eq!(
+        labels(&product),
+        ["7,5 ml", "9 ml", "50 ml", "100 ml", "1000 ml", "Refil"].map(|label| json!(label))
+    );
+
+    for label in ["100 ml", "9 ml"] {
+        let path = format!(
+            "/catalog/variants/{}/archive",
+            id_of(variant(&product, label))
+        );
+        assert_eq!(act(&app, &ana, &path).await.status, StatusCode::OK);
+    }
+    let path = format!("/catalog/products/{}", id_of(&product));
+    let shown = expect(&get(&app, &path, &ana).await, StatusCode::OK);
+    assert_eq!(
+        labels(&shown),
+        ["7,5 ml", "50 ml", "1000 ml", "Refil", "9 ml", "100 ml"].map(|label| json!(label))
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]

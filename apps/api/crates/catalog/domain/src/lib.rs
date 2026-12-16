@@ -5,6 +5,7 @@
 //! Postgres (a test in the catalog module checks it against the database).
 
 mod gtin;
+mod label_order;
 mod net_content;
 mod photo;
 mod tags;
@@ -12,6 +13,7 @@ mod text;
 mod variants;
 
 pub use gtin::Gtin;
+pub use label_order::label_sort_key;
 pub use net_content::{MAX_NET_CONTENT, NetContent, NetUnit};
 pub use photo::{ImageFormat, MAX_PHOTO_BYTES, MAX_PHOTO_SIDE, MAX_PHOTOS_PER_PRODUCT, PhotoFacts};
 pub use tags::{MAX_TAGS_PER_PRODUCT, parse_tag_names};

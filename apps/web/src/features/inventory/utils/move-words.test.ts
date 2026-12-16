@@ -54,4 +54,13 @@ describe("groupByVariant", () => {
       "Z2222222",
     ])
   })
+
+  it("puts 50 ml before 100 ml, like the API's lists", () => {
+    const groups = groupByVariant([
+      line("A4444444", "v100", "Kaiak", "100 ml"),
+      line("B3333333", "v50", "Kaiak", "50 ml"),
+    ])
+
+    expect(groups.map((g) => g.variant.id)).toEqual(["v50", "v100"])
+  })
 })

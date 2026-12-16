@@ -37,7 +37,8 @@ pub struct VariantFacts {
     /// The catalog's (default) sale price.
     pub sale_price_cents: i64,
     /// Listing order: product name (case- and accent-insensitive), then
-    /// label. Compare as strings; tie-break on the id.
+    /// label by its numbers ("50 ml" before "100 ml", `label_sort_key`).
+    /// Compare as strings; tie-break on the id.
     pub sort_key: String,
 }
 

@@ -341,7 +341,9 @@ export class InventoryStockRoutes {
       .toSorted((a, b) =>
         limit === null
           ? foldText(rowText(a.variant)).localeCompare(
-              foldText(rowText(b.variant))
+              foldText(rowText(b.variant)),
+              "pt-BR",
+              { numeric: true }
             )
           : byExpiry(a.next_expiry, b.next_expiry)
       )

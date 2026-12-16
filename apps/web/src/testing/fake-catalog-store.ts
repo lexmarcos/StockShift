@@ -67,16 +67,19 @@ function byName<T extends NamedRef>(items: readonly T[]): T[] {
   )
 }
 
-/** `lower(label) NULLS FIRST, label` as one comparable string. */
-function labelKey(variant: Variant): string {
-  const label = variant.label
-  return label == null ? "" : `\u0001${label.toLowerCase()}\u0000${label}`
-}
+/** The API's `label_sort_key`: numbers in a label compare by value. */
+const labelCollator = new Intl.Collator("pt-BR", {
+  numeric: true,
+  sensitivity: "base",
+})
 
-/** `ORDER BY v.archived, lower(v.label) NULLS FIRST, v.label, v.id`. */
+/** Active first, then unlabelled, then by label ("50 ml" before "100 ml"). */
 function variantOrder(a: Variant, b: Variant): number {
   if (a.archived !== b.archived) return a.archived ? 1 : -1
-  return byKeyThenId([labelKey(a), a.id], [labelKey(b), b.id])
+  return (
+    labelCollator.compare(a.label ?? "", b.label ?? "") ||
+    byKeyThenId([a.label ?? "", a.id], [b.label ?? "", b.id])
+  )
 }
 
 export class CatalogStore {

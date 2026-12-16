@@ -1,5 +1,6 @@
 //! variants and their sale-price history (written by a trigger, migration 0010).
 
+use catalog_domain::label_sort_key;
 use kernel::TenantId;
 use sqlx::PgConnection;
 use time::OffsetDateTime;
@@ -92,33 +93,43 @@ type VariantRow = (
     i64,
     bool,
     Vec<String>,
+    Option<String>,
 );
 
 /// (product id, variant) for the given products, or for one variant
-/// (`only`); active first, then by label.
+/// (`only`); active first, then unlabeled, then by label with its numbers
+/// in order ("50 ml" before "100 ml", as in the stock listings' `sort_key`).
 async fn fetch(
     conn: &mut PgConnection,
     product_ids: &[Uuid],
     only: Option<Uuid>,
 ) -> Catalog<Vec<(Uuid, VariantView)>> {
-    let rows: Vec<VariantRow> = sqlx::query_as(
+    let mut rows: Vec<VariantRow> = sqlx::query_as(
         "SELECT v.id, v.product_id, v.label, v.weight_grams, v.sale_price_cents, v.archived,
-                coalesce(array_agg(b.code ORDER BY b.code) FILTER (WHERE b.code IS NOT NULL), '{}')
+                coalesce(array_agg(b.code ORDER BY b.code) FILTER (WHERE b.code IS NOT NULL), '{}'),
+                catalog_fold(v.label)
          FROM variants v
          LEFT JOIN variant_barcodes b ON b.tenant_id = v.tenant_id AND b.variant_id = v.id
          WHERE v.product_id = ANY($1) OR v.id = $2
-         GROUP BY v.id
-         ORDER BY v.archived, lower(v.label) NULLS FIRST, v.label, v.id",
+         GROUP BY v.id",
     )
     .bind(product_ids)
     .bind(only)
     .fetch_all(conn)
     .await?;
+    rows.sort_by_cached_key(listing_key);
     Ok(rows.into_iter().map(variant_from_row).collect())
 }
 
+/// Archived last; `None` (no label) before any label; the id settles ties.
+fn listing_key(row: &VariantRow) -> (bool, Option<String>, Option<String>, Uuid) {
+    let (id, _, label, _, _, archived, _, label_key) = row;
+    let order = label_key.as_deref().map(label_sort_key);
+    (*archived, order, label.clone(), *id)
+}
+
 fn variant_from_row(row: VariantRow) -> (Uuid, VariantView) {
-    let (id, product_id, label, weight_grams, sale_price_cents, archived, barcodes) = row;
+    let (id, product_id, label, weight_grams, sale_price_cents, archived, barcodes, _) = row;
     let view = VariantView {
         id,
         label,

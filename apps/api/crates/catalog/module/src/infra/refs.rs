@@ -1,6 +1,7 @@
 //! Variant references for other modules (inventory): names, default price,
 //! sort key, the variants a search text matches, and a product's variants.
 
+use catalog_domain::label_sort_key;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -38,7 +39,9 @@ struct FactsRow {
     product_name: String,
     brand_id: Option<Uuid>,
     brand_name: Option<String>,
-    sort_key: String,
+    name_key: String,
+    /// The label folded like `name_key`; null without one.
+    label_key: Option<String>,
 }
 
 /// Visible variants among `ids` (archived included), in no particular order.
@@ -46,7 +49,7 @@ pub(crate) async fn facts(conn: &mut PgConnection, ids: &[Uuid]) -> Catalog<Vec<
     let rows: Vec<FactsRow> = sqlx::query_as(
         "SELECT v.id, v.label, v.sale_price_cents, p.id AS product_id, p.name AS product_name,
                 b.id AS brand_id, b.name AS brand_name,
-                p.name_key || chr(31) || coalesce(catalog_fold(v.label), '') AS sort_key
+                p.name_key, catalog_fold(v.label) AS label_key
          FROM variants v
          JOIN products p ON p.tenant_id = v.tenant_id AND p.id = v.product_id
          LEFT JOIN brands b ON b.tenant_id = p.tenant_id AND b.id = p.brand_id
@@ -58,7 +61,15 @@ pub(crate) async fn facts(conn: &mut PgConnection, ids: &[Uuid]) -> Catalog<Vec<
     Ok(rows.into_iter().map(facts_from_row).collect())
 }
 
+/// Product name, then label by its numbers. U+001F sorts before any text, so
+/// "Kaiak" and all its variations come before "Kaiak Aventura".
+fn sort_key(name_key: &str, label_key: Option<&str>) -> String {
+    let label = label_sort_key(label_key.unwrap_or_default());
+    format!("{name_key}\u{1f}{label}")
+}
+
 fn facts_from_row(row: FactsRow) -> VariantFacts {
+    let sort_key = sort_key(&row.name_key, row.label_key.as_deref());
     let product = ProductRef {
         id: row.product_id,
         name: row.product_name,
@@ -71,7 +82,7 @@ fn facts_from_row(row: FactsRow) -> VariantFacts {
             product,
         },
         sale_price_cents: row.sale_price_cents,
-        sort_key: row.sort_key,
+        sort_key,
     }
 }
 
