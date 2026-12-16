@@ -89,8 +89,9 @@ const SAYS_NOTHING_OF_THE_FIRST = new Set([401, 403, 408, 429])
  */
 export function linkMayExist(error: unknown, retry: boolean): boolean {
   if (linksNotConfigured(error)) return false
-  if (retry && error instanceof ApiError)
-    return error.status >= 500 || SAYS_NOTHING_OF_THE_FIRST.has(error.status)
+  // No answer, or anything that went wrong reading it.
+  if (!(error instanceof ApiError)) return true
+  if (retry && SAYS_NOTHING_OF_THE_FIRST.has(error.status)) return true
   return outcomeUnknown(error)
 }
 

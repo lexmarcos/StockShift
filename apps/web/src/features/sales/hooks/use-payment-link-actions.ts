@@ -14,6 +14,7 @@ import {
 import {
   linkErrorMessage,
   linkMovedOn,
+  linksNotConfigured,
   unsoldWords,
 } from "../utils/describe-payment-link-error"
 import { linkStage, type LinkStage } from "../utils/payment-link-words"
@@ -39,7 +40,9 @@ const UNCERTAIN =
   "Não deu para confirmar se ficou registrado. Tente de novo: não se repete."
 
 function failureWords(error: unknown): string {
-  return outcomeUnknown(error) ? UNCERTAIN : linkErrorMessage(error)
+  return outcomeUnknown(error) && !linksNotConfigured(error)
+    ? UNCERTAIN
+    : linkErrorMessage(error)
 }
 
 /** What she hears when an answer was taken; null when the page says it all. */

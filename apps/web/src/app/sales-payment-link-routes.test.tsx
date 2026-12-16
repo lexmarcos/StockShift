@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import { beforeAll, describe, expect, it } from "vitest"
 
 import { shownBrl } from "@/testing/catalog-fixtures"
@@ -213,6 +213,19 @@ describe("the address", () => {
     expect(dialog).not.toHaveTextContent("ainda consegue pagar")
   })
 
+  it("can't be asked for with links off: says so, not that it may have worked", async () => {
+    const { session } = linkSession({ url: null })
+    session.sales.links.enabled = false
+    const app = openLink(session)
+
+    await press(app, "Tentar gerar de novo")
+
+    expect(
+      await screen.findByText(/^Cobrar por link não está ligado/)
+    ).toBeVisible()
+    expect(screen.queryByText(/^Não deu para confirmar/)).toBeNull()
+  })
+
   it("of another site is never shown nor sent", async () => {
     const { session } = linkSession({ url: "https://evil.example/pay" })
     openLink(session)
@@ -255,9 +268,12 @@ describe("a link past its deadline", () => {
   })
 
   it("turns so on a page left open, before the API answers again", async () => {
-    const { session } = linkSession({ hoursLeft: 1.5 / 3600 })
-    openLink(session)
+    const { session, link } = linkSession()
+    const app = openLink(session)
     expect(await state("Esperando o pagamento")).toBeVisible()
+    // Its 24 h end in a moment; from then on the API stays silent.
+    link.createdAt = Date.now() + 400 - 24 * 3_600_000
+    await act(() => app.queryClient.invalidateQueries({ queryKey: ["sales"] }))
     session.sales.hold("paymentLink")
 
     expect(await state("O link venceu")).toBeVisible()

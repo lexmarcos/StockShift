@@ -149,6 +149,7 @@ describe("the draft around a link request", () => {
   it("stays on the same key while the link may exist", () => {
     for (const error of [
       new NetworkError("/payment-links", null),
+      new TypeError("something broke reading the answer"),
       api(500),
       api(503, "busy"),
       new UnexpectedResponseError("/payment-links", new ZodError([])),

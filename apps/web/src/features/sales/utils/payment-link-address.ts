@@ -6,8 +6,13 @@ const MAX_ADDRESS_CHARS = 2048
 const INFINITEPAY_HOST =
   /^(?:[a-z0-9-]+\.)*(?:infinitepay\.com\.br|infinitepay\.io)$/
 
+// Not `URL.canParse`: iPhones before iOS 17 don't have it.
 function parsed(raw: string): URL | null {
-  return URL.canParse(raw) ? new URL(raw) : null
+  try {
+    return new URL(raw)
+  } catch {
+    return null
+  }
 }
 
 /**
