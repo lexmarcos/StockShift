@@ -141,12 +141,14 @@ async fn returns_are_limited_per_client_ip(pool: PgPool) {
     let charge = new_charge(&app, &x.shop.seller, &x.natal, 5000).await;
     let real = return_body(charge["order_ref"].as_str().unwrap());
     let unknown = return_body("ss-2222222222222222222");
-    let mut malformed = unknown.clone();
-    malformed["aut"] = json!("");
+    let bad_ref = return_body("not-a-ref");
+    let mut bad_aut = unknown.clone();
+    bad_aut["aut"] = json!("");
     for n in 0..CHARGE_RETURNS_PER_IP {
-        let (body, status) = match n % 2 {
+        let (body, status) = match n % 3 {
             0 => (&unknown, StatusCode::NO_CONTENT),
-            _ => (&malformed, StatusCode::UNPROCESSABLE_ENTITY),
+            1 => (&bad_ref, StatusCode::UNPROCESSABLE_ENTITY),
+            _ => (&bad_aut, StatusCode::UNPROCESSABLE_ENTITY),
         };
         let reply = return_from(&app, "198.51.100.9", body).await;
         assert_eq!(reply.status, status, "{n}: {}", reply.body);
