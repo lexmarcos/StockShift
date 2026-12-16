@@ -1,11 +1,14 @@
 //! Sales rules with no I/O: money arithmetic of a sale (subtotal, discount,
 //! total, payments, refunds, profit), payment methods, the sale status,
-//! what a valid customer is, and fiado (installment plans, late days, how a
-//! customer's payment settles their installments). Each rule is at least as
-//! strict as the matching table CHECK or trigger (migrations 0020–0024);
+//! what a valid customer is, fiado (installment plans, late days, how a
+//! customer's payment settles their installments) and card charges made in
+//! InfinitePay's app. Each rule is at least as strict as the matching table
+//! CHECK or trigger (migrations 0020–0025);
 //! tests in the sales module run these values through the database.
 
 mod allocation;
+mod card_charge;
+mod charge_return;
 mod customer;
 mod installments;
 mod money;
@@ -13,6 +16,11 @@ mod payment;
 mod status;
 
 pub use allocation::{DueOrder, allocate};
+pub use card_charge::{
+    ChargeChangeRefused, ChargeStatus, ChargeTerms, MAX_CHARGE_INSTALLMENTS, MIN_CHARGE_CENTS,
+    check_charge_fits,
+};
+pub use charge_return::{ORDER_REF_ENTROPY_BYTES, OrderRef, ReturnCodes};
 pub use customer::{CustomerName, MAX_CUSTOMER_NAME_CHARS, Phone, parse_note};
 pub use installments::{
     Installment, InstallmentTerms, MAX_FIRST_DUE_MONTHS, MAX_INSTALLMENTS, RawTerms, days_late,
@@ -26,6 +34,7 @@ pub use payment::{
 pub use status::{SaleAlreadyCancelled, SaleStatus};
 
 use catalog_domain::CatalogRuleError;
+use uuid::Uuid;
 
 /// Every sales input rule violation. Messages name the field, the expected
 /// shape and the offending value.
@@ -94,6 +103,44 @@ pub enum SalesRuleError {
     PaymentsMismatch { paid: i64, total: i64 },
     #[error("refunds add up to {refunded} cents but {received} cents were received")]
     RefundsMismatch { refunded: i64, received: i64 },
+    #[error("method {0:?} can't be charged, expected debit_card or credit_card")]
+    ChargeMethod(String),
+    #[error("installments must be 1..{most} for {method}, got {value}")]
+    ChargeInstallments {
+        method: &'static str,
+        most: u8,
+        value: i64,
+    },
+    #[error(
+        "amount_cents must be >= {least} (at least {MIN_CHARGE_CENTS} per installment, \
+         {installments} asked), got {value}"
+    )]
+    ChargeAmount {
+        installments: u8,
+        least: i64,
+        value: i64,
+    },
+    #[error("{field}[{index}].charge_id only goes with a debit_card or credit_card payment")]
+    ChargeOnOtherRow { field: &'static str, index: usize },
+    #[error("payments[{index}].charge_id {charge} is already on another row")]
+    ChargeTwice { index: usize, charge: Uuid },
+    #[error("payments[{index}] is {row}, but card charge {charge} was {charged}")]
+    ChargeMismatch {
+        index: usize,
+        charge: Uuid,
+        charged: String,
+        row: String,
+    },
+    // The public return's input: no message repeats what was sent.
+    #[error("order_ref is malformed: expected a reference made by POST /card-charges")]
+    OrderRef,
+    #[error("aut is malformed: expected 1..20 letters or digits")]
+    ReturnAut,
+    #[error(
+        "card_brand is malformed: expected 1..30 letters, digits, spaces, hyphens or \
+         underscores, or null"
+    )]
+    ReturnBrand,
     #[error("amounts overflow: {0}")]
     Overflow(String),
 }

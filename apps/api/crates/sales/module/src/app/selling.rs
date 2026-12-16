@@ -6,7 +6,8 @@
 //!
 //! Order: the units are locked first (in code order, by inventory), so a
 //! repeat of a request still in flight waits for it on the same units and
-//! then finds its sale by key; then the totals, the sale row (ON CONFLICT
+//! then finds its sale by key; then the card charges it is paid with are
+//! locked and checked (`charge_use`), the totals, the sale row (ON CONFLICT
 //! DO NOTHING on the key), the sell change (the unit guard refuses what
 //! can't be sold, inventory names the unit), the lines and the payments.
 //! The database checks it all adds up at commit.
@@ -21,6 +22,7 @@ use sales_domain::{
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::charge_use::take_charges;
 use super::error::{Sales, SalesError};
 use super::sale_read::sale_view;
 use super::views::Sale;
@@ -65,6 +67,7 @@ pub(crate) async fn create_sale(
     }
     require_customer(&mut tx, input.customer_id).await?;
     check_fiado_terms(&mut tx, &checked.payments, input.customer_id, sold_at).await?;
+    take_charges(&mut tx, input.store_id, &checked.payments).await?;
     let totals = SaleTotals::compute(units.units().iter().map(|u| u.price), input.discount)?;
     settle_payments(totals.total, &checked.payments)?;
     let header = SaleHeader {

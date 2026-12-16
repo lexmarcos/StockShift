@@ -8,3 +8,6 @@ pub mod http;
 mod infra;
 
 pub use app::SalesDeps;
+pub use app::charge_returns::{
+    CHARGE_RETURN_RETENTION, CHARGE_RETURN_WINDOW, CHARGE_RETURNS_PER_IP, prune_charge_returns,
+};

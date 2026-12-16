@@ -1,6 +1,6 @@
 //! The sales error type and its mapping to HTTP.
 //!
-//! Rules live in the database (migrations 0020–0024) and come back as
+//! Rules live in the database (migrations 0020–0025) and come back as
 //! SQLSTATEs or constraint names; they are mapped here. `sales-domain` gives
 //! field-level 422s on input before anything is written.
 
@@ -11,6 +11,8 @@ use platform::cursor::InvalidCursor;
 use platform::db::DbError;
 use platform::http::AppError;
 use sales_domain::SalesRuleError;
+
+use super::charge_returns::CHARGE_RETURN_WINDOW;
 
 /// Sale already cancelled, refund without cancellation, a line not sold.
 const SALE_STATE: &str = "SSSAL";
@@ -24,6 +26,10 @@ const UNIT_TRANSITION: &str = "SSUNT";
 const FIADO_RULE: &str = "SSFIA";
 /// A customer payment more than what they owe (names both).
 const OVERPAYMENT: &str = "SSPAY";
+/// A card charge's change refused, or one that can't pay a sale.
+const CHARGE_STATE: &str = "SSCHG";
+/// A charge that already paid a sale (the sale checks it first, locked).
+const CHARGE_KEY: &str = "sale_payments_charge_key";
 /// A second fiado row on one sale (the domain refuses it first).
 const ONE_FIADO_KEY: &str = "sale_payments_one_fiado_key";
 const UNIQUE_VIOLATION: &str = "23505";
@@ -42,11 +48,17 @@ pub(crate) enum SalesError {
     Invalid(String),
     #[error("phone {0} already belongs to another customer; search by it to find them")]
     PhoneTaken(String),
-    /// SSSAL / SSCUS / SSUNT / a stock change refused: the RAISE names the row.
+    /// SSSAL / SSCUS / SSUNT / SSCHG / a stock change refused: the RAISE names the row.
     #[error("{0}")]
     StateConflict(String),
     #[error("unit {code} can't be sold: {why}")]
     Unavailable { code: String, why: String },
+    #[error("card charge {charge} can't pay this sale: {why}")]
+    ChargeUnavailable { charge: uuid::Uuid, why: String },
+    #[error("too many card charge returns from this address")]
+    TooManyReturns,
+    #[error("OS random source failed: {0}")]
+    Entropy(String),
     #[error("idempotency key {0} was already used by another request")]
     KeyReused(uuid::Uuid),
     #[error(transparent)]
@@ -88,9 +100,14 @@ impl From<DbError> for SalesError {
         if db.constraint() == Some(ONE_FIADO_KEY) {
             return Self::Invalid("a sale takes at most one fiado payment row".to_owned());
         }
+        if db.constraint() == Some(CHARGE_KEY) {
+            return Self::StateConflict(
+                "a card charge of this sale already paid another".to_owned(),
+            );
+        }
         match db.code().as_deref() {
             Some(SALE_SUMS | FIADO_RULE | OVERPAYMENT) => Self::Invalid(db.message().to_owned()),
-            Some(SALE_STATE | CUSTOMER_ARCHIVED | UNIT_TRANSITION) => {
+            Some(SALE_STATE | CUSTOMER_ARCHIVED | UNIT_TRANSITION | CHARGE_STATE) => {
                 Self::StateConflict(db.message().to_owned())
             }
             _ => Self::Db(error),
@@ -146,7 +163,12 @@ impl From<SalesError> for AppError {
             SalesError::PhoneTaken(_)
             | SalesError::StateConflict(_)
             | SalesError::Unavailable { .. }
+            | SalesError::ChargeUnavailable { .. }
             | SalesError::KeyReused(_) => Self::Conflict(error.to_string()),
+            SalesError::TooManyReturns => Self::TooManyRequests {
+                retry_after_secs: CHARGE_RETURN_WINDOW.as_secs(),
+            },
+            SalesError::Entropy(_) => Self::Internal(error.to_string()),
             SalesError::Db(db) => Self::Internal(db.to_string()),
         }
     }

@@ -425,6 +425,57 @@ api GET 200 "/customers/$CUSTOMER_ID/account" "$SIGNUP_JAR" | jq -e '.balance_ce
   || fail "the customer still owes after the sale was cancelled"
 echo "ok   cancel: 29,90 + 50,00 received refunded, installments voided, nothing owed"
 
+# --- card charge: created, returned by a browser with no session, approved, pays one sale ---
+CHARGE_BODY="{\"store_id\":\"$STORE_ID\",\"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\",
+  \"method\":\"credit_card\",\"amount_cents\":14990,\"installments\":3}"
+CHARGE="$(api POST 201 /card-charges "$SIGNUP_JAR" "$CHARGE_BODY")"
+CHARGE_ID="$(jq -r .id <<<"$CHARGE")"
+CHARGE_REF="$(jq -r .order_ref <<<"$CHARGE")"
+[[ "$CHARGE_REF" =~ ^ss-[2-9a-kmnp-z]{19}$ ]] || fail "the charge has no order_ref of our shape"
+[[ "$(api POST 200 /card-charges "$SIGNUP_JAR" "$CHARGE_BODY" | jq -r .order_ref)" == "$CHARGE_REF" ]] \
+  || fail "repeating the charge's idempotency key did not return the same charge"
+CHARGE_NSU="$(cat /proc/sys/kernel/random/uuid)"
+CHARGE_AUT="VERIFY$RANDOM$RANDOM"
+NO_JAR=/dev/null # Safari's return: our origin, no cookie
+charge_return() { # <order_ref> <aut>; prints the JSON body
+  printf '{"order_ref":"%s","nsu":"%s","aut":"%s","card_brand":"visa"}' "$1" "$CHARGE_NSU" "$2"
+}
+write 204 /card-charge-returns "$NO_JAR" "$(charge_return "$CHARGE_REF" "$CHARGE_AUT")"
+write 204 /card-charge-returns "$NO_JAR" "$(charge_return "$CHARGE_REF" "AGAIN1")"
+write 204 /card-charge-returns "$NO_JAR" "$(charge_return "ss-2222222222222222222" "$CHARGE_AUT")"
+write 422 /card-charge-returns "$NO_JAR" "$(charge_return "$CHARGE_REF" "$CHARGE_AUT;")"
+api GET 200 "/card-charges/$CHARGE_ID" "$SIGNUP_JAR" \
+  | jq -e --arg nsu "$CHARGE_NSU" --arg aut "$CHARGE_AUT" '.status == "open" and .codes.nsu == $nsu
+      and .codes.aut == $aut and .codes.card_brand == "visa" and .sale_id == null' >/dev/null \
+  || fail "the charge does not show the first return's codes, still open"
+echo "ok   card charge: public return without a session keeps the first codes; unknown ref -> the same 204; still open"
+charge_sale() { # prints a sale body for the unit, paid with the charge
+  printf '{"store_id":"%s","idempotency_key":"%s","unit_codes":["%s"],"payments":[{"method":"credit_card","amount_cents":14990,"charge_id":"%s"}]}' \
+    "$STORE_ID" "$(cat /proc/sys/kernel/random/uuid)" "$1" "$CHARGE_ID"
+}
+api POST 409 /sales "$SIGNUP_JAR" "$(charge_sale "${UNIT_CODES[0]}")" \
+  | jq -e --arg id "$CHARGE_ID" '.detail == "card charge \($id) can\u0027t pay this sale: it wasn\u0027t approved yet"' >/dev/null \
+  || fail "a charge nobody approved paid a sale"
+api POST 200 "/card-charges/$CHARGE_ID/approve" "$SIGNUP_JAR" | jq -e '.status == "approved"' >/dev/null \
+  || fail "the charge was not approved"
+api GET 200 "/card-charges?store_id=$STORE_ID&unused=true" "$SIGNUP_JAR" \
+  | jq -e --arg id "$CHARGE_ID" '[.items[].id] == [$id]' >/dev/null \
+  || fail "the approved charge is not listed as money without a sale"
+CHARGE_SALE="$(api POST 201 /sales "$SIGNUP_JAR" "$(charge_sale "${UNIT_CODES[0]}")")"
+CHARGE_SALE_ID="$(jq -r .id <<<"$CHARGE_SALE")"
+jq -e --arg id "$CHARGE_ID" --arg aut "$CHARGE_AUT" '.payments[0].charge.id == $id
+    and .payments[0].charge.aut == $aut and .payments[0].charge.installments == 3' <<<"$CHARGE_SALE" >/dev/null \
+  || fail "the sale's payment does not show its card charge"
+api POST 409 /sales "$SIGNUP_JAR" "$(charge_sale "${MOVE_CODES[1]}")" \
+  | jq -e --arg sale "$CHARGE_SALE_ID" '.detail | endswith("it already paid sale \($sale)")' >/dev/null \
+  || fail "one charge paid two sales"
+api POST 409 "/card-charges/$CHARGE_ID/refund" "$SIGNUP_JAR" \
+  | jq -e --arg sale "$CHARGE_SALE_ID" '.detail | endswith("it paid sale \($sale)")' >/dev/null \
+  || fail "a charge that paid a sale was marked refunded"
+api GET 200 "/card-charges?store_id=$STORE_ID&unused=true" "$SIGNUP_JAR" | jq -e '.items == []' >/dev/null \
+  || fail "a charge that paid a sale is still listed as unused"
+echo "ok   card charge: approved, pays one sale (a second, and a refund -> 409), no longer in the unused list"
+
 status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.test' \
   -H 'Content-Type: application/json' -d '{}' "$BASE_URL/auth/login")"
 [[ "$status" == 403 ]] || fail "cross-origin POST /auth/login returned $status, expected 403"
@@ -467,6 +518,8 @@ wait "$SERVER_PID" || fail "server exited with status $? after SIGINT"
 SERVER_PID=""
 jq -e 'select(.fields.message? == "pruned old auth attempts")' "$LOG_FILE" >/dev/null \
   || fail "no startup run of the attempt pruning task in the log"
+jq -e 'select(.fields.message? == "pruned old card charge returns")' "$LOG_FILE" >/dev/null \
+  || fail "the pruning task did not prune card charge returns"
 jq -e 'select(.fields.message? == "attempt pruning stopped")' "$LOG_FILE" >/dev/null \
   || fail "attempt pruning task did not stop on shutdown"
 echo "ok   attempt pruning ran at startup and stopped on shutdown"
@@ -489,6 +542,10 @@ grep -qF -e "$PASSWORD" -e "$NEW_PASSWORD" -e "$TOKEN" -e "$OTHER_TOKEN" -e "$NE
   -e "$PEER_TEMP_PASSWORD" -e "$PEER_PASSWORD" \
   "$LOG_FILE" && fail "server log contains a password (temporary ones included) or a session token"
 echo "ok   no password, temporary password or session token in the logs"
+
+grep -qF -e "$CHARGE_REF" -e "$CHARGE_NSU" -e "$CHARGE_AUT" "$LOG_FILE" \
+  && fail "server log contains a card charge's reference or codes"
+echo "ok   no card charge reference or code in the logs"
 
 rm -f "$LOG_FILE" # kept only on failure, for diagnosis
 echo "verify: all checks passed"

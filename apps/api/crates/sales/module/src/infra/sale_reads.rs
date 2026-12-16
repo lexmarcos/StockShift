@@ -117,17 +117,40 @@ pub(crate) async fn lines(conn: &mut PgConnection, sale: Uuid) -> Sales<Vec<Line
     Ok(rows)
 }
 
-/// (method, amount) of the payments (`refunds` false) or refunds, in order.
-pub(crate) async fn money_rows(
-    conn: &mut PgConnection,
-    sale: Uuid,
-    refunds: bool,
-) -> Sales<Vec<(String, i64)>> {
-    let sql = if refunds {
-        "SELECT method, amount_cents FROM sale_refunds WHERE sale_id = $1 ORDER BY position"
-    } else {
-        "SELECT method, amount_cents FROM sale_payments WHERE sale_id = $1 ORDER BY position"
-    };
-    let rows = sqlx::query_as(sql).bind(sale).fetch_all(conn).await?;
+/// A payment, with the card charge it was made with, if any (0025).
+#[derive(sqlx::FromRow)]
+pub(crate) struct PaymentRow {
+    pub method: String,
+    pub amount_cents: i64,
+    pub charge_id: Option<Uuid>,
+    /// The charge's, like the codes: `None` without one.
+    pub installments: Option<i16>,
+    pub nsu: Option<Uuid>,
+    pub aut: Option<String>,
+    pub card_brand: Option<String>,
+}
+
+/// The sale's payments, in order.
+pub(crate) async fn payments(conn: &mut PgConnection, sale: Uuid) -> Sales<Vec<PaymentRow>> {
+    let rows = sqlx::query_as(
+        "SELECT p.method, p.amount_cents, p.charge_id, c.installments, c.nsu, c.aut, c.card_brand
+         FROM sale_payments p
+         LEFT JOIN card_charges c ON c.tenant_id = p.tenant_id AND c.id = p.charge_id
+         WHERE p.sale_id = $1 ORDER BY p.position",
+    )
+    .bind(sale)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows)
+}
+
+/// (method, amount) of the cancelled sale's refunds, in order.
+pub(crate) async fn refunds(conn: &mut PgConnection, sale: Uuid) -> Sales<Vec<(String, i64)>> {
+    let rows = sqlx::query_as(
+        "SELECT method, amount_cents FROM sale_refunds WHERE sale_id = $1 ORDER BY position",
+    )
+    .bind(sale)
+    .fetch_all(conn)
+    .await?;
     Ok(rows)
 }

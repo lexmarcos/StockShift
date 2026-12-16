@@ -13,14 +13,16 @@ use sales_domain::{PaymentMethod, SaleStatus, profit_cents};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::charge_views::PaymentCharge;
 use super::customer_views::CustomerRef;
 use super::error::{Sales, SalesError};
 use super::fiado_read::{fiado_summary, sale_fiado};
 use super::views::{
-    Cancellation, PaymentView, Sale, SaleLine, SalePage, SaleStatusView, SaleSummary,
+    Cancellation, PaymentMethodView, PaymentView, Sale, SaleLine, SalePage, SalePaymentView,
+    SaleStatusView, SaleSummary,
 };
 use super::{PAGE_SIZE, ReadProof, SalesDeps, begin};
-use crate::infra::sale_reads::{self, HeaderRow, LineRow, SaleFilter};
+use crate::infra::sale_reads::{self, HeaderRow, LineRow, PaymentRow, SaleFilter};
 
 pub(crate) async fn show_sale(deps: &SalesDeps, proof: &ReadProof, id: Uuid) -> Sales<Sale> {
     let mut tx = begin(deps, proof.context()).await?;
@@ -37,8 +39,8 @@ pub(crate) async fn sale_view(tx: &mut TenantTx, id: Uuid, at: OffsetDateTime) -
         .ok_or_else(|| SalesError::not_found("sale", id))?;
     let fiado = sale_fiado(tx, (id, header.fiado_cents), at).await?;
     let rows = sale_reads::lines(tx.conn(), id).await?;
-    let payments = money_views(sale_reads::money_rows(tx.conn(), id, false).await?)?;
-    let refunds = money_views(sale_reads::money_rows(tx.conn(), id, true).await?)?;
+    let payments = payment_views(sale_reads::payments(tx.conn(), id).await?)?;
+    let refunds = refund_views(sale_reads::refunds(tx.conn(), id).await?)?;
     let sight = CostSight::of(tx.auth());
     let (cost, lines) = line_views(tx, rows, sight).await?;
     let total = money(header.total_cents)?;
@@ -167,17 +169,42 @@ fn cancellation(rest: &HeaderRest, refunds: Vec<PaymentView>) -> Option<Cancella
     })
 }
 
-fn money_views(rows: Vec<(String, i64)>) -> Sales<Vec<PaymentView>> {
+fn payment_views(rows: Vec<PaymentRow>) -> Sales<Vec<SalePaymentView>> {
+    rows.into_iter()
+        .map(|row| {
+            let charge = row
+                .charge_id
+                .zip(row.installments)
+                .map(|(id, installments)| PaymentCharge {
+                    id,
+                    installments,
+                    nsu: row.nsu,
+                    aut: row.aut,
+                    card_brand: row.card_brand,
+                });
+            Ok(SalePaymentView {
+                method: method_view(&row.method)?,
+                amount_cents: row.amount_cents,
+                charge,
+            })
+        })
+        .collect()
+}
+
+fn refund_views(rows: Vec<(String, i64)>) -> Sales<Vec<PaymentView>> {
     rows.into_iter()
         .map(|(method, amount_cents)| {
-            let method =
-                PaymentMethod::parse(&method).ok_or_else(|| corrupt("payment method", &method))?;
             Ok(PaymentView {
-                method: method.into(),
+                method: method_view(&method)?,
                 amount_cents,
             })
         })
         .collect()
+}
+
+fn method_view(method: &str) -> Sales<PaymentMethodView> {
+    let method = PaymentMethod::parse(method).ok_or_else(|| corrupt("payment method", method))?;
+    Ok(method.into())
 }
 
 fn money(cents: i64) -> Sales<kernel::Money> {
@@ -226,6 +253,6 @@ pub(crate) async fn list_sales(
     Ok(SalePage { items, next_cursor })
 }
 
-fn micros(at: time::OffsetDateTime) -> i64 {
+pub(crate) fn micros(at: time::OffsetDateTime) -> i64 {
     i64::try_from(at.unix_timestamp_nanos() / 1_000).unwrap_or(i64::MAX)
 }

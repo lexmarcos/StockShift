@@ -1,13 +1,19 @@
 //! Use cases. Writes take a permission proof (`sales.create`, `sales.cancel`;
-//! recording what a customer pays towards fiado is `sales.create`); reads
+//! recording what a customer pays towards fiado, and card charges, are
+//! `sales.create`); reads
 //! (sales, customers, accounts, the late list) take `sales.create` or
 //! `sales.cancel`. Store scope is never checked
 //! here: the database's store policy limits every statement to the caller's
 //! stores, and Rust only turns "not visible" into a 404. Costs and profit
-//! reach a response only through `platform::auth::cost::CostSight`.
+//! reach a response only through `platform::auth::cost::CostSight`. The one
+//! use case with no proof is InfinitePay's public return (`charge_returns`).
 
 pub(crate) mod accounts;
 pub(crate) mod cancel;
+pub(crate) mod charge_returns;
+pub(crate) mod charge_use;
+pub(crate) mod charge_views;
+pub(crate) mod charges;
 pub(crate) mod customer_views;
 pub(crate) mod customers;
 pub(crate) mod error;
@@ -44,7 +50,8 @@ pub struct SalesDeps {
     pub db: Database,
     /// The sale's instant (`sold_at`): the date expiry is judged on; also
     /// when a customer payment is received and the date installments are
-    /// judged late on.
+    /// judged late on, and a card charge's `created_at` (its return is taken
+    /// for 24 h).
     pub clock: Arc<dyn Clock>,
 }
 
