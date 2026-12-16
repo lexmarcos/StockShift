@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 
 import type { SaleCharges } from "../hooks/use-sale-charges"
 import type { ChangeSaleDraft } from "../hooks/use-sale-draft"
+import { chargeGap } from "../utils/charge-gap"
 import type { SaleDraft } from "../utils/sale-draft"
 import { ChargeGapNotice } from "./charge-gap-notice"
 import { DiscountField } from "./discount-field"
@@ -64,7 +65,8 @@ export function SalePayment(props: {
         }
         rows={draft.payments}
         targetCents={money.total}
-        problem={money.paymentProblem}
+        // The notice below says the same gap, with the ways out.
+        problem={chargeGap(draft) ? null : money.paymentProblem}
         disabled={locked}
         fiado={props.fiado}
         charges={charges.rows}

@@ -215,7 +215,9 @@ describe("a sale the card already paid", () => {
 
     expect(
       await screen.findByText(
-        `Os pagamentos passam do total em ${shownBrl(6990)}. Corrija um valor.`
+        new RegExp(
+          String.raw`^O total da venda é R\$ 0,00, mas o cartão já pagou`
+        )
       )
     ).toBeVisible()
     expect(session.sales.requestsTo("createSale")).toHaveLength(0)

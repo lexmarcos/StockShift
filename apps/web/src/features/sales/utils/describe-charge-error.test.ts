@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { ApiError } from "@/lib/api-client"
 
 import { aboutCharge, paidSaleId } from "./describe-charge-error"
-import { salesErrorMessage } from "./describe-sales-error"
+import { prepareErrorMessage, salesErrorMessage } from "./describe-sales-error"
 
 // The details below are quoted from apps/api: sales-domain `lib.rs`
 // (SalesRuleError) and `card_charge.rs`, `app/charge_use.rs`,
@@ -106,6 +106,16 @@ describe("card charge refusals in pt-BR", () => {
     ],
   ])("%i %s", (status, detail, message) => {
     expect(salesErrorMessage(api(status, detail))).toBe(message)
+  })
+
+  it("speaks of the charge when its key was used before", () => {
+    const reused = api(
+      409,
+      "idempotency key 0193 was already used by another request"
+    )
+    expect(prepareErrorMessage(reused)).toBe(
+      "Não deu para preparar a cobrança. Toque em “Continuar” de novo."
+    )
   })
 
   it("finds the sale a charge paid, whichever way it was refused", () => {

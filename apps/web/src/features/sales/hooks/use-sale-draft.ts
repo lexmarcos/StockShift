@@ -55,8 +55,11 @@ export function useSaleDraft(
   )
   useSavedElsewhere(() => {
     const saved = savedSaleDraft(store, userId)
-    const same = JSON.stringify(saved) === JSON.stringify(latest.current)
-    if (saved && !same) show(saved)
+    if (!saved) return
+    // An empty one may still name the store she was in before switching.
+    const next = startSaleIn(saved, currentStoreId)
+    const same = JSON.stringify(next) === JSON.stringify(latest.current)
+    if (!same) show(next)
   })
   return { draft, change, finish }
 }

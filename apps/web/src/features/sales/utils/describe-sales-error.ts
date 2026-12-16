@@ -159,6 +159,22 @@ export function receiveErrorMessage(error: unknown): string {
   return salesErrorMessage(error)
 }
 
+/**
+ * A refused `POST /card-charges` in pt-BR: like `salesErrorMessage`, but a
+ * reused key (409) speaks of the charge, not of a sale.
+ *
+ * @example prepareErrorMessage(new ApiError(409, "idempotency key k was already used by another request", null)) // "Não deu para preparar a cobrança…"
+ */
+export function prepareErrorMessage(error: unknown): string {
+  if (
+    error instanceof ApiError &&
+    error.status === 409 &&
+    /^idempotency key \S+ was already used/.test(error.detail)
+  )
+    return "Não deu para preparar a cobrança. Toque em “Continuar” de novo."
+  return salesErrorMessage(error)
+}
+
 function unitMessage(error: ApiError): string | null {
   const conflict = saleUnitConflict(error)
   if (conflict) return `A unidade ${conflict.code} ${conflict.why}.`

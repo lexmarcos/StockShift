@@ -15,7 +15,10 @@ import type { ChargeFlow, ReadyCharge } from "../hooks/use-charge-flow"
 import { infinitePayLink } from "../utils/charge-link"
 import type { RowCharge, RowChargeStatus } from "../utils/charge-state"
 import { installmentOptions } from "../utils/charge-terms"
-import { salesErrorMessage } from "../utils/describe-sales-error"
+import {
+  prepareErrorMessage,
+  salesErrorMessage,
+} from "../utils/describe-sales-error"
 import {
   ChargeAnswers,
   ChargeCodesNote,
@@ -73,7 +76,7 @@ function termsStep(flow: ChargeFlow): Step {
     body: (
       <>
         {error && !outcomeUnknown(error) && (
-          <ErrorAlert message={salesErrorMessage(error)} />
+          <ErrorAlert message={prepareErrorMessage(error)} />
         )}
         {flow.method === "credit_card" ? (
           <InstallmentsField flow={flow} />

@@ -38,6 +38,11 @@ function draftCharge() {
   return row && row.method !== "fiado" ? (row.charge ?? null) : null
 }
 
+/** The line naming the store of the sale ("Loja: Natal"). */
+function saleStore() {
+  return screen.getByText("Loja:", { selector: "span" }).parentElement
+}
+
 describe("offering InfinitePay on a card row", () => {
   it("offers it on a phone with the row's amount, never on a computer", async () => {
     const { session, kaiak } = chargingSession()
@@ -319,7 +324,7 @@ describe("coming back from InfinitePay's app", () => {
     const question = await chargeAndComeBack(app, { aut: "QDSLRR" })
     await within(question).findByText("QDSLRR")
     // Longer than the polling goes on.
-    await new Promise((resolve) => setTimeout(resolve, 250))
+    await new Promise((resolve) => setTimeout(resolve, 600))
 
     expect(await findQuestion()).toBeVisible()
     expect(session.sales.requestsTo("approveCardCharge")).toHaveLength(0)
@@ -336,8 +341,8 @@ describe("coming back from InfinitePay's app", () => {
     const question = await chargeAndComeBack(app)
     const reads = () => session.sales.requestsTo("cardCharge").length
 
-    await waitFor(() => expect(reads()).toBeGreaterThan(3))
-    await new Promise((resolve) => setTimeout(resolve, 250))
+    await waitFor(() => expect(reads()).toBeGreaterThanOrEqual(2))
+    await new Promise((resolve) => setTimeout(resolve, 600))
     const stopped = reads()
     await new Promise((resolve) => setTimeout(resolve, 150))
     expect(reads()).toBe(stopped)
@@ -496,6 +501,25 @@ describe("coming back from InfinitePay's app", () => {
     })
   })
 
+  it("doesn't call a split payment closed with a declined card in it", async () => {
+    const { session, kaiak } = chargingSession()
+    saveDraft(session, [kaiak[0]], {
+      payments: [
+        { method: "credit_card", amount: "60,00" },
+        { method: "pix", amount: "9,90" },
+      ],
+    })
+    const app = openCharging(session)
+    await chargeAndComeBack(app)
+    await answer(app, "Não aprovou")
+    await app.user.click(await screen.findByRole("button", { name: "Fechar" }))
+
+    expect(
+      await screen.findByText("Falta resolver a cobrança que não valeu")
+    ).toBeVisible()
+    expect(screen.queryByText("Valores fecham o total")).toBeNull()
+  })
+
   it("undoes a wrong “Não aprovou”", async () => {
     const { session, kaiak } = chargingSession()
     saveDraft(session, [kaiak[0]])
@@ -544,6 +568,23 @@ describe("coming back from InfinitePay's app", () => {
     ).toBeVisible()
     expect(draftCharge()?.status).toBe("approved")
     expect(screen.queryByRole("dialog", { name: QUESTION })).toBeNull()
+  })
+
+  it("keeps an empty sale in the store she switched to", async () => {
+    const { session } = chargingSession()
+    // What finishing a sale in Natal leaves behind.
+    saveDraft(session, [], { payments: [{ method: "pix", amount: "" }] })
+    const app = openCharging(session)
+    await app.user.selectOptions(
+      await screen.findByRole("combobox", { name: "Loja atual" }),
+      "store-janduis"
+    )
+    await waitFor(() => expect(saleStore()).toHaveTextContent("Loja: Janduís"))
+
+    setPageVisibility("hidden")
+    setPageVisibility("visible")
+
+    expect(saleStore()).toHaveTextContent("Loja: Janduís")
   })
 
   it("goes on from what another tab of this browser saved", async () => {

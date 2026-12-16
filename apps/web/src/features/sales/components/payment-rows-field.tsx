@@ -195,12 +195,19 @@ function SplitRows(props: Props) {
         />
       ))}
       <p aria-live="polite" className="text-base font-medium tabular-nums">
-        {props.targetCents === 0 ? props.words.nothing : balanceWords(missing)}
+        {summaryWords(props, missing)}
       </p>
       {props.problem && <FieldError>{props.problem}</FieldError>}
       {!props.disabled && <SplitActions {...props} missing={missing} />}
     </FieldSet>
   )
+}
+
+/** Where the rows stand; a dead charge closes nothing, whatever it adds up to. */
+function summaryWords(props: Props, missing: number): string {
+  const dead = props.rows.some((row) => rowCharge(row) && !fixedCharge(row))
+  if (dead) return "Falta resolver a cobrança que não valeu"
+  return props.targetCents === 0 ? props.words.nothing : balanceWords(missing)
 }
 
 function balanceWords(missing: number): string {
@@ -216,12 +223,13 @@ function SplitRow(props: Props & { row: PaymentRow; index: number }) {
   return (
     <fieldset className="flex flex-col gap-3 rounded-2xl border p-3">
       <legend className="sr-only">{name}</legend>
-      <div className="flex items-end gap-2">
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
+      {/* Phones: the method on its own line, or only its first letters fit. */}
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="flex min-w-0 basis-full flex-col gap-2 sm:flex-1 sm:basis-0">
           <Label htmlFor={`${id}-method`}>Forma</Label>
           <MethodSelect {...props} id={`${id}-method`} />
         </div>
-        <div className="flex w-36 shrink-0 flex-col gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:w-36 sm:flex-none">
           <Label htmlFor={`${id}-amount`}>Valor</Label>
           <MoneyInput
             id={`${id}-amount`}

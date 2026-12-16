@@ -22,7 +22,7 @@ import {
 export const ON_PHONE: ChargeServices = {
   onPhone: true,
   origin: "https://loja.test",
-  poll: { everyMs: 20, forMs: 150 },
+  poll: { everyMs: 20, forMs: 400 },
 }
 
 /**
