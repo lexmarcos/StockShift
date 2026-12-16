@@ -1755,6 +1755,59 @@
         }
       }
     },
+    "/catalog/products-named": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Products with exactly this name, archived included, active first: what the\nproduct form warns about before a second one is made (names may repeat).",
+        "operationId": "list_products_named",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "description": "The whole product name, ignoring case and accents.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProductSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Missing, blank or too long name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/catalog/products/{id}": {
       "get": {
         "tags": [

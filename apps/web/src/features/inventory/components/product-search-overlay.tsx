@@ -12,20 +12,10 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group"
+import { useDebounced } from "@/hooks/use-debounced"
 import type { VariantRef } from "@/types/api"
 
 import type { CatalogLookup, ProductChoice } from "../catalog-lookup"
-
-const SEARCH_PAUSE_MS = 300
-
-function useDebounced(text: string): string {
-  const [settled, setSettled] = useState(text)
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSettled(text), SEARCH_PAUSE_MS)
-    return () => window.clearTimeout(timer)
-  }, [text])
-  return settled
-}
 
 const rowClass =
   "flex min-h-14 w-full flex-col items-start justify-center gap-0.5 px-4 py-3 text-left transition-colors duration-200 ease-fluid outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset active:bg-muted motion-reduce:transition-none"

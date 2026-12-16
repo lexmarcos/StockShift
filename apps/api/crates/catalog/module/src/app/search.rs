@@ -2,7 +2,7 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use catalog_domain::{Gtin, SearchText};
+use catalog_domain::{Gtin, ProductName, SearchText};
 use platform::auth::AuthContext;
 use platform::db::TenantTx;
 use serde::{Deserialize, Serialize};
@@ -83,6 +83,7 @@ fn list_filter<'a>(
         .filter(|t| !t.is_empty());
     Ok(SummaryFilter {
         search: search.map(SearchText::as_str),
+        exact_name: None,
         brand_id: query.brand_id,
         category_id: query.category_id,
         tag,
@@ -128,17 +129,46 @@ pub(crate) async fn lookup_barcode(
     Ok(BarcodeMatch { product, variant })
 }
 
+/// The company's products called `name` (ignoring case and accents), active
+/// first, archived ones included: the same name is allowed (two brands may
+/// both have a "Sabonete"), so the form only tells her.
+pub(crate) async fn products_named(
+    deps: &CatalogDeps,
+    auth: &AuthContext,
+    name: &str,
+) -> Catalog<Vec<ProductSummary>> {
+    let name = ProductName::parse(name)?;
+    let filter = SummaryFilter {
+        exact_name: Some(name.as_str()),
+        limit: MAX_PAGE_SIZE,
+        ..ANY_PRODUCT
+    };
+    let mut tx = TenantTx::begin(&deps.db, auth).await?;
+    let rows = search::summaries(tx.conn(), &filter).await?;
+    tx.commit().await?;
+    let mut products: Vec<_> = rows.into_iter().map(|(_, summary)| summary).collect();
+    products.sort_by_key(|product| product.archived);
+    Ok(products)
+}
+
+/// No filter at all, archived included.
+const ANY_PRODUCT: SummaryFilter<'static> = SummaryFilter {
+    search: None,
+    exact_name: None,
+    brand_id: None,
+    category_id: None,
+    tag: None,
+    archived: None,
+    only_id: None,
+    after: None,
+    limit: 1,
+    barcode: None,
+};
+
 async fn summary_of(tx: &mut TenantTx, id: Uuid) -> Catalog<ProductSummary> {
     let filter = SummaryFilter {
-        search: None,
-        brand_id: None,
-        category_id: None,
-        tag: None,
-        archived: None,
         only_id: Some(id),
-        after: None,
-        limit: 1,
-        barcode: None,
+        ..ANY_PRODUCT
     };
     let rows = search::summaries(tx.conn(), &filter).await?;
     let found = rows.into_iter().next().map(|(_, summary)| summary);

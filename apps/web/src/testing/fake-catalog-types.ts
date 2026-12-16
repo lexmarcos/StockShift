@@ -17,6 +17,7 @@ export type CatalogRoute =
   | "tags"
   | "deleteTag"
   | "products"
+  | "productsNamed"
   | "product"
   | "createProduct"
   | "updateProduct"

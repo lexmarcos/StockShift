@@ -34,6 +34,7 @@ const READS: ReadonlySet<CatalogRoute> = new Set<CatalogRoute>([
   "categories",
   "tags",
   "products",
+  "productsNamed",
   "product",
   "variantPrices",
   "barcode",

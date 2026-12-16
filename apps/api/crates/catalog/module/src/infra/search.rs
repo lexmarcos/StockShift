@@ -19,6 +19,8 @@ use crate::app::views::{PhotoView, ProductSummary};
 
 pub(crate) struct SummaryFilter<'a> {
     pub search: Option<&'a str>,
+    /// The whole name, ignoring case and accents (`name_key`), unlike `search`.
+    pub exact_name: Option<&'a str>,
     pub brand_id: Option<Uuid>,
     /// A top-level category includes its subcategories.
     pub category_id: Option<Uuid>,
@@ -89,6 +91,7 @@ WHERE ($1::boolean IS NULL OR p.archived = $1)
                   WHERE bv.product_id = p.id AND sb.gtin14 = $10))
   AND ($6::uuid IS NULL OR p.id = $6)
   AND ($7::text IS NULL OR (p.name_key, p.id) > ($7, $8::uuid))
+  AND ($11::text IS NULL OR p.name_key = catalog_fold($11))
 ORDER BY p.name_key, p.id
 LIMIT $9";
 
@@ -109,6 +112,7 @@ pub(crate) async fn summaries(
         .bind(after_id)
         .bind(filter.limit)
         .bind(&filter.barcode)
+        .bind(filter.exact_name)
         .fetch_all(conn)
         .await?;
     rows.into_iter().map(summary_from_row).collect()

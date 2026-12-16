@@ -27,6 +27,7 @@ import {
   MAX_PHOTOS,
   notFound,
   parseGtin,
+  parseProductName,
   RULE_DETAILS,
   type Rejection,
 } from "@/testing/fake-catalog-rules"
@@ -165,6 +166,9 @@ export class CatalogProductRoutes {
   handlers(on: On): HttpHandler[] {
     return [
       on("get", "/catalog/products", "products", (c) => this.list(c)),
+      on("get", "/catalog/products-named", "productsNamed", (c) =>
+        this.named(c)
+      ),
       on("get", "/catalog/products/:id", "product", (c) =>
         this.withProduct(c, (p) => this.json(p))
       ),
@@ -246,6 +250,16 @@ export class CatalogProductRoutes {
       items: page.map((product) => this.store.summary(product)),
       next_cursor: next,
     })
+  }
+
+  /** The whole name, folded; active first, archived ones included. */
+  private named({ query }: RouteCall): Response {
+    const name = parseProductName(query.get("name") ?? "")
+    if (!name.ok) return reject(name.rejection)
+    const found = this.store.products
+      .filter((product) => fold(product.name) === fold(name.value))
+      .toSorted((a, b) => Number(a.archived) - Number(b.archived))
+    return HttpResponse.json(found.map((p) => this.store.summary(p)))
   }
 
   private create({ body, by }: RouteCall): Response {

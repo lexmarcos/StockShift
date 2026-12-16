@@ -14,7 +14,9 @@ use super::nullable;
 use crate::app::products::{NewProduct, ProductPatch};
 use crate::app::search::ProductQuery;
 use crate::app::variants::{VariantInput, VariantPatch};
-use crate::app::views::{BarcodeMatch, PriceChangeView, ProductPage, ProductView, VariantView};
+use crate::app::views::{
+    BarcodeMatch, PriceChangeView, ProductPage, ProductSummary, ProductView, VariantView,
+};
 use crate::app::{CatalogDeps, products, search, variants};
 
 type Proof = Authorized<CatalogManage>;
@@ -36,6 +38,13 @@ pub struct ProductListQuery {
     pub cursor: Option<String>,
     /// 1 to 100, default 30.
     pub limit: Option<i64>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ProductsNamedQuery {
+    /// The whole product name, ignoring case and accents.
+    pub name: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -125,6 +134,22 @@ pub async fn list_products(
         limit: query.limit,
     };
     Ok(Json(search::list_products(&deps, &auth, query).await?))
+}
+
+/// Products with exactly this name, archived included, active first: what the
+/// product form warns about before a second one is made (names may repeat).
+#[utoipa::path(get, path = "/catalog/products-named", tag = "catalog", params(ProductsNamedQuery),
+    responses(
+        (status = 200, body = Vec<ProductSummary>),
+        (status = 401, body = ProblemDetails),
+        (status = 422, body = ProblemDetails, description = "Missing, blank or too long name")))]
+pub async fn list_products_named(
+    auth: AuthContext,
+    State(deps): State<CatalogDeps>,
+    Query(query): Query<ProductsNamedQuery>,
+) -> Result<Json<Vec<ProductSummary>>, AppError> {
+    let products = search::products_named(&deps, &auth, &query.name).await?;
+    Ok(Json(products))
 }
 
 /// Creates a product with its variants (at least one).

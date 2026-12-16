@@ -400,6 +400,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/catalog/products-named": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Products with exactly this name, archived included, active first: what the
+     *     product form warns about before a second one is made (names may repeat).
+     */
+    get: operations["list_products_named"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/catalog/products/{id}": {
     parameters: {
       query?: never
@@ -4266,6 +4286,45 @@ export interface operations {
         }
       }
       /** @description Invalid field, barcode, or variant labels */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  list_products_named: {
+    parameters: {
+      query: {
+        /** @description The whole product name, ignoring case and accents. */
+        name: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProductSummary"][]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing, blank or too long name */
       422: {
         headers: {
           [name: string]: unknown

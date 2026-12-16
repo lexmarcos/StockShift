@@ -9,8 +9,8 @@ mod taxonomy;
 pub use photo_readings::PhotoReadingUpload;
 pub use photos::{PhotoOrderRequest, PhotoUpload};
 pub use products::{
-    CreateProductRequest, NewVariantRequest, ProductListQuery, UpdateProductRequest,
-    UpdateVariantRequest,
+    CreateProductRequest, NewVariantRequest, ProductListQuery, ProductsNamedQuery,
+    UpdateProductRequest, UpdateVariantRequest,
 };
 pub use taxonomy::{CreateCategoryRequest, NameRequest};
 
@@ -53,6 +53,7 @@ where
         .routes(routes!(taxonomy::list_tags))
         .routes(routes!(taxonomy::delete_tag))
         .routes(routes!(products::list_products, products::create_product))
+        .routes(routes!(products::list_products_named))
         .routes(routes!(products::show_product, products::update_product))
         .routes(routes!(products::archive_product))
         .routes(routes!(products::unarchive_product))

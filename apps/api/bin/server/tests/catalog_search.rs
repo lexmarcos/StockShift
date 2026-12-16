@@ -296,3 +296,37 @@ async fn summaries_name_a_subcategory_with_its_parent(pool: PgPool) {
     );
     assert_eq!(found["product"]["category"]["parent"], parent);
 }
+
+/// The whole name only, ignoring case and accents; archived ones too (last),
+/// never another company's. Two brands may share a name: nothing refuses it.
+#[sqlx::test(migrations = "../../migrations")]
+async fn products_with_the_same_name_are_found_before_a_second_one_is_made(pool: PgPool) {
+    let app = support::app(pool);
+    let ana = owner_only(&app, "acme").await;
+    let bia = owner_only(&app, "outra").await;
+    simple_product(&app, &bia, "Água de Cheiro", 100).await;
+    // More than a page of names that only contain it.
+    for n in 0..31 {
+        simple_product(&app, &ana, &format!("A água de cheiro {n}"), 100).await;
+    }
+    let old = simple_product(&app, &ana, "Água de cheiro", 100).await;
+    let path = format!("/catalog/products/{}/archive", id_of(&old));
+    act(&app, &ana, &path).await;
+    let current = simple_product(&app, &ana, "AGUA DE CHEIRO", 100).await;
+
+    let query = "/catalog/products-named?name=%20%C3%A1gua%20de%20cheiro%20";
+    let found = expect(&get(&app, query, &ana).await, StatusCode::OK);
+
+    let found: Vec<(String, bool)> = found
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (id_of(p), p["archived"].as_bool().unwrap()))
+        .collect();
+    assert_eq!(found, [(id_of(&current), false), (id_of(&old), true)]);
+
+    for bad in ["", "?name=", "?name=%20"] {
+        let reply = get(&app, &format!("/catalog/products-named{bad}"), &ana).await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{bad:?}");
+    }
+}

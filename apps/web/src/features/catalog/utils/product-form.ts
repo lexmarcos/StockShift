@@ -20,6 +20,7 @@ import { nameKeyOf } from "./name-key"
 
 // The API's limits (apps/api/crates/catalog/domain: tags.rs, text.rs,
 // variants.rs), checked here too so she sees them next to the field.
+export const MAX_PRODUCT_NAME_LENGTH = 120
 export const MAX_TAGS = 20
 export const MAX_TAG_LENGTH = 60
 export const MAX_LABEL_LENGTH = 60
@@ -136,7 +137,10 @@ export const productFormSchema = z
       .string()
       .trim()
       .min(1, "Informe o nome do produto.")
-      .max(120, "Use até 120 caracteres."),
+      .max(
+        MAX_PRODUCT_NAME_LENGTH,
+        `Use até ${MAX_PRODUCT_NAME_LENGTH} caracteres.`
+      ),
     brandId: z.string().nullable(),
     categoryId: z.string().nullable(),
     tags: z

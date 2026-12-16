@@ -15,6 +15,7 @@ import { useCategories } from "../api/get-categories"
 import { categoryOptions } from "../utils/category-options"
 import type { ProductFormValues } from "../utils/product-form"
 import { useBrandOnLabelNote, usePhotoHintNote } from "./photo-reading-hints"
+import { useSameNameNote } from "./same-name-note"
 import { SetupSuggestions } from "./setup-suggestions"
 import { TagsField } from "./tags-field"
 
@@ -65,19 +66,36 @@ function OptionalSelect(props: {
   )
 }
 
+type Note = ((id: string) => ReactNode) | undefined
+
+/** Both notes under one id, so the field is described by both. */
+function bothNotes(first: Note, second: Note): Note {
+  if (!first || !second) return first ?? second
+  return (id) => (
+    <div id={id} className="flex flex-col gap-1">
+      {first(`${id}-1`)}
+      {second(`${id}-2`)}
+    </div>
+  )
+}
+
 /**
  * Name, brand, category, características and description, each with the
- * photo reading's hint when it filled the field.
+ * photo reading's hint when it filled the field. The name says when another
+ * product already has it; `productId` is this product's, once it exists.
  *
- * @example <ProductBasicsFields />
+ * @example <ProductBasicsFields productId={null} />
  */
-export function ProductBasicsFields() {
+export function ProductBasicsFields(props: { productId: string | null }) {
   const { control } = useFormContext<ProductFormValues>()
   const brands = useBrands()
   const categories = useCategories()
   const brandOnLabel = useBrandOnLabelNote()
   const brandId = useWatch({ control, name: "brandId" })
-  const nameNote = usePhotoHintNote("name")
+  const nameNote = bothNotes(
+    usePhotoHintNote("name"),
+    useSameNameNote(props.productId)
+  )
   const brandNote = usePhotoHintNote("brandId")
   const categoryNote = usePhotoHintNote("categoryId")
   const tagsNote = usePhotoHintNote("tags")

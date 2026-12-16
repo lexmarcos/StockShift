@@ -80,7 +80,7 @@ export function ProductFormScreen({
   // Only "Novo produto" reads the photo: an edit has its fields filled.
   const reading = usePhotoReading(form, product === undefined)
   const { renderScanButton, scanner } = useBarcodeFieldScanner()
-  const { save, saving, progress } = useSaveProduct({
+  const { save, saving, progress, productId } = useSaveProduct({
     form,
     photos,
     productId: product?.id ?? null,
@@ -135,7 +135,7 @@ export function ProductFormScreen({
             </div>
             <Section title="Dados do produto">
               <FieldGroup>
-                <ProductBasicsFields />
+                <ProductBasicsFields productId={productId} />
               </FieldGroup>
             </Section>
             <Section title="Preço e variações">
