@@ -151,8 +151,8 @@ impl TenantTx {
     }
 }
 
-/// Transaction for housekeeping that belongs to no company (pruning old
-/// rows): the app role with no `app.tenant_id`, so RLS hides every tenant
+/// Transaction for work that belongs to no company (pruning old rows, the
+/// public return of a card charge): the app role with no `app.tenant_id`, so RLS hides every tenant
 /// row. Only SECURITY DEFINER functions (owned by `stockshift_auth`) reach
 /// across companies from here, and the definer-rules test covers those.
 ///

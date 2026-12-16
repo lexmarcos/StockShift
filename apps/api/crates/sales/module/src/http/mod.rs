@@ -1,9 +1,12 @@
-//! `/sales/*`, `/customers/*` and `/receivables/*` routes.
+//! `/sales/*`, `/customers/*`, `/receivables/*` and `/card-charges/*`
+//! routes, and the public `/card-charge-returns`.
 
+mod charges;
 mod customers;
 mod fiado;
 mod sales;
 
+pub use charges::{CardChargeRequest, CardChargeReturnRequest};
 pub use customers::{CreateCustomerRequest, UpdateCustomerRequest};
 pub use fiado::CustomerPaymentRequest;
 pub use sales::{
@@ -12,6 +15,7 @@ pub use sales::{
 
 use axum::extract::FromRef;
 use platform::auth::store::AuthStore;
+use platform::client_ip::ClientIpSource;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
@@ -22,6 +26,7 @@ where
     S: Clone + Send + Sync + 'static,
     SalesDeps: FromRef<S>,
     AuthStore: FromRef<S>,
+    ClientIpSource: FromRef<S>,
 {
     OpenApiRouter::new()
         .routes(routes!(sales::unit_for_sale))
@@ -41,4 +46,13 @@ where
         .routes(routes!(fiado::customer_account))
         .routes(routes!(fiado::receive_payment))
         .routes(routes!(fiado::late_receivables))
+        .routes(routes!(
+            charges::create_card_charge,
+            charges::list_card_charges
+        ))
+        .routes(routes!(charges::show_card_charge))
+        .routes(routes!(charges::approve_card_charge))
+        .routes(routes!(charges::decline_card_charge))
+        .routes(routes!(charges::refund_card_charge))
+        .routes(routes!(charges::return_card_charge))
 }

@@ -14,6 +14,8 @@ kernel.workspace = true
 thiserror.workspace = true
 # Installment due dates (calendar dates, month arithmetic).
 time.workspace = true
+# The card charge a payment row names (an id to compare, never to make).
+uuid.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

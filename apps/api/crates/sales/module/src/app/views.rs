@@ -10,6 +10,7 @@ use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::charge_views::PaymentCharge;
 use super::customer_views::CustomerRef;
 use super::fiado_views::{FiadoSummary, FiadoView};
 
@@ -61,11 +62,21 @@ impl From<SaleStatusView> for SaleStatus {
     }
 }
 
-/// A payment, or a refund of a cancelled sale.
+/// A refund of a cancelled sale.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct PaymentView {
     pub method: PaymentMethodView,
     pub amount_cents: i64,
+}
+
+/// A payment of a sale.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct SalePaymentView {
+    pub method: PaymentMethodView,
+    pub amount_cents: i64,
+    /// The charge made in InfinitePay's app; `null` when there was none
+    /// (another card machine, or not a card).
+    pub charge: Option<PaymentCharge>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -109,7 +120,7 @@ pub struct Sale {
     pub discount_cents: i64,
     /// Subtotal minus discount; the payments sum to it.
     pub total_cents: i64,
-    pub payments: Vec<PaymentView>,
+    pub payments: Vec<SalePaymentView>,
     /// Sum of the lines' costs.
     pub cost_cents: ShownCost,
     /// Total minus cost.

@@ -251,6 +251,482 @@
         }
       }
     },
+    "/card-charge-returns": {
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Relays the codes InfinitePay's app brought back, from whatever browser\nit opened. Public. They are kept once, within 24 h of the charge, and\nchange nothing else: the seller still says whether it was approved. The\nanswer never tells whether the reference exists.",
+        "operationId": "return_card_charge",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardChargeReturnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Received; says nothing of the charge"
+          },
+          "422": {
+            "description": "Malformed, or a field that isn't taken here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many returns from this address; see Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/card-charges": {
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "A store's charges that paid no sale and may hold money, newest first, 30\nper page: `approved` ones, and `open` ones the seller never answered\n(with `codes` when InfinitePay's app came back).",
+        "operationId": "list_card_charges",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "description": "Only this store's charges (one the caller can't access lists nothing).",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "unused",
+            "in": "query",
+            "description": "Must be true: open or approved charges that paid no sale are the only\nlist.",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` from the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardChargePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No store, unused not true, or a bad cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Starts a charge: the web then opens InfinitePay's app with `order_ref`.",
+        "operationId": "create_card_charge",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardChargeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "This idempotency key's charge, as it is now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardCharge"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created, open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardCharge"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A store the caller can't access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The key was used with other content, or by a charge the caller can't see",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a card, too many installments, or under 1.00 per installment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/card-charges/{id}": {
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "operationId": "show_card_charge",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardCharge"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/card-charges/{id}/approve": {
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "The seller saw InfinitePay approve it. From open or declined; again\nchanges nothing.",
+        "operationId": "approve_card_charge",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardCharge"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already refunded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/card-charges/{id}/decline": {
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "It didn't go through. From open, or from approved (the wrong button)\nwhile no sale used it; again changes nothing.",
+        "operationId": "decline_card_charge",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardCharge"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It paid a sale, or was already refunded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/card-charges/{id}/refund": {
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "An approved charge no sale used was given back in InfinitePay's app\n(this only records it). Again changes nothing.",
+        "operationId": "refund_card_charge",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardCharge"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Never approved, or it paid a sale",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/catalog/barcodes/{code}": {
       "get": {
         "tags": [
@@ -3280,7 +3756,7 @@
             }
           },
           "404": {
-            "description": "Unknown store, unit or customer",
+            "description": "Unknown store, unit, customer or card charge",
             "content": {
               "application/json": {
                 "schema": {
@@ -3290,7 +3766,7 @@
             }
           },
           "409": {
-            "description": "A unit can't be sold (already sold, written off, in another store, in transit, expired), the customer is archived, or the key belongs to a sale the caller can't see",
+            "description": "A unit can't be sold (already sold, written off, in another store, in transit, expired), the customer is archived, a card charge isn't approved or already paid a sale, or the key belongs to a sale the caller can't see",
             "content": {
               "application/json": {
                 "schema": {
@@ -3300,7 +3776,7 @@
             }
           },
           "422": {
-            "description": "Bad input, a discount over the subtotal, payments not summing to the total, or fiado without a customer, with bad installments or a first due date out of range",
+            "description": "Bad input, a discount over the subtotal, payments not summing to the total, a card charge of another method or amount, or fiado without a customer, with bad installments or a first due date out of range",
             "content": {
               "application/json": {
                 "schema": {
@@ -6258,6 +6734,170 @@
           }
         }
       },
+      "CardCharge": {
+        "type": "object",
+        "required": [
+          "id",
+          "order_ref",
+          "store_id",
+          "method",
+          "amount_cents",
+          "installments",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "codes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChargeCodes",
+                "description": "`null` until InfinitePay's app came back to our page."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "installments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethodView",
+            "description": "debit_card or credit_card."
+          },
+          "order_ref": {
+            "type": "string",
+            "description": "InfinitePay's `order_id`."
+          },
+          "sale_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The sale it paid (also once that sale is cancelled); `null` when none."
+          },
+          "status": {
+            "$ref": "#/components/schemas/CardChargeStatusView"
+          },
+          "store_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "CardChargePage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardCharge"
+            },
+            "description": "Newest first."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; `null` on the last page."
+          }
+        }
+      },
+      "CardChargeRequest": {
+        "type": "object",
+        "required": [
+          "store_id",
+          "idempotency_key",
+          "method",
+          "amount_cents",
+          "installments"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "At least 100 per installment."
+          },
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A fresh UUID per charge, reused on retries: the same request again\nreturns the same charge (200), never a second one."
+          },
+          "installments": {
+            "type": "integer",
+            "format": "int64",
+            "description": "1..12; exactly 1 for debit_card."
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethodView",
+            "description": "debit_card or credit_card."
+          },
+          "store_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Where it is charged (the web's current store)."
+          }
+        }
+      },
+      "CardChargeReturnRequest": {
+        "type": "object",
+        "description": "What InfinitePay's app added to our page's address. Anything else it\nsends (handle, user_id, access_id, document…) is refused, not ignored:\nit must not be sent here. No `Debug`: none of it may reach a log.",
+        "required": [
+          "order_ref",
+          "nsu",
+          "aut"
+        ],
+        "properties": {
+          "aut": {
+            "type": "string",
+            "description": "1..20 letters or digits."
+          },
+          "card_brand": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "1..30 letters, digits, spaces, hyphens or underscores; `null` or\nabsent when it sent none."
+          },
+          "nsu": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "order_ref": {
+            "type": "string",
+            "description": "Its `order_id`: the charge's `order_ref`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CardChargeStatusView": {
+        "type": "string",
+        "description": "What the seller said of the charge.",
+        "enum": [
+          "open",
+          "approved",
+          "declined",
+          "refunded"
+        ]
+      },
       "CategoryNode": {
         "type": "object",
         "required": [
@@ -6334,6 +6974,34 @@
           },
           "new_password": {
             "$ref": "#/components/schemas/RawPassword"
+          }
+        }
+      },
+      "ChargeCodes": {
+        "type": "object",
+        "description": "What InfinitePay's app brought back. Not a proof of payment: the return\nis unsigned and a failed charge can carry codes too.",
+        "required": [
+          "nsu",
+          "aut",
+          "returned_at"
+        ],
+        "properties": {
+          "aut": {
+            "type": "string"
+          },
+          "card_brand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nsu": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "returned_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -7612,7 +8280,7 @@
       },
       "MoneyRowRequest": {
         "type": "object",
-        "description": "A payment or a refund: method and amount (> 0). A fiado payment\ncarries its `installments` (and needs the sale's customer); no other\nrow does.",
+        "description": "A payment or a refund: method and amount (> 0). A fiado payment\ncarries its `installments` (and needs the sale's customer); no other\nrow does. A card payment may name the approved charge it was made with\nin InfinitePay's app (`charge_id`): same store, method and amount.",
         "required": [
           "method",
           "amount_cents"
@@ -7621,6 +8289,14 @@
           "amount_cents": {
             "type": "integer",
             "format": "int64"
+          },
+          "charge_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Card payments only, each charge once, ever; absent = another card\nmachine."
           },
           "installments": {
             "oneOf": [
@@ -7853,6 +8529,44 @@
           }
         }
       },
+      "PaymentCharge": {
+        "type": "object",
+        "description": "The charge a card payment was made with.",
+        "required": [
+          "id",
+          "installments"
+        ],
+        "properties": {
+          "aut": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "card_brand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "installments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nsu": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`null`, like `aut`, when InfinitePay's app never came back."
+          }
+        }
+      },
       "PaymentMethodView": {
         "type": "string",
         "enum": [
@@ -7865,7 +8579,7 @@
       },
       "PaymentView": {
         "type": "object",
-        "description": "A payment, or a refund of a cancelled sale.",
+        "description": "A refund of a cancelled sale.",
         "required": [
           "method",
           "amount_cents"
@@ -8536,7 +9250,7 @@
           "payments": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PaymentView"
+              "$ref": "#/components/schemas/SalePaymentView"
             }
           },
           "profit_cents": {
@@ -8622,6 +9336,34 @@
               "null"
             ],
             "description": "Pass as `cursor` for the next page; `null` on the last page."
+          }
+        }
+      },
+      "SalePaymentView": {
+        "type": "object",
+        "description": "A payment of a sale.",
+        "required": [
+          "method",
+          "amount_cents"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "charge": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PaymentCharge",
+                "description": "The charge made in InfinitePay's app; `null` when there was none\n(another card machine, or not a card)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethodView"
           }
         }
       },

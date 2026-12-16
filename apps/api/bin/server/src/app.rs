@@ -131,6 +131,8 @@ pub const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/health/ready"),
     ("POST", "/auth/signup"),
     ("POST", "/auth/login"),
+    // InfinitePay's return, from a browser that may have no session.
+    ("POST", "/card-charge-returns"),
 ];
 
 #[derive(OpenApi)]

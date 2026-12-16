@@ -3,12 +3,15 @@
 //! the `sale_payments` / `sale_refunds` CHECKs and the deferred "adds up"
 //! trigger (migrations 0021, 0024): at most one fiado row, with its
 //! installment terms; refunds never fiado. Also what a customer pays
-//! towards their fiado (`customer_payments`, 0024).
+//! towards their fiado (`customer_payments`, 0024), and the card charge a
+//! payment row was made with (0025).
 
 use kernel::Money;
 use time::Date;
+use uuid::Uuid;
 
 use crate::SalesRuleError;
+use crate::card_charge::check_charges_once;
 use crate::installments::{InstallmentTerms, RawTerms};
 
 /// At most this many payment (or refund) rows per sale (`position` 0..9).
@@ -56,6 +59,10 @@ impl PaymentMethod {
     pub fn parse(raw: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|method| method.as_str() == raw)
     }
+
+    pub const fn is_card(self) -> bool {
+        matches!(self, Self::DebitCard | Self::CreditCard)
+    }
 }
 
 /// A payment or refund row as the client sent it.
@@ -65,6 +72,8 @@ pub struct RawPayment<'a> {
     pub amount_cents: i64,
     /// Only with fiado: how it is split.
     pub installments: Option<RawTerms<'a>>,
+    /// Only with a card payment: the charge made in InfinitePay's app.
+    pub charge: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,18 +82,21 @@ pub struct Payment {
     pub amount: Money,
     /// `Some` exactly when the method is fiado.
     pub installments: Option<InstallmentTerms>,
+    /// `None` on a card row = charged on another card machine.
+    pub charge: Option<Uuid>,
 }
 
 /// A sale's payments: 0..=10 rows (none only for a total of 0), each > 0;
 /// at most one fiado row, with its installment terms (1..12 installments
-/// of at least 1 cent each), and terms on no other row.
+/// of at least 1 cent each), and terms on no other row; a card charge only
+/// on card rows, each charge on one.
 ///
 /// ```
 /// use sales_domain::{RawPayment, RawTerms, parse_payments};
 /// let terms = RawTerms { count: 3, first_due_on: "2027-01-10" };
-/// let fiado = [RawPayment { method: "fiado", amount_cents: 300, installments: Some(terms) }];
+/// let fiado = [RawPayment { method: "fiado", amount_cents: 300, installments: Some(terms), charge: None }];
 /// assert_eq!(parse_payments(&fiado).unwrap()[0].installments.unwrap().count(), 3);
-/// let bare = [RawPayment { method: "fiado", amount_cents: 300, installments: None }];
+/// let bare = [RawPayment { method: "fiado", amount_cents: 300, installments: None, charge: None }];
 /// assert!(parse_payments(&bare).is_err());
 /// ```
 pub fn parse_payments(raw: &[RawPayment<'_>]) -> Result<Vec<Payment>, SalesRuleError> {
@@ -96,12 +108,20 @@ pub fn parse_payments(raw: &[RawPayment<'_>]) -> Result<Vec<Payment>, SalesRuleE
     if fiado_rows > 1 {
         return Err(SalesRuleError::TooManyFiado(fiado_rows));
     }
+    check_charges_once(&payments)?;
     Ok(payments)
 }
 
-/// A cancellation's refunds: like payments, never fiado (no store credit).
+/// A cancellation's refunds: like payments, never fiado (no store credit)
+/// and never a card charge (card money goes back in InfinitePay's app).
 pub fn parse_refunds(raw: &[RawPayment<'_>]) -> Result<Vec<Payment>, SalesRuleError> {
     let refunds = parse_rows("refunds", raw, REFUND_METHODS)?;
+    if let Some(index) = refunds.iter().position(|p| p.charge.is_some()) {
+        return Err(SalesRuleError::ChargeOnOtherRow {
+            field: "refunds",
+            index,
+        });
+    }
     let fiado = refunds
         .iter()
         .position(|p| p.method == PaymentMethod::Fiado);
@@ -132,6 +152,7 @@ pub fn parse_received(method: &str, amount_cents: i64) -> Result<Payment, SalesR
         method,
         amount,
         installments: None,
+        charge: None,
     })
 }
 
@@ -149,7 +170,7 @@ pub fn fiado_of(payments: &[Payment]) -> Option<(Money, InstallmentTerms)> {
 /// use sales_domain::{RawPayment, RawTerms, SalesRuleError, check_fiado, parse_payments};
 /// let today = time::Date::from_calendar_date(2026, time::Month::December, 10).unwrap();
 /// let terms = RawTerms { count: 2, first_due_on: "2027-01-10" };
-/// let paid = parse_payments(&[RawPayment { method: "fiado", amount_cents: 300, installments: Some(terms) }]).unwrap();
+/// let paid = parse_payments(&[RawPayment { method: "fiado", amount_cents: 300, installments: Some(terms), charge: None }]).unwrap();
 /// assert_eq!(check_fiado(&paid, false, today), Err(SalesRuleError::FiadoNeedsCustomer));
 /// assert!(check_fiado(&paid, true, today).is_ok());
 /// ```
@@ -206,10 +227,14 @@ fn parse_row(
         // Each installment is at least 1 cent (the plan refuses otherwise).
         crate::installments::plan(amount, terms)?;
     }
+    if row.charge.is_some() && !method.is_card() {
+        return Err(SalesRuleError::ChargeOnOtherRow { field, index });
+    }
     Ok(Payment {
         method,
         amount,
         installments,
+        charge: row.charge,
     })
 }
 
@@ -245,7 +270,7 @@ fn sum(rows: &[Payment]) -> Result<Money, SalesRuleError> {
 /// ```
 /// use kernel::Money;
 /// use sales_domain::{RawPayment, parse_payments, settle_payments};
-/// let paid = parse_payments(&[RawPayment { method: "pix", amount_cents: 900, installments: None }]).unwrap();
+/// let paid = parse_payments(&[RawPayment { method: "pix", amount_cents: 900, installments: None, charge: None }]).unwrap();
 /// let refused = settle_payments(Money::from_cents(1_000).unwrap(), &paid).unwrap_err();
 /// assert_eq!(refused.to_string(), "payments add up to 900 cents but the total is 1000 cents");
 /// ```

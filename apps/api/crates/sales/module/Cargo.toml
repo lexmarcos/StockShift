@@ -18,6 +18,8 @@ kernel.workspace = true
 platform.workspace = true
 sales-domain.workspace = true
 axum.workspace = true
+# Order refs of card charges, drawn from the OS RNG (infra/card_charges.rs).
+getrandom.workspace = true
 serde.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true

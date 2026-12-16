@@ -1669,6 +1669,7 @@ dependencies = [
  "axum",
  "catalog",
  "catalog-domain",
+ "getrandom 0.4.3",
  "inventory",
  "inventory-domain",
  "kernel",
@@ -1694,6 +1695,7 @@ dependencies = [
  "proptest",
  "thiserror",
  "time",
+ "uuid",
 ]
 
 [[package]]

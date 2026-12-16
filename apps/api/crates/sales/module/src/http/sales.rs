@@ -46,13 +46,17 @@ pub struct InstallmentsRequest {
 
 /// A payment or a refund: method and amount (> 0). A fiado payment
 /// carries its `installments` (and needs the sale's customer); no other
-/// row does.
+/// row does. A card payment may name the approved charge it was made with
+/// in InfinitePay's app (`charge_id`): same store, method and amount.
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct MoneyRowRequest {
     #[schema(value_type = PaymentMethodView)]
     pub method: String,
     pub amount_cents: i64,
     pub installments: Option<InstallmentsRequest>,
+    /// Card payments only, each charge once, ever; absent = another card
+    /// machine.
+    pub charge_id: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -100,6 +104,7 @@ fn raw_rows(rows: &[MoneyRowRequest]) -> Vec<RawPayment<'_>> {
                 count: terms.count,
                 first_due_on: &terms.first_due_on,
             }),
+            charge: row.charge_id,
         })
         .collect()
 }
@@ -143,9 +148,9 @@ pub async fn unit_for_sale(
         (status = 200, body = Sale, description = "This idempotency key's sale, made before"),
         (status = 401, body = ProblemDetails),
         (status = 403, body = ProblemDetails, description = "Missing sales.create"),
-        (status = 404, body = ProblemDetails, description = "Unknown store, unit or customer"),
-        (status = 409, body = ProblemDetails, description = "A unit can't be sold (already sold, written off, in another store, in transit, expired), the customer is archived, or the key belongs to a sale the caller can't see"),
-        (status = 422, body = ProblemDetails, description = "Bad input, a discount over the subtotal, payments not summing to the total, or fiado without a customer, with bad installments or a first due date out of range")))]
+        (status = 404, body = ProblemDetails, description = "Unknown store, unit, customer or card charge"),
+        (status = 409, body = ProblemDetails, description = "A unit can't be sold (already sold, written off, in another store, in transit, expired), the customer is archived, a card charge isn't approved or already paid a sale, or the key belongs to a sale the caller can't see"),
+        (status = 422, body = ProblemDetails, description = "Bad input, a discount over the subtotal, payments not summing to the total, a card charge of another method or amount, or fiado without a customer, with bad installments or a first due date out of range")))]
 pub async fn create_sale(
     proof: CreateProof,
     State(deps): State<SalesDeps>,

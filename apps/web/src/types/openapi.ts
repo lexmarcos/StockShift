@@ -96,6 +96,126 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/card-charge-returns": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Relays the codes InfinitePay's app brought back, from whatever browser
+     *     it opened. Public. They are kept once, within 24 h of the charge, and
+     *     change nothing else: the seller still says whether it was approved. The
+     *     answer never tells whether the reference exists.
+     */
+    post: operations["return_card_charge"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/card-charges": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * A store's charges that paid no sale and may hold money, newest first, 30
+     *     per page: `approved` ones, and `open` ones the seller never answered
+     *     (with `codes` when InfinitePay's app came back).
+     */
+    get: operations["list_card_charges"]
+    put?: never
+    /** Starts a charge: the web then opens InfinitePay's app with `order_ref`. */
+    post: operations["create_card_charge"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/card-charges/{id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations["show_card_charge"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/card-charges/{id}/approve": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * The seller saw InfinitePay approve it. From open or declined; again
+     *     changes nothing.
+     */
+    post: operations["approve_card_charge"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/card-charges/{id}/decline": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * It didn't go through. From open, or from approved (the wrong button)
+     *     while no sale used it; again changes nothing.
+     */
+    post: operations["decline_card_charge"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/card-charges/{id}/refund": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * An approved charge no sale used was given back in InfinitePay's app
+     *     (this only records it). Again changes nothing.
+     */
+    post: operations["refund_card_charge"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/catalog/barcodes/{code}": {
     parameters: {
       query?: never
@@ -1362,6 +1482,83 @@ export interface components {
       /** @description What was given back, by method; sums to what was received. */
       refunds: components["schemas"]["PaymentView"][]
     }
+    CardCharge: {
+      /** Format: int64 */
+      amount_cents: number
+      codes?: components["schemas"]["ChargeCodes"] | null
+      /** Format: date-time */
+      created_at: string
+      /** Format: uuid */
+      id: string
+      /** Format: int32 */
+      installments: number
+      /** @description debit_card or credit_card. */
+      method: components["schemas"]["PaymentMethodView"]
+      /** @description InfinitePay's `order_id`. */
+      order_ref: string
+      /**
+       * Format: uuid
+       * @description The sale it paid (also once that sale is cancelled); `null` when none.
+       */
+      sale_id?: string | null
+      status: components["schemas"]["CardChargeStatusView"]
+      /** Format: uuid */
+      store_id: string
+    }
+    CardChargePage: {
+      /** @description Newest first. */
+      items: components["schemas"]["CardCharge"][]
+      /** @description Pass as `cursor` for the next page; `null` on the last page. */
+      next_cursor?: string | null
+    }
+    CardChargeRequest: {
+      /**
+       * Format: int64
+       * @description At least 100 per installment.
+       */
+      amount_cents: number
+      /**
+       * Format: uuid
+       * @description A fresh UUID per charge, reused on retries: the same request again
+       *     returns the same charge (200), never a second one.
+       */
+      idempotency_key: string
+      /**
+       * Format: int64
+       * @description 1..12; exactly 1 for debit_card.
+       */
+      installments: number
+      /** @description debit_card or credit_card. */
+      method: components["schemas"]["PaymentMethodView"]
+      /**
+       * Format: uuid
+       * @description Where it is charged (the web's current store).
+       */
+      store_id: string
+    }
+    /**
+     * @description What InfinitePay's app added to our page's address. Anything else it
+     *     sends (handle, user_id, access_id, document…) is refused, not ignored:
+     *     it must not be sent here. No `Debug`: none of it may reach a log.
+     */
+    CardChargeReturnRequest: {
+      /** @description 1..20 letters or digits. */
+      aut: string
+      /**
+       * @description 1..30 letters, digits, spaces, hyphens or underscores; `null` or
+       *     absent when it sent none.
+       */
+      card_brand?: string | null
+      /** Format: uuid */
+      nsu: string
+      /** @description Its `order_id`: the charge's `order_ref`. */
+      order_ref: string
+    }
+    /**
+     * @description What the seller said of the charge.
+     * @enum {string}
+     */
+    CardChargeStatusView: "open" | "approved" | "declined" | "refunded"
     CategoryNode: {
       /** @description Subcategories sorted by name; always empty on a subcategory. */
       children: components["schemas"]["CategoryNode"][]
@@ -1386,6 +1583,18 @@ export interface components {
     ChangePasswordRequest: {
       current_password: components["schemas"]["RawPassword"]
       new_password: components["schemas"]["RawPassword"]
+    }
+    /**
+     * @description What InfinitePay's app brought back. Not a proof of payment: the return
+     *     is unsigned and a failed charge can carry codes too.
+     */
+    ChargeCodes: {
+      aut: string
+      card_brand?: string | null
+      /** Format: uuid */
+      nsu: string
+      /** Format: date-time */
+      returned_at: string
     }
     CloseCountRequest: {
       /**
@@ -1884,11 +2093,18 @@ export interface components {
     /**
      * @description A payment or a refund: method and amount (> 0). A fiado payment
      *     carries its `installments` (and needs the sale's customer); no other
-     *     row does.
+     *     row does. A card payment may name the approved charge it was made with
+     *     in InfinitePay's app (`charge_id`): same store, method and amount.
      */
     MoneyRowRequest: {
       /** Format: int64 */
       amount_cents: number
+      /**
+       * Format: uuid
+       * @description Card payments only, each charge once, ever; absent = another card
+       *     machine.
+       */
+      charge_id?: string | null
       installments?: components["schemas"]["InstallmentsRequest"] | null
       method: components["schemas"]["PaymentMethodView"]
     }
@@ -1959,9 +2175,23 @@ export interface components {
       items: components["schemas"]["OverviewItem"][]
       next_cursor?: string | null
     }
+    /** @description The charge a card payment was made with. */
+    PaymentCharge: {
+      aut?: string | null
+      card_brand?: string | null
+      /** Format: uuid */
+      id: string
+      /** Format: int32 */
+      installments: number
+      /**
+       * Format: uuid
+       * @description `null`, like `aut`, when InfinitePay's app never came back.
+       */
+      nsu?: string | null
+    }
     /** @enum {string} */
     PaymentMethodView: "cash" | "pix" | "debit_card" | "credit_card" | "fiado"
-    /** @description A payment, or a refund of a cancelled sale. */
+    /** @description A refund of a cancelled sale. */
     PaymentView: {
       /** Format: int64 */
       amount_cents: number
@@ -2192,7 +2422,7 @@ export interface components {
       /** @description In code order. */
       lines: components["schemas"]["SaleLine"][]
       note?: string | null
-      payments: components["schemas"]["PaymentView"][]
+      payments: components["schemas"]["SalePaymentView"][]
       /** @description Total minus cost. */
       profit_cents: components["schemas"]["ShownCost"]
       seller: components["schemas"]["UserRef"]
@@ -2230,6 +2460,13 @@ export interface components {
       items: components["schemas"]["SaleSummary"][]
       /** @description Pass as `cursor` for the next page; `null` on the last page. */
       next_cursor?: string | null
+    }
+    /** @description A payment of a sale. */
+    SalePaymentView: {
+      /** Format: int64 */
+      amount_cents: number
+      charge?: components["schemas"]["PaymentCharge"] | null
+      method: components["schemas"]["PaymentMethodView"]
     }
     /** @enum {string} */
     SaleStatusView: "completed" | "cancelled"
@@ -2816,6 +3053,389 @@ export interface operations {
       }
       /** @description Password hashing saturated */
       503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  return_card_charge: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CardChargeReturnRequest"]
+      }
+    }
+    responses: {
+      /** @description Received; says nothing of the charge */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Malformed, or a field that isn't taken here */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Too many returns from this address; see Retry-After */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  list_card_charges: {
+    parameters: {
+      query: {
+        /** @description Only this store's charges (one the caller can't access lists nothing). */
+        store_id: string
+        /**
+         * @description Must be true: open or approved charges that paid no sale are the only
+         *     list.
+         */
+        unused: boolean
+        /** @description `next_cursor` from the previous page. */
+        cursor?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["CardChargePage"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description No store, unused not true, or a bad cursor */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  create_card_charge: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CardChargeRequest"]
+      }
+    }
+    responses: {
+      /** @description This idempotency key's charge, as it is now */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["CardCharge"]
+        }
+      }
+      /** @description Created, open */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["CardCharge"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description A store the caller can't access */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description The key was used with other content, or by a charge the caller can't see */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Not a card, too many installments, or under 1.00 per installment */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  show_card_charge: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["CardCharge"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  approve_card_charge: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["CardCharge"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Already refunded */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  decline_card_charge: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["CardCharge"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description It paid a sale, or was already refunded */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  refund_card_charge: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["CardCharge"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.create */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Never approved, or it paid a sale */
+      409: {
         headers: {
           [name: string]: unknown
         }
@@ -5232,7 +5852,7 @@ export interface operations {
           "application/json": components["schemas"]["ProblemDetails"]
         }
       }
-      /** @description Unknown store, unit or customer */
+      /** @description Unknown store, unit, customer or card charge */
       404: {
         headers: {
           [name: string]: unknown
@@ -5241,7 +5861,7 @@ export interface operations {
           "application/json": components["schemas"]["ProblemDetails"]
         }
       }
-      /** @description A unit can't be sold (already sold, written off, in another store, in transit, expired), the customer is archived, or the key belongs to a sale the caller can't see */
+      /** @description A unit can't be sold (already sold, written off, in another store, in transit, expired), the customer is archived, a card charge isn't approved or already paid a sale, or the key belongs to a sale the caller can't see */
       409: {
         headers: {
           [name: string]: unknown
@@ -5250,7 +5870,7 @@ export interface operations {
           "application/json": components["schemas"]["ProblemDetails"]
         }
       }
-      /** @description Bad input, a discount over the subtotal, payments not summing to the total, or fiado without a customer, with bad installments or a first due date out of range */
+      /** @description Bad input, a discount over the subtotal, payments not summing to the total, a card charge of another method or amount, or fiado without a customer, with bad installments or a first due date out of range */
       422: {
         headers: {
           [name: string]: unknown

@@ -19,6 +19,8 @@ use stockshift_server::app::{AppState, HttpSecurity, router};
 
 /// Catalog companies and products built through the API.
 pub mod catalog;
+/// Card charges, their public return and payments made with them.
+pub mod charges;
 /// HTTP helpers (requests, replies, signup/login/me) shared by the test binaries.
 pub mod client;
 /// Fiado sales, customer payments, accounts and the late list through the API.
