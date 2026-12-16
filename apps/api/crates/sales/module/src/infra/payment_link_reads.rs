@@ -93,22 +93,26 @@ pub(crate) async fn units(conn: &mut PgConnection, link: Uuid) -> Sales<Vec<Link
 }
 
 /// What a listing asks for; `after` = (created_at in µs, id) of the last row.
-pub(crate) struct UnsettledFilter {
+pub(crate) struct LinkFilter {
     pub store: Uuid,
+    /// Those given up, instead of those that still ask for something.
+    pub given_up: bool,
     pub after: Option<(i64, Uuid)>,
     pub limit: i64,
 }
 
 /// A store's links that still ask for something: waiting (expired or not),
-/// or paid without a sale. Newest first.
-pub(crate) async fn unsettled(
-    conn: &mut PgConnection,
-    filter: &UnsettledFilter,
-) -> Sales<Vec<LinkRow>> {
+/// or paid without a sale; or those given up. Newest first.
+pub(crate) async fn page(conn: &mut PgConnection, filter: &LinkFilter) -> Sales<Vec<LinkRow>> {
     let (micros, id) = filter.after.unzip();
+    // Literals, so that each matches its partial index.
+    let statuses = match filter.given_up {
+        true => "l.status = 'cancelled'",
+        false => "l.status IN ('waiting', 'paid')",
+    };
     let sql = format!(
         "{LINKS}
-         WHERE l.store_id = $1 AND l.status IN ('waiting', 'paid')
+         WHERE l.store_id = $1 AND {statuses}
            AND ($2::bigint IS NULL
                 OR (l.created_at, l.id) < (timestamptz 'epoch' + $2 * interval '1 microsecond', $3::uuid))
          ORDER BY l.created_at DESC, l.id DESC LIMIT $4"

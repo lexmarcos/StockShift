@@ -368,6 +368,16 @@ async fn the_list_has_what_still_asks_for_something(pool: PgPool) {
                 "total_cents": PRICE, "customer": null, "created_at": "2026-03-11T01:00:00Z",
                 "expires_at": "2026-03-12T01:00:00Z", "unsold": null })
     );
+
+    // Given up, it can still be paid: she finds it apart.
+    let apart = expect(
+        &list_links(&app, x.seller(), x.natal(), "&given_up=true").await,
+        StatusCode::OK,
+    );
+    let apart = apart["items"].as_array().unwrap();
+    assert_eq!(apart.len(), 1);
+    assert_eq!(apart[0]["id"], json!(given_up));
+    assert_eq!(apart[0]["status"], json!("cancelled"));
 }
 
 #[sqlx::test(migrations = "../../migrations")]

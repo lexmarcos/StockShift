@@ -3313,7 +3313,7 @@
         "tags": [
           "sales"
         ],
-        "summary": "A store's links that still ask for something, newest first, 30 per page:\nwaiting (expired ones too) and paid without a sale.",
+        "summary": "A store's links that still ask for something, newest first, 30 per page:\nwaiting (expired ones too) and paid without a sale. With `given_up=true`,\nthose given up instead: the customer can pay one until its deadline.",
         "operationId": "list_payment_links",
         "parameters": [
           {
@@ -3324,6 +3324,15 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "given_up",
+            "in": "query",
+            "description": "true = those given up instead (one may still have been paid).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {

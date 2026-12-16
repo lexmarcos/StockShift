@@ -134,6 +134,10 @@ CREATE TABLE payment_links (
 CREATE INDEX payment_links_unsettled_idx
   ON payment_links (tenant_id, store_id, created_at DESC, id DESC)
   WHERE status IN ('waiting', 'paid');
+-- Those given up: one may still be paid, and she must find it then.
+CREATE INDEX payment_links_given_up_idx
+  ON payment_links (tenant_id, store_id, created_at DESC, id DESC)
+  WHERE status = 'cancelled';
 
 -- The units it charges for, at the price each had when it was made.
 CREATE TABLE payment_link_units (

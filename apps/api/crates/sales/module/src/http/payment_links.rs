@@ -41,6 +41,9 @@ pub struct ConfirmPaymentLinkRequest {
 pub struct PaymentLinkListQuery {
     /// Only this store's links (one the caller can't access lists nothing).
     pub store_id: Uuid,
+    /// true = those given up instead (one may still have been paid).
+    #[serde(default)]
+    pub given_up: bool,
     /// `next_cursor` from the previous page.
     pub cursor: Option<String>,
 }
@@ -94,7 +97,8 @@ pub async fn create_payment_link(
 }
 
 /// A store's links that still ask for something, newest first, 30 per page:
-/// waiting (expired ones too) and paid without a sale.
+/// waiting (expired ones too) and paid without a sale. With `given_up=true`,
+/// those given up instead: the customer can pay one until its deadline.
 #[utoipa::path(get, path = "/payment-links", tag = "sales", params(PaymentLinkListQuery),
     responses(
         (status = 200, body = PaymentLinkPage),
@@ -106,7 +110,7 @@ pub async fn list_payment_links(
     State(deps): State<SalesDeps>,
     Query(query): Query<PaymentLinkListQuery>,
 ) -> Result<Json<PaymentLinkPage>, AppError> {
-    let asked = (query.store_id, query.cursor.as_deref());
+    let asked = (query.store_id, query.given_up, query.cursor.as_deref());
     Ok(Json(
         payment_link_read::list_links(&deps, &proof, asked).await?,
     ))

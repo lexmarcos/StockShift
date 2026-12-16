@@ -20,7 +20,7 @@ use super::payment_link_views::{
 };
 use super::sale_read::{corrupt, micros};
 use super::{CreateProof, PAGE_SIZE, SalesDeps, begin};
-use crate::infra::payment_link_reads::{self as reads, LinkRow, LinkUnitRow, UnsettledFilter};
+use crate::infra::payment_link_reads::{self as reads, LinkFilter, LinkRow, LinkUnitRow};
 
 /// What a 404 calls it.
 pub(crate) const LINK: &str = "payment link";
@@ -37,20 +37,22 @@ pub(crate) async fn show_link(
 }
 
 /// One page of a store's links that are waiting (expired ones too) or paid
-/// without a sale. A store the caller can't access lists nothing.
+/// without a sale; or, with `given_up`, of those given up: the customer may
+/// still have paid one. A store the caller can't access lists nothing.
 pub(crate) async fn list_links(
     deps: &SalesDeps,
     proof: &CreateProof,
-    (store, after): (Uuid, Option<&str>),
+    (store, given_up, after): (Uuid, bool, Option<&str>),
 ) -> Sales<PaymentLinkPage> {
-    let filter = UnsettledFilter {
+    let filter = LinkFilter {
         store,
+        given_up,
         after: cursor::decode(after)?,
         limit: i64::try_from(PAGE_SIZE + 1).unwrap_or(i64::MAX),
     };
     let now = deps.clock.now();
     let mut tx = begin(deps, proof.context()).await?;
-    let rows = reads::unsettled(tx.conn(), &filter).await?;
+    let rows = reads::page(tx.conn(), &filter).await?;
     tx.commit().await?;
     let summaries = rows
         .into_iter()
