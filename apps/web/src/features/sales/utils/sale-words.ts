@@ -1,4 +1,4 @@
-import type { PaymentView } from "@/types/api"
+import type { PaymentView, SalePaymentView } from "@/types/api"
 import { formatBrl } from "@/utils/money"
 
 import { paymentMethodLabel } from "./payment-methods"
@@ -19,6 +19,32 @@ export function signedBrl(cents: number): string {
  */
 export function paymentWords(payment: PaymentView): string {
   return `${paymentMethodLabel(payment.method)} · ${formatBrl(payment.amount_cents)}`
+}
+
+/**
+ * The InfinitePay charge a payment was made with, or null: installments on
+ * credit, and the authorization code when its app brought one.
+ *
+ * @example chargeNote(payment) // "InfinitePay · 3x · autorização QDSLRR"
+ */
+export function chargeNote(payment: SalePaymentView): string | null {
+  const { charge } = payment
+  if (!charge) return null
+  return [
+    "InfinitePay",
+    payment.method === "credit_card" && `${charge.installments}x`,
+    charge.aut && `autorização ${charge.aut}`,
+  ]
+    .filter(Boolean)
+    .join(" · ")
+}
+
+/** What InfinitePay charged of a sale, in cents: it goes back in its app. */
+export function infinitePayCents(payments: readonly SalePaymentView[]): number {
+  return payments.reduce(
+    (sum, payment) => (payment.charge ? sum + payment.amount_cents : sum),
+    0
+  )
 }
 
 /**

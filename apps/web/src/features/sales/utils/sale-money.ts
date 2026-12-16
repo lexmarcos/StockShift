@@ -1,6 +1,7 @@
 import type { DiscountRequest, MoneyRowRequest } from "@/types/api"
 import { formatBrl, parseBrlToCents } from "@/utils/money"
 
+import type { RowCharge } from "./charge-state"
 import type { OfferedMethod } from "./payment-methods"
 
 // A sale's money as the screen shows it before sending: the subtotal from
@@ -102,15 +103,38 @@ export type FiadoTerms = { count: number; firstDueOn: string }
 
 /**
  * One payment (or refund) as typed: money now (cash, Pix, cards), or fiado
- * with its installments (a sale's payments only, at most one row).
+ * with its installments (a sale's payments only, at most one row). A
+ * sale's card row may hold the charge made for it in InfinitePay's app.
  */
 export type PaymentRow =
-  | { method: OfferedMethod; amount: string }
+  | { method: OfferedMethod; amount: string; charge?: RowCharge }
   | { method: "fiado"; amount: string; installments: FiadoTerms }
 
-/** The row's request: fiado carries its terms, no other row does. */
+/** The charge on a row, whatever became of it. */
+export function rowCharge(row: PaymentRow | undefined): RowCharge | null {
+  return row && row.method !== "fiado" ? (row.charge ?? null) : null
+}
+
+/**
+ * The charge that fixes a row: waiting for her answer, or approved. The
+ * row is then worth exactly what was charged, whatever the total does.
+ *
+ * @example fixedCharge({ method: "pix", amount: "" }) // null
+ */
+export function fixedCharge(row: PaymentRow | undefined): RowCharge | null {
+  const charge = rowCharge(row)
+  return charge?.status === "open" || charge?.status === "approved"
+    ? charge
+    : null
+}
+
+/** The row's request: fiado carries its terms, an InfinitePay row its charge. */
 function rowRequest(row: PaymentRow, cents: number): MoneyRowRequest {
-  if (row.method !== "fiado") return { method: row.method, amount_cents: cents }
+  if (row.method !== "fiado") {
+    const request = { method: row.method, amount_cents: cents }
+    const chargeId = fixedCharge(row)?.id
+    return chargeId ? { ...request, charge_id: chargeId } : request
+  }
   return {
     method: "fiado",
     amount_cents: cents,
@@ -126,8 +150,16 @@ export type RowsSettlement =
   | { ok: false; message: string }
 
 /**
+ * Whether one row covers the whole amount by itself: the only row, unless
+ * InfinitePay charged it (then it is worth what was charged, no more).
+ */
+function coversAll(rows: readonly PaymentRow[]): boolean {
+  return rows.length === 1 && fixedCharge(rows[0]) === null
+}
+
+/**
  * What row `index` pays: the whole target when it's the only row, else
- * what was typed in it.
+ * what was typed in it (or charged on it).
  *
  * @example rowAmountCents([{ method: "fiado", amount: "", installments }], 0, 10_000) // 10000
  */
@@ -138,7 +170,7 @@ export function rowAmountCents(
 ): number {
   const row = rows[index]
   if (!row) return 0
-  return rows.length === 1 ? targetCents : rowCents(row)
+  return coversAll(rows) ? targetCents : rowCents(row)
 }
 
 /** The words of one money list: a sale's payments or a cancellation's refunds. */
@@ -151,8 +183,10 @@ export type RowsWords = {
   blank: string
 }
 
-/** The cents typed in a row; 0 when blank or not a number. */
+/** The cents charged on a row, else typed in it; 0 when blank or not a number. */
 export function rowCents(row: PaymentRow): number {
+  const charge = fixedCharge(row)
+  if (charge) return charge.amountCents
   const parsed = parseBrlToCents(row.amount)
   return parsed.ok ? parsed.cents : 0
 }
@@ -166,7 +200,9 @@ export function rowsCents(rows: readonly PaymentRow[]): number {
  * The rows to send for `targetCents` (a sale's total, or what a
  * cancellation gives back). One row covers the target whatever its typed
  * amount; several must each be > 0 and add up to it exactly; a target of 0
- * sends none.
+ * sends none. A charged row never stretches or vanishes: what InfinitePay
+ * took must be part of the sum, even when it is the only row or the target
+ * is 0.
  *
  * @example settleRows([{ method: "pix", amount: "" }], 15_990, words) // { ok: true, rows: [{ method: "pix", amount_cents: 15990 }] }
  */
@@ -175,9 +211,10 @@ export function settleRows(
   targetCents: number,
   words: RowsWords
 ): RowsSettlement {
-  if (targetCents === 0) return { ok: true, rows: [] }
+  const charged = rows.some((row) => fixedCharge(row) !== null)
+  if (targetCents === 0 && !charged) return { ok: true, rows: [] }
   const [only] = rows
-  if (rows.length === 1 && only)
+  if (only && coversAll(rows))
     return { ok: true, rows: [rowRequest(only, targetCents)] }
   if (rows.some((row) => rowCents(row) <= 0))
     return { ok: false, message: words.blank }

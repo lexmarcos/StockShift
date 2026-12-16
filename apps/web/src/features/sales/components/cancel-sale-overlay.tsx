@@ -26,7 +26,7 @@ import {
   settleRows,
   type PaymentRow,
 } from "../utils/sale-money"
-import { receivedCents } from "../utils/sale-words"
+import { infinitePayCents, receivedCents } from "../utils/sale-words"
 import { PaymentRowsField, type PaymentRowsWords } from "./payment-rows-field"
 
 const REFUND_ROWS_WORDS: PaymentRowsWords = {
@@ -78,6 +78,17 @@ function cancelWords(sale: Sale, received: number): string {
       ? ` (${formatBrl(fiadoPaid)} dele em parcelas do fiado já pagas)`
       : ""
   return `${units}${fiado} Devolva ${formatBrl(received)}, o que foi recebido${paidPart}.`
+}
+
+/** InfinitePay has no way to give money back from here: say where, and what this does. */
+function InfinitePayNote({ cents }: { cents: number }) {
+  if (cents === 0) return null
+  return (
+    <p className="rounded-2xl border px-4 py-3 text-base font-medium">
+      {formatBrl(cents)} foram cobrados no InfinitePay: devolva pelo app dele. O
+      StockShift só anota a devolução.
+    </p>
+  )
 }
 
 /**
@@ -152,6 +163,7 @@ export function CancelSaleOverlay({
     >
       <div className="flex flex-col gap-6 pb-4">
         {failure && <ErrorAlert message={failure} />}
+        <InfinitePayNote cents={infinitePayCents(sale.payments)} />
         <PaymentRowsField
           words={REFUND_ROWS_WORDS}
           rows={rows}

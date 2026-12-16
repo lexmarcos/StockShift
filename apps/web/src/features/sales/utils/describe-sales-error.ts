@@ -3,6 +3,7 @@ import { apiErrorMessage } from "@/lib/api-error-message"
 import { formatDay } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
 
+import { chargeMessage } from "./describe-charge-error"
 import { fiadoMessage } from "./describe-fiado-error"
 import { formatPhone } from "./phone"
 
@@ -11,8 +12,8 @@ import { formatPhone } from "./phone"
 // `domain/src/lib.rs` (SalesRuleError), inventory's selling refusals
 // (`domain/src/status.rs`, `app/selling.rs`: "unit X can't be sold: why")
 // and the RAISEs of migrations 0021 (sales guards, "adds up") and 0014
-// (archived store); fiado's in `describe-fiado-error.ts`. The tests quote
-// those details.
+// (archived store); fiado's in `describe-fiado-error.ts`, card charges' in
+// `describe-charge-error.ts`. The tests quote those details.
 
 const UNIT_CODE = "[2-9A-HJKMNP-Z]{7}"
 
@@ -115,6 +116,9 @@ export function customerErrorField(error: unknown): "name" | "phone" | null {
   return null
 }
 
+/** Statuses whose detail may speak of a card charge. */
+const REFUSALS = new Set([404, 409, 422])
+
 const NOT_FOUND =
   "Não encontrado. Pode ter sido removido, ou é de uma loja que você não acessa."
 
@@ -128,6 +132,7 @@ export function salesErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return apiErrorMessage(error)
   const known =
     unitMessage(error) ??
+    (REFUSALS.has(error.status) ? chargeMessage(error.detail) : null) ??
     (error.status === 403
       ? "Você não tem permissão para isso. Peça a quem administra a conta."
       : null) ??
@@ -151,6 +156,22 @@ export function receiveErrorMessage(error: unknown): string {
     /^idempotency key \S+ was already used/.test(error.detail)
   )
     return "Não deu para registrar o pagamento. Toque em “Receber pagamento” de novo."
+  return salesErrorMessage(error)
+}
+
+/**
+ * A refused `POST /card-charges` in pt-BR: like `salesErrorMessage`, but a
+ * reused key (409) speaks of the charge, not of a sale.
+ *
+ * @example prepareErrorMessage(new ApiError(409, "idempotency key k was already used by another request", null)) // "Não deu para preparar a cobrança…"
+ */
+export function prepareErrorMessage(error: unknown): string {
+  if (
+    error instanceof ApiError &&
+    error.status === 409 &&
+    /^idempotency key \S+ was already used/.test(error.detail)
+  )
+    return "Não deu para preparar a cobrança. Toque em “Continuar” de novo."
   return salesErrorMessage(error)
 }
 

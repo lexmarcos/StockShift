@@ -42,6 +42,13 @@ export type SalesRoute =
   | "customerAccount"
   | "receivePayment"
   | "lateReceivables"
+  | "createCardCharge"
+  | "cardCharges"
+  | "cardCharge"
+  | "approveCardCharge"
+  | "declineCardCharge"
+  | "refundCardCharge"
+  | "cardChargeReturn"
 
 export type StoredCustomer = Customer
 

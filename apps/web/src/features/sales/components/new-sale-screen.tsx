@@ -1,6 +1,7 @@
 import { QrCodeIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useState, type ReactNode } from "react"
+import { Link } from "react-router"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
 import { Page } from "@/components/layouts/page"
@@ -15,9 +16,12 @@ import { companyToday } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
 import { unitCount } from "@/utils/variant-words"
 
+import { useSaleCharges, type SaleCharges } from "../hooks/use-sale-charges"
 import { useSaleDraft, type ChangeSaleDraft } from "../hooks/use-sale-draft"
 import { useSaleScans, type RefusedRead } from "../hooks/use-sale-scans"
 import { useSubmitSale } from "../hooks/use-submit-sale"
+import { approvedCents } from "../utils/charge-rows"
+import { paidSaleId } from "../utils/describe-charge-error"
 import {
   saleUnitConflict,
   salesErrorMessage,
@@ -30,27 +34,13 @@ import {
 } from "../utils/sale-draft"
 import { PAYMENT_WORDS, resolveDiscount, settleRows } from "../utils/sale-money"
 import { saleProblem } from "../utils/sale-request"
-import { DiscountField } from "./discount-field"
-import { PaymentRowsField, type PaymentRowsWords } from "./payment-rows-field"
 import { SaleCustomer, useCustomerPicker } from "./sale-customer"
 import { SaleLines } from "./sale-lines"
 import { SaleNoStore } from "./sale-no-store"
-import { SaleTotals } from "./sale-totals"
+import { SalePayment } from "./sale-payment"
 
 const BACK = { to: paths.sales.list.getHref(), label: "Vendas" }
 const TITLE = "Nova venda"
-
-const PAYMENT_ROWS_WORDS: PaymentRowsWords = {
-  legend: "Pagamento",
-  split: "Dividir pagamento",
-  nothing: "Nada a receber: o desconto cobre a venda toda.",
-}
-
-/** Before the first label, there's nothing to pay, and no discount to blame. */
-const EMPTY_SALE_ROWS_WORDS: PaymentRowsWords = {
-  ...PAYMENT_ROWS_WORDS,
-  nothing: "Nada a receber ainda: leia as etiquetas dos itens.",
-}
 
 /** A sale with no answer: it may have been made; the retry is safe. */
 export const UNCERTAIN_SALE =
@@ -83,14 +73,55 @@ function SendFailure(props: { error: unknown; uncertain: boolean }) {
   if (props.uncertain) return <ErrorAlert message={UNCERTAIN_SALE} />
   if (!props.error) return null
   const message = salesErrorMessage(props.error)
+  const paid = paidSaleId(props.error)
   return (
-    <ErrorAlert
-      message={
-        saleUnitConflict(props.error)
-          ? `${message} Tire-a da venda e tente de novo.`
-          : message
-      }
-    />
+    <>
+      <ErrorAlert
+        message={
+          saleUnitConflict(props.error)
+            ? `${message} Tire-a da venda e tente de novo.`
+            : message
+        }
+      />
+      {paid && (
+        <Link
+          to={paths.sales.sale.getHref(paid)}
+          className="self-start text-base text-link underline-offset-4 hover:underline"
+        >
+          Ver a venda que ela pagou
+        </Link>
+      )}
+    </>
+  )
+}
+
+/**
+ * While a charge waits for her answer, the sale can't change under it: says
+ * why, with the way back to the charge.
+ */
+function UnansweredCharge({ charges }: { charges: SaleCharges }) {
+  const { unanswered } = charges
+  if (!unanswered) return null
+  return (
+    <section
+      aria-label="Cobrança no InfinitePay"
+      className="flex flex-col gap-3 rounded-2xl border px-4 py-3"
+    >
+      <p className="text-base font-medium">
+        {unanswered.opened
+          ? "Diga se a cobrança no InfinitePay aprovou. Até lá, os itens e o pagamento ficam como estão."
+          : "Há uma cobrança no InfinitePay começada. Para mudar a venda, termine ou cancele a cobrança."}
+      </p>
+    </section>
+  )
+}
+
+/** What the bottom of the screen does while a charge waits. */
+function AnswerAction({ charges }: { charges: SaleCharges }) {
+  return (
+    <Button size="lg" onClick={charges.unanswered?.onAnswer}>
+      {charges.unanswered?.opened ? "Responder cobrança" : "Continuar cobrança"}
+    </Button>
   )
 }
 
@@ -144,6 +175,7 @@ function RefusedReads({ reads }: { reads: readonly RefusedRead[] }) {
 function ItemsSection(props: {
   draft: SaleDraft
   change: ChangeSaleDraft
+  locked: boolean
   notice: string | null
   refused: readonly RefusedRead[]
   problem: string | null
@@ -163,7 +195,7 @@ function ItemsSection(props: {
       <SaleLines
         lines={draft.lines}
         onRemove={
-          draft.uncertain
+          props.locked
             ? undefined
             : (code) => change((d) => removeSaleLine(d, code))
         }
@@ -192,7 +224,19 @@ function SaleForm() {
   const picker = useCustomerPicker((customer) =>
     change((d) => ({ ...d, customer }))
   )
-  const locked = draft.uncertain
+  const clearFailure = submission.mutation.reset
+  const charges = useSaleCharges({
+    draft,
+    change,
+    finish: () => {
+      finish()
+      clearFailure()
+      setTried(false)
+    },
+    today,
+    onCharging: clearFailure,
+  })
+  const locked = draft.uncertain || charges.unanswered !== null
   const send = () => {
     setTried(true)
     if (saleProblem(draft, today) === null) submission.submit()
@@ -204,14 +248,19 @@ function SaleForm() {
       title={TITLE}
       back={BACK}
       primaryAction={
-        <SaleActions
-          locked={locked}
-          pending={submission.mutation.isPending}
-          onScan={() => setScanning(true)}
-          onSend={send}
-        />
+        charges.unanswered ? (
+          <AnswerAction charges={charges} />
+        ) : (
+          <SaleActions
+            locked={draft.uncertain}
+            pending={submission.mutation.isPending}
+            onScan={() => setScanning(true)}
+            onSend={send}
+          />
+        )
       }
     >
+      <UnansweredCharge charges={charges} />
       {storeName && (
         <p className="text-base">
           <span className="text-muted-foreground">Loja: </span>
@@ -221,6 +270,7 @@ function SaleForm() {
       <ItemsSection
         draft={draft}
         change={change}
+        locked={locked}
         notice={scans.notice}
         refused={scans.refused}
         problem={
@@ -229,7 +279,10 @@ function SaleForm() {
             : money.fiadoProblem
         }
         sendFailure={
-          <SendFailure error={submission.mutation.error} uncertain={locked} />
+          <SendFailure
+            error={submission.mutation.error}
+            uncertain={draft.uncertain}
+          />
         }
       />
       <SaleCustomer
@@ -239,33 +292,29 @@ function SaleForm() {
         onChange={(customer) => change((d) => ({ ...d, customer }))}
       />
       {picker.overlay}
-      <section aria-labelledby="sale-money" className="flex flex-col gap-4">
-        <h2 id="sale-money" className="text-lg font-medium">
-          Pagamento
-        </h2>
-        <DiscountField
-          value={draft.discount}
-          problem={money.discountProblem}
-          disabled={locked}
-          onChange={(discount) => change((d) => ({ ...d, discount }))}
-        />
-        <SaleTotals subtotal={money.subtotal} discount={money.discountCents} />
-        <PaymentRowsField
-          words={
-            money.subtotal === 0 ? EMPTY_SALE_ROWS_WORDS : PAYMENT_ROWS_WORDS
-          }
-          rows={draft.payments}
-          targetCents={money.total}
-          problem={money.paymentProblem}
-          disabled={locked}
-          fiado={{
-            today,
-            hasCustomer: draft.customer !== null,
-            onChooseCustomer: picker.choose,
-          }}
-          onChange={(payments) => change((d) => ({ ...d, payments }))}
-        />
-      </section>
+      <SalePayment
+        draft={draft}
+        change={change}
+        money={money}
+        locked={locked}
+        fiado={{
+          today,
+          hasCustomer: draft.customer !== null,
+          onChooseCustomer: picker.choose,
+        }}
+        charges={charges}
+      />
+      {!locked && (count > 0 || approvedCents(draft.payments) > 0) && (
+        <Button
+          variant="ghost"
+          size="lg"
+          className="self-start"
+          onClick={charges.onDiscard}
+        >
+          Descartar venda
+        </Button>
+      )}
+      {charges.overlay}
       <BarcodeScanner
         open={scanning}
         title="Ler etiquetas"
@@ -287,8 +336,9 @@ function SaleForm() {
  * camera stays open; "Digitar código" too), each sellable unit comes in
  * at the store's price, a refused one is said with the reason; then the
  * customer (optional), a discount on the total (R$ or %), the payment (one
- * method by default, "Dividir pagamento" for more) and "Finalizar venda",
- * pinned at the bottom. The draft and its idempotency key survive a call
+ * method by default, "Dividir pagamento" for more; on phones a card can be
+ * charged in InfinitePay's app, and the sale waits for her answer) and
+ * "Finalizar venda", pinned at the bottom. The draft and its idempotency key survive a call
  * or a reload; a lost answer locks it to "Tentar de novo" with the same
  * key. A sale with nothing read happens in the current store (the route
  * remounts the screen when it switches).

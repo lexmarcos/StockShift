@@ -10,12 +10,13 @@ import type { CustomerRef, Lot, UnitForSale, VariantRef } from "@/types/api"
 import { randomUuid } from "@/utils/random-uuid"
 
 import { lotSchema } from "../api/schemas"
+import type { RowCharge } from "./charge-state"
 import {
   DEFAULT_METHOD,
   isOfferedMethod,
   MAX_PAYMENT_ROWS,
 } from "./payment-methods"
-import type { DiscountInput, PaymentRow } from "./sale-money"
+import { rowCharge, type DiscountInput, type PaymentRow } from "./sale-money"
 
 // The sale being made ("Nova venda"), kept on the device after every change
 // like the entry and transfer drafts: a call, a reload or a closed tab never
@@ -64,12 +65,28 @@ const variantSchema: z.ZodType<VariantRef> = z.object({
 
 const methodSchema = z.string().refine(isOfferedMethod)
 
-// A draft saved before fiado had only money-now rows: they still parse.
+const rowChargeSchema: z.ZodType<RowCharge> = z.object({
+  key: z.string().min(1),
+  amountCents: z.number().int(),
+  installments: z.number().int(),
+  id: z.string().nullable(),
+  orderRef: z.string().nullable(),
+  opened: z.boolean(),
+  status: z.enum(["open", "approved", "declined", "refunded", "used"]),
+  saleId: z.string().nullable(),
+})
+
+// A draft saved before fiado had only money-now rows, and one saved before
+// InfinitePay no `charge`: they still parse.
 // `z.enum`, not `z.literal`: zod lives in the login's entry chunk, and
 // `z.literal` alone would add its class there (~0.4 kB gzip; the login
 // budget has none to spare).
 const paymentRowSchema: z.ZodType<PaymentRow> = z.union([
-  z.object({ method: methodSchema, amount: z.string() }),
+  z.object({
+    method: methodSchema,
+    amount: z.string(),
+    charge: rowChargeSchema.optional(),
+  }),
   z.object({
     method: z.enum(["fiado"]),
     amount: z.string(),
@@ -121,16 +138,21 @@ export function newSaleDraft(newKey: () => string = randomUuid): SaleDraft {
   }
 }
 
+/** The saved draft, or null when there's none or it doesn't parse. */
+export function savedSaleDraft(
+  storage: KeyValueStorage,
+  userId: string
+): SaleDraft | null {
+  return readSaved(storage, saleDraftKey(userId), saleDraftSchema)
+}
+
 /** The saved draft, or a new one when there's none or it doesn't parse. */
 export function loadSaleDraft(
   storage: KeyValueStorage,
   userId: string,
   newKey: () => string = randomUuid
 ): SaleDraft {
-  return (
-    readSaved(storage, saleDraftKey(userId), saleDraftSchema) ??
-    newSaleDraft(newKey)
-  )
+  return savedSaleDraft(storage, userId) ?? newSaleDraft(newKey)
 }
 
 export function saveSaleDraft(
@@ -179,7 +201,8 @@ export function saleSubtotal(draft: SaleDraft): number {
 /**
  * Where a sale opened on the screen happens: one with nothing read yet in
  * the current store; one with units (or awaiting "Tentar de novo") keeps
- * its store, since its units are there.
+ * its store, since its units are there; so does one with a card charge,
+ * which only pays a sale of the store it was made in.
  *
  * @example startSaleIn(newSaleDraft(), "store-natal").storeId // "store-natal"
  */
@@ -187,7 +210,10 @@ export function startSaleIn(
   draft: SaleDraft,
   currentStoreId: string | null
 ): SaleDraft {
-  if (currentStoreId === null || draft.lines.length > 0 || draft.uncertain)
-    return draft
+  const settled =
+    draft.lines.length > 0 ||
+    draft.uncertain ||
+    draft.payments.some((row) => rowCharge(row) !== null)
+  if (currentStoreId === null || settled) return draft
   return { ...draft, storeId: currentStoreId }
 }

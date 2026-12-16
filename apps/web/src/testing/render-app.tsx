@@ -1,5 +1,6 @@
 import { render } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import type { ReactNode } from "react"
 import { RouterProvider, createMemoryRouter } from "react-router"
 
 import { AppProvider } from "@/app/provider"
@@ -9,6 +10,10 @@ import {
   type DeliveryServices,
 } from "@/components/delivery/delivery-services"
 import { AppShell } from "@/components/layouts/app-shell"
+import {
+  ChargeServicesProvider,
+  type ChargeServices,
+} from "@/features/sales/components/charge-services"
 import {
   COARSE_POINTER_QUERY,
   COMPACT_VIEWPORT_QUERY,
@@ -42,6 +47,29 @@ export function installDevice(device: Device): FakeMediaQueries {
 // `app-shell-loading.test.tsx` covers the lazy path.
 const loadShellAlreadyImported = () => Promise.resolve({ default: AppShell })
 
+/** The device services a test replaces; the browser's where it doesn't. */
+function FakeServices(props: {
+  delivery?: DeliveryServices
+  charging?: ChargeServices
+  children: ReactNode
+}) {
+  const { delivery, charging } = props
+  const charged = charging ? (
+    <ChargeServicesProvider services={charging}>
+      {props.children}
+    </ChargeServicesProvider>
+  ) : (
+    props.children
+  )
+  return delivery ? (
+    <DeliveryServicesProvider services={delivery}>
+      {charged}
+    </DeliveryServicesProvider>
+  ) : (
+    charged
+  )
+}
+
 /**
  * Renders the real app (routes, guards, providers) at `url` against a fake
  * API (`access` adds user and role management, `catalog` the catalog,
@@ -49,7 +77,9 @@ const loadShellAlreadyImported = () => Promise.resolve({ default: AppShell })
  * ask for stores get "none"; `sales` sales and customers on that stock,
  * empty by default; `loadShell` replaces the signed-in shell's chunk
  * loader; `delivery` the PDF share sheet and window opener receipts use,
- * e.g. `FakePdfDelivery` and `FakeWindowOpener`), on a fresh query client.
+ * e.g. `FakePdfDelivery` and `FakeWindowOpener`; `charging` the phone and
+ * the polling a charge in InfinitePay's app uses: without it jsdom is no
+ * phone, so nothing offers InfinitePay), on a fresh query client.
  *
  * @example const { user, router } = renderApp("/entrar", { api: new FakeAuthApi() })
  */
@@ -64,6 +94,7 @@ export function renderApp(
     device?: Device
     loadShell?: RouteOptions["loadShell"]
     delivery?: DeliveryServices
+    charging?: ChargeServices
   } = {}
 ) {
   const api = options.api ?? new FakeAuthApi()
@@ -84,16 +115,12 @@ export function renderApp(
     initialEntries: [url],
   })
   const user = userEvent.setup()
-  const routes = <RouterProvider router={router} />
+  const services = { delivery: options.delivery, charging: options.charging }
   render(
     <AppProvider queryClient={queryClient} toastManager={createToasts()}>
-      {options.delivery ? (
-        <DeliveryServicesProvider services={options.delivery}>
-          {routes}
-        </DeliveryServicesProvider>
-      ) : (
-        routes
-      )}
+      <FakeServices {...services}>
+        <RouterProvider router={router} />
+      </FakeServices>
     </AppProvider>
   )
   return { api, router, user, queryClient, media, inventory, sales }

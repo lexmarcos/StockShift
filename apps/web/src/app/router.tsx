@@ -106,6 +106,12 @@ export function createRoutes({
             },
           ],
         },
+        // Public and unguarded: InfinitePay's app opens it in any browser,
+        // often one without a session (an iPhone's Safari).
+        {
+          path: paths.sales.chargeReturn.path,
+          lazy: () => lazyRoute(() => import("./routes/sales/charge-return")),
+        },
         {
           path: "*",
           lazy: () => lazyRoute(() => import("./routes/not-found")),
@@ -222,6 +228,10 @@ function salesRoutes(): RouteObject[] {
     {
       path: paths.sales.late.path,
       lazy: () => lazyRoute(() => import("./routes/sales/late")),
+    },
+    {
+      path: paths.sales.charges.path,
+      lazy: () => lazyRoute(() => import("./routes/sales/charges")),
     },
     {
       path: paths.sales.customers.path,

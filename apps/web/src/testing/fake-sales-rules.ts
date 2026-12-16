@@ -5,7 +5,11 @@
 // `features/sales/utils` (phone, percent), so a bug there can't hide
 // behind the same bug here.
 
-import { termsProblem, type FakeTerms } from "@/testing/fake-sales-fiado-rules"
+import {
+  firstDueProblem,
+  termsProblem,
+  type FakeTerms,
+} from "@/testing/fake-sales-fiado-rules"
 
 const PAYMENT_METHODS = ["cash", "pix", "debit_card", "credit_card", "fiado"]
 const PAYMENT_EXPECTED = "cash, pix, debit_card, credit_card or fiado"
@@ -16,6 +20,7 @@ export type MoneyRow = {
   method: string
   amount_cents: number
   installments?: FakeTerms | null
+  charge_id?: string | null
 }
 
 /** Rust's `{:?}` of a string, close enough: JSON quoting. */
@@ -70,7 +75,7 @@ function parseRows(
   return null
 }
 
-/** Method, amount, then the terms: required on fiado, refused elsewhere. */
+/** Method, amount, the terms (required on fiado, refused elsewhere), then the charge (cards only). */
 function rowProblem(
   field: "payments" | "refunds",
   index: number,
@@ -87,23 +92,39 @@ function rowProblem(
     return `payments[${index}].installments is required for fiado: {count, first_due_on}`
   if (row.method !== "fiado" && terms !== null)
     return `${field}[${index}].installments only goes with method fiado`
-  return terms === null ? null : termsProblem(index, row.amount_cents, terms)
+  const invalid =
+    terms === null ? null : termsProblem(index, row.amount_cents, terms)
+  if (invalid) return invalid
+  const card = row.method === "debit_card" || row.method === "credit_card"
+  return row.charge_id != null && !card ? chargeOnOtherRow(field, index) : null
 }
 
-/** The API's `parse_payments`: the rows, then at most one fiado row. */
+function chargeOnOtherRow(field: string, index: number): string {
+  return `${field}[${index}].charge_id only goes with a debit_card or credit_card payment`
+}
+
+/** The API's `parse_payments`: the rows, at most one fiado row, each charge once. */
 export function paymentsProblem(rows: readonly MoneyRow[]): string | null {
   const invalid = parseRows("payments", rows, PAYMENT_EXPECTED)
   if (invalid) return invalid
   const fiado = rows.filter((row) => row.method === "fiado").length
   if (fiado > 1)
     return `payments has ${fiado} fiado rows; put the whole fiado amount in one`
-  return null
+  const charges = rows.map((row) => row.charge_id ?? null)
+  const again = charges.findIndex(
+    (id, index) => id !== null && charges.indexOf(id) !== index
+  )
+  return again === -1
+    ? null
+    : `payments[${again}].charge_id ${charges[again] ?? ""} is already on another row`
 }
 
-/** The API's `parse_refunds`: like payments, then fiado is an unknown method. */
+/** The API's `parse_refunds`: like payments, no charge, then fiado is an unknown method. */
 export function refundsProblem(rows: readonly MoneyRow[]): string | null {
   const invalid = parseRows("refunds", rows, REFUND_EXPECTED)
   if (invalid) return invalid
+  const charged = rows.findIndex((row) => row.charge_id != null)
+  if (charged !== -1) return chargeOnOtherRow("refunds", charged)
   const fiado = rows.findIndex((row) => row.method === "fiado")
   if (fiado === -1) return null
   return `refunds[${fiado}].method "fiado" is unknown, expected ${REFUND_EXPECTED}`
@@ -149,4 +170,16 @@ export function discountCents(
   if (discount.kind === "none") return 0
   if (discount.kind === "cents") return discount.cents
   return Math.floor((subtotal * discount.basisPoints + 5000) / 10_000)
+}
+
+/** `check_fiado`: a customer, then the first due date's range on the sale's day. */
+export function fiadoRefusal(
+  payments: readonly MoneyRow[],
+  customerId: string | null,
+  today: string
+): string | null {
+  const terms = payments.find((p) => p.method === "fiado")?.installments
+  if (!terms) return null
+  if (customerId === null) return "fiado needs a customer: set customer_id"
+  return firstDueProblem(terms.first_due_on, today)
 }

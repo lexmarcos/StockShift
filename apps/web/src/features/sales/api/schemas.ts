@@ -14,12 +14,14 @@ import type {
   LateCustomer,
   LatePage,
   Lot,
+  PaymentCharge,
   PaymentMethodView,
   PaymentView,
   ReceivedPayment,
   Sale,
   SaleLine,
   SalePage,
+  SalePaymentView,
   SaleStatusView,
   SaleSummary,
   StoreRef,
@@ -64,7 +66,7 @@ export const lotSchema: z.ZodType<Lot> = z.object({
 
 const shownCostSchema = z.number().int().nullable()
 
-const paymentMethodSchema: z.ZodType<PaymentMethodView> = z.enum([
+export const paymentMethodSchema: z.ZodType<PaymentMethodView> = z.enum([
   "cash",
   "pix",
   "debit_card",
@@ -75,6 +77,21 @@ const paymentMethodSchema: z.ZodType<PaymentMethodView> = z.enum([
 const paymentSchema: z.ZodType<PaymentView> = z.object({
   method: paymentMethodSchema,
   amount_cents: z.number().int(),
+})
+
+const paymentChargeSchema: z.ZodType<PaymentCharge> = z.object({
+  id: z.string(),
+  installments: z.number().int(),
+  nsu: z.string().nullable(),
+  aut: z.string().nullable(),
+  card_brand: z.string().nullable(),
+})
+
+/** A sale's payment; a refund (`paymentSchema`) never carries a charge. */
+const salePaymentSchema: z.ZodType<SalePaymentView> = z.object({
+  method: paymentMethodSchema,
+  amount_cents: z.number().int(),
+  charge: paymentChargeSchema.nullable(),
 })
 
 const saleStatusSchema: z.ZodType<SaleStatusView> = z.enum([
@@ -146,7 +163,7 @@ export const saleSchema: z.ZodType<Sale> = z.object({
   subtotal_cents: z.number().int(),
   discount_cents: z.number().int(),
   total_cents: z.number().int(),
-  payments: z.array(paymentSchema),
+  payments: z.array(salePaymentSchema),
   cost_cents: shownCostSchema,
   profit_cents: shownCostSchema,
   cancellation: cancellationSchema.nullable(),

@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { deviceStorage, type KeyValueStorage } from "@/lib/device-storage"
 
 import {
-  clearSaleDraft,
   loadSaleDraft,
   newSaleDraft,
+  savedSaleDraft,
   saveSaleDraft,
   startSaleIn,
   type SaleDraft,
@@ -14,10 +14,16 @@ import {
 export type ChangeSaleDraft = (edit: (draft: SaleDraft) => SaleDraft) => void
 
 /**
- * The sale being made, saved on the device after every change (see
- * `utils/sale-draft.ts`). `finish` drops it once the API made the sale, so
- * the next one starts clean with a new idempotency key. A draft with
- * nothing read opens on `currentStoreId` (`startSaleIn`).
+ * The sale being made, saved on the device (see `utils/sale-draft.ts`).
+ * Each change is saved before `change` returns, not after the next render:
+ * a card charge's key must be on the device before its request goes out,
+ * and "InfinitePay was opened" before the phone leaves the app. `finish`
+ * starts the next sale clean, with a new idempotency key. A draft with
+ * nothing in it opens on `currentStoreId` (`startSaleIn`).
+ *
+ * InfinitePay may come back in another tab of this browser, which then
+ * goes on with the same draft: coming back on screen, this one takes what
+ * was saved last.
  *
  * @example const { draft, change, finish } = useSaleDraft(user.user_id, store.id)
  */
@@ -30,13 +36,49 @@ export function useSaleDraft(
   const [draft, setDraft] = useState(() =>
     startSaleIn(loadSaleDraft(store, userId), currentStoreId)
   )
-  useEffect(() => {
-    saveSaleDraft(store, userId, draft)
-  }, [store, userId, draft])
-  const change: ChangeSaleDraft = useCallback((edit) => setDraft(edit), [])
-  const finish = useCallback(() => {
-    clearSaleDraft(store, userId)
-    setDraft(startSaleIn(newSaleDraft(), currentStoreId))
-  }, [store, userId, currentStoreId])
+  const latest = useRef(draft)
+  const show = useCallback((next: SaleDraft) => {
+    latest.current = next
+    setDraft(next)
+  }, [])
+  const change: ChangeSaleDraft = useCallback(
+    (edit) => {
+      const next = edit(latest.current)
+      saveSaleDraft(store, userId, next)
+      show(next)
+    },
+    [store, userId, show]
+  )
+  const finish = useCallback(
+    () => change(() => startSaleIn(newSaleDraft(), currentStoreId)),
+    [change, currentStoreId]
+  )
+  useSavedElsewhere(() => {
+    const saved = savedSaleDraft(store, userId)
+    if (!saved) return
+    // An empty one may still name the store she was in before switching.
+    const next = startSaleIn(saved, currentStoreId)
+    const same = JSON.stringify(next) === JSON.stringify(latest.current)
+    if (!same) show(next)
+  })
   return { draft, change, finish }
+}
+
+/** Calls `adopt` when this page is back on screen, or another tab saved something. */
+function useSavedElsewhere(adopt: () => void): void {
+  const run = useRef(adopt)
+  useEffect(() => {
+    run.current = adopt
+  })
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState === "visible") run.current()
+    }
+    document.addEventListener("visibilitychange", check)
+    window.addEventListener("storage", check)
+    return () => {
+      document.removeEventListener("visibilitychange", check)
+      window.removeEventListener("storage", check)
+    }
+  }, [])
 }

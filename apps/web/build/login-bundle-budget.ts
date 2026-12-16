@@ -1,7 +1,8 @@
 // Build guard: what a first visit to the login and signup screens downloads
 // (CLAUDE.md "Bundle budget"). Runs in `vite build`, so `bun run check` and
 // the commit hook fail when the signed-in shell, the camera scanner, the
-// label generator or the receipts creep into that JS or it outgrows the budget.
+// label generator, the receipts or the InfinitePay charges creep into that JS
+// or it outgrows the budget.
 import { gzipSync } from "node:zlib"
 
 import type { Plugin } from "vite"
@@ -69,6 +70,18 @@ export const RECEIPT_ONLY_MODULES: RegExp[] = [
   /\/src\/lib\/clipboard\.ts$/,
 ]
 
+/**
+ * Card charges in InfinitePay's app: everything named `charge` in sales
+ * (charging, "Cobranças sem venda", and the public return page, which is a
+ * guest route of its own but not a screen a login downloads), their routes
+ * and the check for a phone.
+ */
+export const CHARGE_ONLY_MODULES: RegExp[] = [
+  /\/src\/features\/sales\/[^/]+\/[^/]*charge[^/]*$/,
+  /\/src\/app\/routes\/sales\/charge[^/]*$/,
+  /\/src\/lib\/phone-system\.ts$/,
+]
+
 /** The parts of a Rolldown output chunk the guard reads. */
 export type BuiltChunk = {
   fileName: string
@@ -87,6 +100,7 @@ export type InitialJs = {
   scannerModules: string[]
   labelModules: string[]
   receiptModules: string[]
+  chargeModules: string[]
 }
 
 function normalize(path: string): string {
@@ -157,6 +171,7 @@ export function initialJsOf(
     scannerModules: loaded.flatMap((c) => modulesIn(c, SCANNER_ONLY_MODULES)),
     labelModules: loaded.flatMap((c) => modulesIn(c, LABEL_ONLY_MODULES)),
     receiptModules: loaded.flatMap((c) => modulesIn(c, RECEIPT_ONLY_MODULES)),
+    chargeModules: loaded.flatMap((c) => modulesIn(c, CHARGE_ONLY_MODULES)),
   }
 }
 
@@ -199,6 +214,10 @@ export function budgetProblems(js: InitialJs, budgetGzip: number): string[] {
       (module) =>
         `${js.url} loads the receipt module ${module}: import receipts, delivery services and the clipboard helper only from signed-in screens`
     ),
+    ...js.chargeModules.map(
+      (module) =>
+        `${js.url} loads the card charge module ${module}: import InfinitePay's charges only from the sales screens and the return page's own route`
+    ),
   ]
   if (js.gzipBytes > budgetGzip) {
     problems.push(
@@ -214,8 +233,8 @@ function kB(bytes: number): string {
 
 /**
  * Vite plugin: measures each guest route after bundling, prints the size
- * and fails the build on a shell, scanner, label or receipt module or a
- * blown budget.
+ * and fails the build on a shell, scanner, label, receipt or card charge
+ * module or a blown budget.
  *
  * @example plugins: [react(), loginBundleBudget()]
  */
