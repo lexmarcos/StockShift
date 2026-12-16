@@ -254,10 +254,11 @@ describe("a link past its deadline", () => {
     expect(screen.getByText("O cliente pagou por Pix.")).toBeVisible()
   })
 
-  it("turns so on a page left open", async () => {
+  it("turns so on a page left open, before the API answers again", async () => {
     const { session } = linkSession({ hoursLeft: 1.5 / 3600 })
     openLink(session)
     expect(await state("Esperando o pagamento")).toBeVisible()
+    session.sales.hold("paymentLink")
 
     expect(await state("O link venceu")).toBeVisible()
     expect(has("Enviar no WhatsApp")).toBe(false)

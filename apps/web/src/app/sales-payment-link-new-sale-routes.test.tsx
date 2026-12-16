@@ -110,16 +110,17 @@ describe("when it isn't offered", () => {
     const app = openSales("/vendas/nova", "phone", session)
     await waitFor(() =>
       expect(
-        session.sales.requestsTo("paymentLinkAvailability")
-      ).not.toHaveLength(0)
+        app.queryClient.getQueryData(["payment-links", "availability"])
+      ).toEqual({ available: false, automatic: false })
+    )
+    await screen.findByRole("button", { name: "Dividir pagamento" })
+    expect(screen.queryByRole("button", { name: /^Cobrar por link/ })).toBe(
+      null
     )
 
     await press(app, "Finalizar venda")
 
     expect(await findToast(`Venda finalizada: ${shownBrl(6990)}`)).toBeVisible()
-    expect(screen.queryByRole("button", { name: /^Cobrar por link/ })).toBe(
-      null
-    )
   })
 
   it("stays hidden when nobody can say, and while nobody answered, without holding the sale", async () => {
