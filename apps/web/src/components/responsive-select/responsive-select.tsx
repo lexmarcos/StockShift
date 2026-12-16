@@ -34,7 +34,7 @@ export type ResponsiveSelectProps = {
  * sheet on Android), shadcn's Select with a mouse.
  *
  * @example
- * <ResponsiveSelect id="warehouse" placeholder="Selecione o depósito"
+ * <ResponsiveSelect id="store" placeholder="Selecione a loja"
  *   options={[{ value: "w1", label: "Centro" }]} value={id} onValueChange={setId} />
  */
 export function ResponsiveSelect(props: ResponsiveSelectProps) {

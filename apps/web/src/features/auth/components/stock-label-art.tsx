@@ -70,11 +70,11 @@ export function StockLabelArt() {
         </div>
         <Barcode />
         <span className="text-sm text-muted-foreground">
-          Depósito Centro · prateleira B3
+          Loja Centro · prateleira B3
         </span>
       </div>
       <figcaption className="max-w-xs text-center text-base text-muted-foreground">
-        Cada lote com sua validade, em cada depósito.
+        Cada lote com sua validade, em cada loja.
       </figcaption>
     </figure>
   )

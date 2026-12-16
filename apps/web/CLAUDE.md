@@ -20,7 +20,7 @@ src/
     env.ts               # zod-validated env
     paths.ts             # route paths + href builders
   features/
-    <feature>/           # one folder per domain (products, warehouses, stock-movements…)
+    <feature>/           # one folder per domain (products, stores, stock-movements…)
       api/               # one file per endpoint
       components/
       hooks/  stores/  types/  utils/   # only the ones the feature needs
@@ -360,7 +360,7 @@ Distilled from Apple's design-review practice and translated to this web app. Ru
 - Sentence case everywhere: "Novo produto", not "Novo Produto".
 - Errors say what went wrong and how to fix it, without apologizing: "Quantidade maior que o saldo (12 un.). Reduza a quantidade ou escolha outro lote."
 - Empty states invite the next step: "Nenhum produto ainda" with a "Cadastrar produto" button.
-- Words from the user's world, not the system's: "Empresa", "Depósito", "Lote"; never "tenant", "ID", "payload".
+- Words from the user's world, not the system's: "Empresa", "Loja" (a store; never "depósito", test `src/store-word.repo.test.ts`), "Lote"; never "tenant", "ID", "payload".
 
 ### Reviewing a screen
 

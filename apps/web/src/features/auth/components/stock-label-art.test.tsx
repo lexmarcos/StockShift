@@ -11,7 +11,7 @@ describe("StockLabelArt", () => {
       "Sabonete de aveia 90 g"
     )
     expect(
-      screen.getByText("Cada lote com sua validade, em cada depósito.")
+      screen.getByText("Cada lote com sua validade, em cada loja.")
     ).toBeVisible()
   })
 

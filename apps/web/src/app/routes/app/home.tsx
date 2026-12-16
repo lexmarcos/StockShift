@@ -18,7 +18,7 @@ export default function HomeRoute() {
         <ChargeReminder userId={user.user_id} />
       )}
       <p className="rounded-2xl border border-dashed px-4 py-6 text-base text-muted-foreground">
-        Produtos, lotes e depósitos vão aparecer aqui.
+        Produtos, lotes e lojas vão aparecer aqui.
       </p>
     </Page>
   )
