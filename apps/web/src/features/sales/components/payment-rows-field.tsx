@@ -19,11 +19,14 @@ import {
   rowMethods,
 } from "../utils/payment-rows"
 import {
+  fixedCharge,
   rowAmountCents,
   rowCents,
+  rowCharge,
   rowsCents,
   type PaymentRow,
 } from "../utils/sale-money"
+import { ChargeButton, ChargedRow, type ChargeContext } from "./charge-row"
 import { FiadoTermsField, type FiadoContext } from "./fiado-terms-field"
 
 /** The words of one money list: a sale's payments or a cancellation's refunds. */
@@ -44,6 +47,8 @@ type Props = {
   disabled?: boolean
   /** Offers "Fiado" (a sale's payments only, one row at most). */
   fiado?: FiadoContext
+  /** Offers InfinitePay on card rows (a sale's payments only). */
+  charges?: ChargeContext
   onChange: (rows: PaymentRow[]) => void
 }
 
@@ -52,19 +57,22 @@ type Props = {
  * "Dividir pagamento" gives each method its own amount and says what's
  * still missing (or over), with "Completar com Pix" to fill the gap.
  * Shared by the sale's payments (with `fiado`: a fiado row asks for its
- * installments and shows the plan) and a cancellation's refunds.
+ * installments and shows the plan; with `charges`: a card row can be
+ * charged in InfinitePay's app, and is then fixed) and a cancellation's
+ * refunds.
  *
  * @example <PaymentRowsField words={PAYMENT_ROWS_WORDS} rows={draft.payments} targetCents={total} problem={null} onChange={setRows} />
  */
 export function PaymentRowsField(props: Props) {
-  if (props.targetCents === 0)
+  const charged = props.rows.some((row) => rowCharge(row) !== null)
+  if (props.targetCents === 0 && !charged)
     return (
       <section className="flex flex-col gap-2">
         <h3 className="text-base font-medium">{props.words.legend}</h3>
         <p className="text-base text-muted-foreground">{props.words.nothing}</p>
       </section>
     )
-  return props.rows.length === 1 ? (
+  return props.rows.length === 1 && fixedCharge(props.rows[0]) === null ? (
     <SingleMethod {...props} />
   ) : (
     <SplitRows {...props} />
@@ -114,8 +122,42 @@ function RowTerms(props: Props & { index: number }) {
   )
 }
 
+/** "Cobrar com InfinitePay" on a card row not charged yet. */
+function RowChargeOffer(props: Props & { index: number }) {
+  const { charges, index } = props
+  const method = props.rows[index]?.method
+  const card = method === "debit_card" || method === "credit_card"
+  if (!charges?.offered || !card || props.disabled) return null
+  return (
+    <ChargeButton
+      amountCents={rowAmountCents(props.rows, index, props.targetCents)}
+      problem={charges.problemOf(index)}
+      onCharge={() => charges.onCharge(index)}
+    />
+  )
+}
+
+/** The row as its charge left it, instead of the fields. */
+function RowCharged(props: Props & { index: number; name: string }) {
+  const row = props.rows[props.index]
+  const charge = rowCharge(row)
+  if (!row || !charge) return null
+  return (
+    <ChargedRow
+      name={props.name}
+      method={row.method}
+      charge={charge}
+      disabled={props.disabled}
+      onRelease={() => props.charges?.onRelease(props.index)}
+      onResolve={() => props.charges?.onResolve(props.index)}
+    />
+  )
+}
+
 function SingleMethod(props: Props) {
   const id = useId()
+  if (rowCharge(props.rows[0]))
+    return <RowCharged {...props} index={0} name={props.words.legend} />
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-2">
@@ -123,6 +165,7 @@ function SingleMethod(props: Props) {
         <MethodSelect {...props} id={id} index={0} />
       </div>
       <RowTerms {...props} index={0} />
+      <RowChargeOffer {...props} index={0} />
       {props.problem && <FieldError>{props.problem}</FieldError>}
       {!props.disabled && (
         <Button
@@ -152,7 +195,7 @@ function SplitRows(props: Props) {
         />
       ))}
       <p aria-live="polite" className="text-base font-medium tabular-nums">
-        {balanceWords(missing)}
+        {props.targetCents === 0 ? props.words.nothing : balanceWords(missing)}
       </p>
       {props.problem && <FieldError>{props.problem}</FieldError>}
       {!props.disabled && <SplitActions {...props} missing={missing} />}
@@ -169,6 +212,7 @@ function balanceWords(missing: number): string {
 function SplitRow(props: Props & { row: PaymentRow; index: number }) {
   const id = useId()
   const name = `${props.words.legend} ${props.index + 1}`
+  if (rowCharge(props.row)) return <RowCharged {...props} name={name} />
   return (
     <fieldset className="flex flex-col gap-3 rounded-2xl border p-3">
       <legend className="sr-only">{name}</legend>
@@ -197,14 +241,26 @@ function SplitRow(props: Props & { row: PaymentRow; index: number }) {
         </Button>
       </div>
       <RowTerms {...props} />
+      <RowChargeOffer {...props} />
     </fieldset>
   )
 }
 
-/** "Completar com Pix" (the gap goes to the last row without an amount, else the last row). */
+/**
+ * The row "Completar com Pix" fills: the last one without an amount, else
+ * the last one; never one with a charge (what was charged can't change).
+ */
+function gapRow(rows: readonly PaymentRow[]): number {
+  const blank = rows.findLastIndex(
+    (row) => rowCharge(row) === null && rowCents(row) === 0
+  )
+  return blank === -1
+    ? rows.findLastIndex((row) => rowCharge(row) === null)
+    : blank
+}
+
 function SplitActions(props: Props & { missing: number }) {
-  const blank = props.rows.findLastIndex((row) => rowCents(row) === 0)
-  const target = blank === -1 ? props.rows.length - 1 : blank
+  const target = gapRow(props.rows)
   const targetRow = props.rows[target]
   const complete = () => {
     if (!targetRow) return

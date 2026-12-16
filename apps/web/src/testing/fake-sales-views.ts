@@ -5,6 +5,7 @@ import type { MoneyRow } from "@/testing/fake-sales-rules"
 import type {
   FiadoSummary,
   FiadoView,
+  PaymentCharge,
   PaymentMethodView,
   PaymentView,
   Sale,
@@ -20,6 +21,11 @@ import type {
 export type FiadoReader = {
   saleView: (sale: StoredSale, today: string) => FiadoView | null
   summary: (sale: StoredSale) => FiadoSummary | null
+}
+
+/** The card charges, as the views read them. */
+export type ChargeReader = {
+  paymentCharge: (row: MoneyRow) => PaymentCharge | null
 }
 
 /** Who asks: their permissions decide whether costs show. */
@@ -60,21 +66,24 @@ const PAYMENT_VIEWS: readonly PaymentMethodView[] = [
 /**
  * Stored sales as the API's DTOs, reading units and customers.
  *
- * @example new SaleViews(store, customers, fiado).view(sale, me, today).profit_cents
+ * @example new SaleViews(store, customers, fiado, charges).view(sale, me, today).profit_cents
  */
 export class SaleViews {
   private readonly store: InventoryStore
   private readonly customers: SalesCustomerRoutes
   private readonly fiado: FiadoReader
+  private readonly charges: ChargeReader
 
   constructor(
     store: InventoryStore,
     customers: SalesCustomerRoutes,
-    fiado: FiadoReader
+    fiado: FiadoReader,
+    charges: ChargeReader
   ) {
     this.store = store
     this.customers = customers
     this.fiado = fiado
+    this.charges = charges
   }
 
   summary(sale: StoredSale): SaleSummary {
@@ -107,7 +116,10 @@ export class SaleViews {
       subtotal_cents: sale.subtotal,
       discount_cents: sale.discount,
       total_cents: sale.total,
-      payments: sale.payments.map(asPayment),
+      payments: sale.payments.map((row) => ({
+        ...asPayment(row),
+        charge: this.charges.paymentCharge(row),
+      })),
       cost_cents: shownCost(me, cost),
       profit_cents: me.permissions.includes("costs.view")
         ? sale.total - cost

@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import type { DeliveryServices } from "@/components/delivery/delivery-services"
+import type { ChargeServices } from "@/features/sales/components/charge-services"
 import { FakeSalesApi } from "@/testing/fake-sales-api"
 import {
   inventorySession,
@@ -48,7 +49,8 @@ export type SalesSession = ReturnType<typeof salesSession>
 /**
  * Renders the app at `url` with the sales session, Ana working in
  * `currentStore` (Natal by default) on this device; `delivery` replaces the
- * receipts' share sheet and window opener.
+ * receipts' share sheet and window opener, `charging` the phone and the
+ * polling of InfinitePay's charges (`testing/charge-fixtures.ts`).
  *
  * @example const app = openSales("/vendas/nova", "phone", session)
  */
@@ -59,7 +61,12 @@ export function openSales(
   {
     currentStore = "Natal",
     delivery,
-  }: { currentStore?: string | null; delivery?: DeliveryServices } = {}
+    charging,
+  }: {
+    currentStore?: string | null
+    delivery?: DeliveryServices
+    charging?: ChargeServices
+  } = {}
 ) {
   rememberCurrentStore(session, currentStore)
   return {
@@ -70,6 +77,7 @@ export function openSales(
       sales: session.sales,
       device,
       delivery,
+      charging,
     }),
     session,
   }
@@ -86,6 +94,7 @@ export async function preloadSalesRoutes(): Promise<void> {
     import("@/app/routes/sales/customer"),
     import("@/app/routes/sales/edit-customer"),
     import("@/app/routes/sales/late"),
+    import("@/app/routes/sales/charges"),
     import("@/components/scanner/scanner-overlay"),
   ])
 }
@@ -114,6 +123,17 @@ export function saleKeys(sales: FakeSalesApi): string[] {
   return sales
     .requestsTo("createSale")
     .map((request) => keyed.parse(request.body).idempotency_key)
+}
+
+/**
+ * A pattern for text with prices where a matcher gets no function
+ * (accessible descriptions): any whitespace matches any other.
+ *
+ * @example expect(button).toHaveAccessibleDescription(spacedPattern(`Falta ${shownBrl(1000)}.`))
+ */
+export function spacedPattern(text: string): RegExp {
+  const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  return new RegExp(`^${escaped.replace(/\s+/g, "\\s+")}$`)
 }
 
 /**

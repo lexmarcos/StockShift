@@ -5,7 +5,7 @@ type PendingButtonProps = {
   pending: boolean
   label: string
   pendingLabel: string
-  variant?: "default" | "destructive"
+  variant?: "default" | "outline" | "ghost" | "destructive"
   form?: string
   onClick?: () => void
 }

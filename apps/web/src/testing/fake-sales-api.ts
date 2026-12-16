@@ -7,6 +7,10 @@ import type {
   FakeInventoryApi,
   InventoryFailure,
 } from "@/testing/fake-inventory-api"
+import type {
+  ChargeFixture,
+  SalesChargeBook,
+} from "@/testing/fake-sales-charges"
 import {
   SalesCustomerRoutes,
   type SalesCall,
@@ -35,7 +39,9 @@ type Answer = (call: SalesCall) => Response
  * money ("payments add up to…"), then the units' refusals; idempotent by
  * key; costs and profit only with costs.view. Fiado (`fake-sales-fiado.ts`):
  * installments, customer payments, accounts and the late list, judged on
- * the inventory fake's day (`inventory.onDay(…)` moves it).
+ * the inventory fake's day (`inventory.onDay(…)` moves it). Card charges
+ * (`fake-sales-charges.ts`): made, answered, listed and paid into sales,
+ * and the public return, which needs no session.
  *
  * @example
  * const sales = new FakeSalesApi(auth, inventory).withCustomer({ name: "Maria" })
@@ -98,6 +104,17 @@ export class FakeSalesApi {
     return this.sales.fiadoBook
   }
 
+  /** Card charges made in InfinitePay's app, to assert on and to come back from. */
+  get charges(): SalesChargeBook {
+    return this.sales.charges
+  }
+
+  /** A charge made before the test (approved by default), on the fake's day. */
+  withCharge(fixture: ChargeFixture): this {
+    this.charges.seed(fixture, this.inventory.currentDay())
+    return this
+  }
+
   customer(name: string): StoredCustomer {
     const found = this.customers.customers.find((c) => c.name === name)
     if (!found) throw new Error(`FakeSalesApi has no customer "${name}"`)
@@ -129,7 +146,29 @@ export class FakeSalesApi {
       http[method](apiUrl(path), ({ request, params }) =>
         this.handle(route, request, params, answer)
       )
-    return [...this.sales.handlers(on), ...this.customers.handlers(on)]
+    return [
+      ...this.sales.handlers(on),
+      ...this.customers.handlers(on),
+      http.post(apiUrl("/card-charge-returns"), ({ request }) =>
+        this.handleReturn(request)
+      ),
+    ]
+  }
+
+  /** The one route without a session: InfinitePay may come back anywhere. */
+  private async handleReturn(request: Request): Promise<Response> {
+    const route = "cardChargeReturn"
+    const body: unknown = await request.json()
+    const query = new URL(request.url).searchParams
+    this.requests.push({ route, params: {}, query, body })
+    const hold = this.holds.get(route)
+    this.holds.delete(route)
+    await hold?.promise
+    const failure = this.failures.get(route)
+    if (failure === "network") return HttpResponse.error()
+    if (failure && failure !== "lost-response")
+      return problem(failure.status, failure.detail ?? "scripted failure")
+    return this.charges.receive(body, this.inventory.currentDay())
   }
 
   private async handle(

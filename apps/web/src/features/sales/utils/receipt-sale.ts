@@ -1,10 +1,10 @@
-import type { FiadoView, PaymentView, Sale } from "@/types/api"
+import type { FiadoView, Sale, SalePaymentView } from "@/types/api"
 import { formatMoment } from "@/utils/dates"
 import { formatDay } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
 
 import { installmentName, installmentStateWords } from "./installment-words"
-import { paymentMethodLabel } from "./payment-methods"
+import { cardWords } from "./payment-methods"
 import {
   groupItems,
   receiptRow,
@@ -61,14 +61,18 @@ function paymentRows(sale: Sale): ReceiptRow[] {
   return sale.payments.map((payment) => paymentRow(payment, sale.fiado ?? null))
 }
 
-function paymentRow(payment: PaymentView, fiado: FiadoView | null): ReceiptRow {
+/** "Cartão de crédito em 3x" for a card charged in installments; its codes never print. */
+function paymentRow(
+  payment: SalePaymentView,
+  fiado: FiadoView | null
+): ReceiptRow {
   const count = fiado?.installments.length ?? 0
   const note =
     payment.method === "fiado" && count > 0
       ? `em ${count} ${count === 1 ? "parcela" : "parcelas"}`
       : null
   return receiptRow(
-    paymentMethodLabel(payment.method),
+    cardWords(payment.method, payment.charge?.installments ?? 1),
     formatBrl(payment.amount_cents),
     { note }
   )

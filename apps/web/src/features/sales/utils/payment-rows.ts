@@ -7,7 +7,7 @@ import {
   type OfferedMethod,
   type PaymentMethod,
 } from "./payment-methods"
-import type { FiadoTerms, PaymentRow } from "./sale-money"
+import { fixedCharge, type FiadoTerms, type PaymentRow } from "./sale-money"
 
 // Editing a money list (a sale's payments, a cancellation's refunds): one
 // row covers the whole amount; "Dividir pagamento" turns it into rows with
@@ -16,7 +16,8 @@ import type { FiadoTerms, PaymentRow } from "./sale-money"
 /**
  * "Dividir pagamento" / "Adicionar forma de pagamento": a new row with the
  * next money-now method not used yet. A first split also clears the first
- * row's amount, so both show what's missing instead of one covering it all.
+ * row's amount, so both show what's missing instead of one covering it all
+ * (a row charged in InfinitePay keeps its own).
  *
  * @example addRow([{ method: "pix", amount: "" }]) // [pix "", cash ""]
  */
@@ -27,7 +28,9 @@ export function addRow(rows: readonly PaymentRow[]): PaymentRow[] {
     OFFERED_METHODS.find((method) => !used.has(method.value))?.value ??
     DEFAULT_METHOD
   const kept =
-    rows.length === 1 ? rows.map((row) => ({ ...row, amount: "" })) : rows
+    rows.length === 1
+      ? rows.map((row) => (fixedCharge(row) ? row : { ...row, amount: "" }))
+      : rows
   return [...kept, { method: next, amount: "" }]
 }
 

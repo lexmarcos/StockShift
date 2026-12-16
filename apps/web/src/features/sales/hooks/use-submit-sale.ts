@@ -8,9 +8,11 @@ import { randomUuid } from "@/utils/random-uuid"
 
 import { useCreateSale } from "../api/create-sale"
 import { getUnitForSale } from "../api/get-unit-for-sale"
+import { aboutCharge } from "../utils/describe-charge-error"
 import { serverTotal } from "../utils/describe-sales-error"
 import type { SaleDraft } from "../utils/sale-draft"
 import { saleRequest } from "../utils/sale-request"
+import { refreshCharges } from "./use-charge-step"
 import type { ChangeSaleDraft } from "./use-sale-draft"
 
 /**
@@ -38,8 +40,8 @@ async function refreshPrices(draft: SaleDraft, change: ChangeSaleDraft) {
  * "Finalizar venda": sends the draft with its own idempotency key. On
  * success forgets the draft and opens the sale; with an unknown outcome
  * marks the draft `uncertain` and keeps the key for the retry; a 4xx
- * recorded nothing, so the next send gets a new key (and a changed price
- * refreshes the lines).
+ * recorded nothing, so the next send gets a new key (a changed price
+ * refreshes the lines; a refused card charge, its row).
  *
  * @example const { submit, mutation } = useSubmitSale({ draft, change, finish })
  */
@@ -72,6 +74,7 @@ export function useSubmitSale(options: {
           idempotencyKey: uncertain ? d.idempotencyKey : randomUuid(),
         }))
         if (serverTotal(failure) !== null) void refreshPrices(draft, change)
+        if (aboutCharge(failure)) void refreshCharges({ draft, change })
       },
     })
   }

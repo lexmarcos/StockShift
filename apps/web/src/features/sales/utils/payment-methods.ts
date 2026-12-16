@@ -41,6 +41,16 @@ export function paymentMethodLabel(method: PaymentMethod): string {
 }
 
 /**
+ * A card payment's method with its installments, when there are some.
+ *
+ * @example cardWords("credit_card", 3) // "Cartão de crédito em 3x"
+ */
+export function cardWords(method: PaymentMethod, installments: number): string {
+  const label = paymentMethodLabel(method)
+  return installments > 1 ? `${label} em ${installments}x` : label
+}
+
+/**
  * Whether `value` is a method that takes the money now (a saved draft or a
  * select's value is only a string).
  *

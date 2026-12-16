@@ -122,9 +122,9 @@ export const paths = {
     },
   },
   // "Vendas": selling in the current store, the sales of her stores and the
-  // company's customers, and who is late on fiado. "nova", "clientes" and
-  // "atrasados" outrank `:saleId`, "novo" outranks `:customerId` (static
-  // segments win).
+  // company's customers, who is late on fiado and the card charges no sale
+  // used. "nova", "clientes", "atrasados" and "cobrancas" outrank `:saleId`,
+  // "novo" outranks `:customerId` (static segments win).
   sales: {
     list: {
       path: "/vendas",
@@ -143,6 +143,16 @@ export const paths = {
     late: {
       path: "/vendas/atrasados",
       getHref: (): string => "/vendas/atrasados",
+    },
+    charges: {
+      path: "/vendas/cobrancas",
+      getHref: (): string => "/vendas/cobrancas",
+    },
+    // Where InfinitePay's app comes back to, in whatever browser it opens:
+    // public, outside "/vendas" and its guards.
+    chargeReturn: {
+      path: "/retorno-infinitepay",
+      getHref: (): string => "/retorno-infinitepay",
     },
     customers: {
       path: "/vendas/clientes",

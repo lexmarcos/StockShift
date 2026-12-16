@@ -3,7 +3,14 @@ import { companyToday } from "@/utils/expiry"
 
 import { fiadoProblem } from "./installment-plan"
 import { saleSubtotal, type SaleDraft } from "./sale-draft"
-import { PAYMENT_WORDS, resolveDiscount, settleRows } from "./sale-money"
+import {
+  fixedCharge,
+  PAYMENT_WORDS,
+  resolveDiscount,
+  rowCharge,
+  settleRows,
+  type PaymentRow,
+} from "./sale-money"
 
 /**
  * The request for `draft`, or what stops it (in pt-BR). The client never
@@ -22,6 +29,8 @@ export function saleRequest(
   const subtotal = saleSubtotal(draft)
   const discount = resolveDiscount(draft.discount, subtotal)
   if (!discount.ok) return discount.message
+  const charge = chargeRowProblem(draft.payments)
+  if (charge) return charge
   const payments = settleRows(
     draft.payments,
     subtotal - discount.cents,
@@ -38,6 +47,19 @@ export function saleRequest(
     discount: discount.request,
     payments: payments.rows,
   }
+}
+
+/**
+ * A charge in InfinitePay's app that doesn't pay: unanswered, or dead. It
+ * never goes as a card charged on another machine, or the sale would count
+ * money nobody received.
+ */
+function chargeRowProblem(rows: readonly PaymentRow[]): string | null {
+  if (rows.some((row) => rowCharge(row)?.status === "open"))
+    return "Diga primeiro se a cobrança no InfinitePay aprovou."
+  if (rows.some((row) => rowCharge(row) !== null && fixedCharge(row) === null))
+    return "Há uma cobrança do InfinitePay que não vale para esta venda. Cobre de novo ou mude a forma de pagamento."
+  return null
 }
 
 /** What stops the fiado row going (no customer, bad terms), or null. */

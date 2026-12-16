@@ -13,7 +13,7 @@ import { formatBrl } from "@/utils/money"
 
 import { useSale } from "../api/get-sale"
 import { salesErrorMessage } from "../utils/describe-sales-error"
-import { paymentWords, signedBrl } from "../utils/sale-words"
+import { chargeNote, paymentWords, signedBrl } from "../utils/sale-words"
 import { CancelSaleOverlay } from "./cancel-sale-overlay"
 import { SaleReceiptSection } from "./receipt-sale-section"
 import { SaleFiado } from "./sale-fiado"
@@ -99,7 +99,10 @@ function Money({ sale }: { sale: Sale }) {
       />
       <MoneyList
         label="Pagamento"
-        rows={sale.payments.map(paymentWords)}
+        rows={sale.payments.map((payment) => ({
+          text: paymentWords(payment),
+          note: chargeNote(payment),
+        }))}
         empty="Nada a receber: o desconto cobriu a venda toda."
       />
       {/* A cancelled sale made no money: its cost and profit would only
@@ -122,7 +125,14 @@ function Money({ sale }: { sale: Sale }) {
   )
 }
 
-function MoneyList(props: { label: string; rows: string[]; empty: string }) {
+/** One payment or refund, with the InfinitePay charge under it. */
+type MoneyLine = { text: string; note: string | null }
+
+function MoneyList(props: {
+  label: string
+  rows: readonly MoneyLine[]
+  empty: string
+}) {
   return (
     <div className="flex flex-col gap-1">
       <h3 className="text-base font-medium">{props.label}</h3>
@@ -132,8 +142,16 @@ function MoneyList(props: { label: string; rows: string[]; empty: string }) {
         <ul aria-label={props.label} className="flex flex-col gap-1">
           {props.rows.map((row, index) => (
             // The same method and amount can repeat: position tells them apart.
-            <li key={`${index}:${row}`} className="text-base tabular-nums">
-              {row}
+            <li
+              key={`${index}:${row.text}`}
+              className="flex flex-col text-base tabular-nums"
+            >
+              <span>{row.text}</span>
+              {row.note && (
+                <span className="text-sm text-muted-foreground">
+                  {row.note}
+                </span>
+              )}
             </li>
           ))}
         </ul>
@@ -165,7 +183,10 @@ function Cancelled({ sale }: { sale: Sale }) {
       )}
       <MoneyList
         label="Devolvido"
-        rows={cancellation.refunds.map(paymentWords)}
+        rows={cancellation.refunds.map((refund) => ({
+          text: paymentWords(refund),
+          note: null,
+        }))}
         empty="Nada foi devolvido: nada tinha sido recebido."
       />
     </section>

@@ -14,6 +14,7 @@ import {
   type InventoryStore,
   type StoredUnit,
 } from "@/testing/fake-inventory-store"
+import { SalesChargeBook } from "@/testing/fake-sales-charges"
 import {
   needsCreate,
   needsReader,
@@ -22,10 +23,10 @@ import {
   type SalesOn,
 } from "@/testing/fake-sales-customers"
 import { SalesFiadoBook } from "@/testing/fake-sales-fiado"
-import { firstDueProblem } from "@/testing/fake-sales-fiado-rules"
 import {
   discountCents,
   discountOf,
+  fiadoRefusal,
   paymentsProblem,
   refundsProblem,
   type FakeDiscount,
@@ -45,6 +46,7 @@ const rowSchema = z.strictObject({
     .strictObject({ count: z.number(), first_due_on: z.string() })
     .nullable()
     .optional(),
+  charge_id: z.string().nullable().optional(),
 })
 const createBody = z.strictObject({
   store_id: z.string(),
@@ -96,13 +98,16 @@ export class SalesSaleRoutes {
   private readonly customers: SalesCustomerRoutes
   private readonly views: SaleViews
   private readonly fiado: SalesFiadoBook
+  /** Card charges made in InfinitePay's app (`fake-sales-charges.ts`). */
+  readonly charges: SalesChargeBook
   private minutes = 0
 
   constructor(store: InventoryStore, customers: SalesCustomerRoutes) {
     this.store = store
     this.customers = customers
     this.fiado = new SalesFiadoBook(store, customers, () => this.sales)
-    this.views = new SaleViews(store, customers, this.fiado)
+    this.charges = new SalesChargeBook(store)
+    this.views = new SaleViews(store, customers, this.fiado, this.charges)
   }
 
   /** Installments and customer payments (`fake-sales-fiado.ts`). */
@@ -118,6 +123,7 @@ export class SalesSaleRoutes {
       on("get", "/sales/:id", "sale", (c) => this.show(c)),
       on("post", "/sales/:id/cancel", "cancelSale", (c) => this.cancel(c)),
       ...this.fiado.handlers(on),
+      ...this.charges.handlers(on),
     ]
   }
 
@@ -252,6 +258,8 @@ export class SalesSaleRoutes {
       return problem(404, `customer ${customerId} not found`)
     const fiado = fiadoRefusal(input.payments, customerId, call.today)
     if (fiado) return problem(422, fiado)
+    const charges = this.charges.refuseUse(call, input.store_id, input.payments)
+    if (charges) return charges
     const inCodeOrder = units.toSorted((a, b) => a.code.localeCompare(b.code))
     const subtotal = inCodeOrder.reduce(
       (sum, u) => sum + this.store.effectivePrice(input.store_id, u.variantId),
@@ -356,6 +364,7 @@ export class SalesSaleRoutes {
     }
     this.sales.push(sale)
     this.fiado.plan(sale)
+    this.charges.pay(id, header.payments)
     return sale
   }
 
@@ -467,16 +476,4 @@ export class SalesSaleRoutes {
     this.fiado.voidSale(sale.id)
     return HttpResponse.json(this.views.view(sale, call.me, call.today))
   }
-}
-
-/** `check_fiado`: a customer, then the first due date's range on the sale's day. */
-function fiadoRefusal(
-  payments: readonly MoneyRow[],
-  customerId: string | null,
-  today: string
-): string | null {
-  const terms = payments.find((p) => p.method === "fiado")?.installments
-  if (!terms) return null
-  if (customerId === null) return "fiado needs a customer: set customer_id"
-  return firstDueProblem(terms.first_due_on, today)
 }

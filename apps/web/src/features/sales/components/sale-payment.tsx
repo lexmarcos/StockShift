@@ -1,0 +1,82 @@
+import type { ReactNode } from "react"
+
+import type { SaleCharges } from "../hooks/use-sale-charges"
+import type { ChangeSaleDraft } from "../hooks/use-sale-draft"
+import type { SaleDraft } from "../utils/sale-draft"
+import { ChargeGapNotice } from "./charge-gap-notice"
+import { DiscountField } from "./discount-field"
+import type { FiadoContext } from "./fiado-terms-field"
+import { PaymentRowsField, type PaymentRowsWords } from "./payment-rows-field"
+import { SaleTotals } from "./sale-totals"
+
+const PAYMENT_ROWS_WORDS: PaymentRowsWords = {
+  legend: "Pagamento",
+  split: "Dividir pagamento",
+  nothing: "Nada a receber: o desconto cobre a venda toda.",
+}
+
+/** Before the first label, there's nothing to pay, and no discount to blame. */
+const EMPTY_SALE_ROWS_WORDS: PaymentRowsWords = {
+  ...PAYMENT_ROWS_WORDS,
+  nothing: "Nada a receber ainda: leia as etiquetas dos itens.",
+}
+
+/** The money as the screen shows it now (the server computes it again). */
+export type SaleMoney = {
+  subtotal: number
+  discountCents: number
+  total: number
+  discountProblem: string | null
+  paymentProblem: string | null
+}
+
+/**
+ * "Pagamento" of a new sale: the discount, the totals and how it is paid
+ * (with InfinitePay on card rows), and what to do when the total moved
+ * after the card was charged.
+ *
+ * @example <SalePayment draft={draft} change={change} money={money} locked={false} fiado={fiado} charges={charges} />
+ */
+export function SalePayment(props: {
+  draft: SaleDraft
+  change: ChangeSaleDraft
+  money: SaleMoney
+  locked: boolean
+  fiado: FiadoContext
+  charges: SaleCharges
+}): ReactNode {
+  const { draft, change, money, locked, charges } = props
+  return (
+    <section aria-labelledby="sale-money" className="flex flex-col gap-4">
+      <h2 id="sale-money" className="text-lg font-medium">
+        Pagamento
+      </h2>
+      <DiscountField
+        value={draft.discount}
+        problem={money.discountProblem}
+        disabled={locked}
+        onChange={(discount) => change((d) => ({ ...d, discount }))}
+      />
+      <SaleTotals subtotal={money.subtotal} discount={money.discountCents} />
+      <PaymentRowsField
+        words={
+          money.subtotal === 0 ? EMPTY_SALE_ROWS_WORDS : PAYMENT_ROWS_WORDS
+        }
+        rows={draft.payments}
+        targetCents={money.total}
+        problem={money.paymentProblem}
+        disabled={locked}
+        fiado={props.fiado}
+        charges={charges.rows}
+        onChange={(payments) => change((d) => ({ ...d, payments }))}
+      />
+      {!locked && (
+        <ChargeGapNotice
+          draft={draft}
+          onDiscount={change}
+          onRelease={charges.onRecharge}
+        />
+      )}
+    </section>
+  )
+}

@@ -122,6 +122,8 @@ export type SaleStatusView = Schemas["SaleStatusView"]
 export type Cancellation = Schemas["Cancellation"]
 export type PaymentMethodView = Schemas["PaymentMethodView"]
 export type PaymentView = Schemas["PaymentView"]
+export type SalePaymentView = Schemas["SalePaymentView"]
+export type PaymentCharge = Schemas["PaymentCharge"]
 export type MoneyRowRequest = Schemas["MoneyRowRequest"]
 export type DiscountRequest = Schemas["DiscountRequest"]
 export type CreateSaleRequest = Schemas["CreateSaleRequest"]
@@ -131,6 +133,15 @@ export type CustomerRef = Schemas["CustomerRef"]
 export type CustomerPage = Schemas["CustomerPage"]
 export type CreateCustomerRequest = Schemas["CreateCustomerRequest"]
 export type UpdateCustomerRequest = Schemas["UpdateCustomerRequest"]
+
+// Card charges made in InfinitePay's app: created before it opens, answered
+// by the seller, then paid into a sale.
+export type CardCharge = Schemas["CardCharge"]
+export type CardChargePage = Schemas["CardChargePage"]
+export type CardChargeRequest = Schemas["CardChargeRequest"]
+export type CardChargeReturnRequest = Schemas["CardChargeReturnRequest"]
+export type CardChargeStatusView = Schemas["CardChargeStatusView"]
+export type ChargeCodes = Schemas["ChargeCodes"]
 
 // Fiado: the part of a sale paid later in monthly installments, what
 // customers pay towards it, their account and the late list.
