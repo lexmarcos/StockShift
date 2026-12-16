@@ -28,6 +28,7 @@ check "systemd-oomd watches the slice" test "$(property ManagedOOMMemoryPressure
 
 # A throwaway crate inside the repo's config: cargo must wrap rustc, the test
 # binary and the program, and keep doing it with no help from check.sh.
+mkdir -p "$root/apps/api/target"
 crate="$(mktemp -d "$root/apps/api/target/memory-cap-test.XXXXXX")" || exit 1
 trap 'rm -rf "$crate"' EXIT
 mkdir "$crate/src"
@@ -54,5 +55,15 @@ over_limit() {
     -- sh -c 'head -c 200000000 /dev/zero | tail -c 200000000 >/dev/null' 2>/dev/null
 }
 check "going over a ceiling kills the command, not the caller" eval '! over_limit'
+
+# A stand-in Ghostty tab, with the rule Ghostty sets: the SessionStart hook run
+# inside it must drop that rule.
+tab="app-ghostty-surface-transient-$$0000.scope"
+unprotected_tab() {
+  [[ "$(systemd-run --user --scope --quiet --collect --unit="$tab" -p ManagedOOMMemoryPressure=kill -- sh -c '
+    show() { systemctl --user show "$2" -p ManagedOOMMemoryPressure --value; }
+    show _ "$2"; "$1"; show _ "$2"' _ "$root/.claude/hooks/protect-terminal.sh" "$tab" | tr '\n' ' ')" == "kill auto " ]]
+}
+check "the SessionStart hook drops Ghostty's kill rule for its own tab" unprotected_tab
 
 exit "$failed"
