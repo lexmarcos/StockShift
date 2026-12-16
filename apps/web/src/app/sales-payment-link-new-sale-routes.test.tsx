@@ -151,8 +151,21 @@ describe("when it isn't offered", () => {
     )
   })
 
+  it("stays hidden while nothing was read", async () => {
+    const { session } = halfMade({ lines: [] })
+    const app = openSales("/vendas/nova", "phone", session)
+    await waitFor(() =>
+      expect(
+        app.queryClient.getQueryData(["payment-links", "availability"])
+      ).toEqual({ available: true, automatic: false })
+    )
+    await screen.findByText(/^Nada a receber ainda/)
+    expect(screen.queryByRole("button", { name: /^Cobrar por link/ })).toBe(
+      null
+    )
+  })
+
   it.each<[string, Parameters<typeof halfMade>[0], number, string | null]>([
-    ["nothing read", { lines: [] }, 0, "Leia a etiqueta de cada item vendido."],
     [
       "a discount over the items",
       { discount: { kind: "cents", text: "99,00" } },

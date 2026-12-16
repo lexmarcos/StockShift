@@ -43,7 +43,7 @@ export type LinkOffer = {
 }
 
 export type SaleLink = {
-  /** Null while links are off (or nobody knows), or a send has no answer. */
+  /** Null with nothing read yet, while links are off (or nobody knows), or a send has no answer. */
   offer: LinkOffer | null
   /** A link was asked for with no answer: only `retry` may go out. */
   awaiting: boolean
@@ -143,9 +143,9 @@ export function useSaleLink(input: {
     create.reset()
     asking.start({ amountCents })
   }
+  const shown = offered && !draft.uncertain && draft.lines.length > 0
   return {
-    offer:
-      offered && !draft.uncertain ? { amountCents, problem, onAsk: ask } : null,
+    offer: shown ? { amountCents, problem, onAsk: ask } : null,
     awaiting,
     pending: create.isPending,
     failure,
