@@ -6,6 +6,7 @@ import { useNavigate } from "react-router"
 import { QueryPage } from "@/components/feedback/query-page"
 import { Page } from "@/components/layouts/page"
 import { PendingButton } from "@/components/overlay-task/overlay-buttons"
+import { useUnsavedChanges } from "@/components/unsaved-changes/use-unsaved-changes"
 import { paths } from "@/config/paths"
 import { useShowToast } from "@/lib/toasts"
 import type { Customer, UpdateCustomerRequest } from "@/types/api"
@@ -41,10 +42,12 @@ export function customerChanges(
   return changes
 }
 
-function useCustomerSave() {
+/** `onSaved` runs before the customer's page opens. */
+function useCustomerSave(onSaved: () => void) {
   const navigate = useNavigate()
   const notify = useShowToast()
   const done = (saved: Customer, title: string) => {
+    onSaved()
     notify({ tone: "success", title })
     void navigate(paths.sales.customer.getHref(saved.id), { replace: true })
   }
@@ -68,7 +71,10 @@ function CustomerForm({ customer }: { customer: Customer | null }) {
       phone: customer?.phone ? formatPhone(customer.phone) : "",
     },
   })
-  const save = useCustomerSave()
+  const { allowLeaving, confirmation } = useUnsavedChanges(
+    form.formState.isDirty
+  )
+  const save = useCustomerSave(allowLeaving)
   const onError = (error: unknown) => showCustomerError(form, error)
   const submit = (values: CustomerInput) => {
     if (customer === null)
@@ -77,8 +83,10 @@ function CustomerForm({ customer }: { customer: Customer | null }) {
         { onError }
       )
     const changes = customerChanges(customer, values)
-    if (Object.keys(changes).length === 0)
+    if (Object.keys(changes).length === 0) {
+      allowLeaving()
       return void navigate(paths.sales.customer.getHref(customer.id))
+    }
     save.update.mutate({ customerId: customer.id, ...changes }, { onError })
   }
   return (
@@ -108,6 +116,7 @@ function CustomerForm({ customer }: { customer: Customer | null }) {
       >
         <CustomerFields form={form} />
       </form>
+      {confirmation}
     </Page>
   )
 }

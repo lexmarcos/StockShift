@@ -126,7 +126,7 @@ export function VariantFields({
   })
   const hasVariants = useWatch({ control: form.control, name: "hasVariants" })
   const toggle = (on: boolean) => {
-    form.setValue("hasVariants", on)
+    form.setValue("hasVariants", on, { shouldDirty: true })
     if (on && variants.fields.length === 1)
       variants.append(emptyVariant(), { shouldFocus: false })
     if (!on) form.clearErrors("variants")

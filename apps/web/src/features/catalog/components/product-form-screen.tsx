@@ -7,6 +7,7 @@ import { ErrorAlert } from "@/components/feedback/error-alert"
 import { Page } from "@/components/layouts/page"
 import { PendingButton } from "@/components/overlay-task/overlay-buttons"
 import { FieldGroup } from "@/components/ui/field"
+import { useUnsavedChanges } from "@/components/unsaved-changes/use-unsaved-changes"
 import { paths } from "@/config/paths"
 import { useShowToast } from "@/lib/toasts"
 import type { Product } from "@/types/api"
@@ -33,7 +34,8 @@ type ProductFormScreenProps = {
   barcode?: string
 }
 
-function usePhotoList(product?: Product): PhotoList {
+/** The photos, and whether she added, removed or moved any. */
+function usePhotoList(product?: Product): PhotoList & { changed: boolean } {
   const [items, setItems] = useState<PhotoItem[]>(
     () =>
       product?.photos.map((photo) => ({
@@ -42,7 +44,15 @@ function usePhotoList(product?: Product): PhotoList {
         photo,
       })) ?? []
   )
-  return { items, set: (update) => setItems((current) => update(current)) }
+  const saved = product?.photos ?? []
+  const changed =
+    items.length !== saved.length ||
+    items.some((item, index) => item.key !== saved[index]?.id)
+  return {
+    items,
+    changed,
+    set: (update) => setItems((current) => update(current)),
+  }
 }
 
 function Section(props: { title: string; children: React.ReactNode }) {
@@ -85,9 +95,13 @@ export function ProductFormScreen({
     photos,
     productId: product?.id ?? null,
   })
+  const { allowLeaving, confirmation } = useUnsavedChanges(
+    form.formState.isDirty || photos.changed
+  )
   const submit = async () => {
     const id = await save()
     if (!id) return
+    allowLeaving()
     notify({
       tone: "success",
       title: product ? "Alterações salvas" : "Produto cadastrado",
@@ -148,6 +162,7 @@ export function ProductFormScreen({
       {/* Outside the <form>: React bubbles the scanner's own "Usar código"
           submit through its portal, which would save the product. */}
       {scanner}
+      {confirmation}
     </Page>
   )
 }
