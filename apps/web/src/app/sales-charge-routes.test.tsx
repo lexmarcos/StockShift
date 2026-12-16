@@ -1,5 +1,5 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react"
-import { afterEach, beforeAll, describe, expect, it } from "vitest"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
 import { shownBrl } from "@/testing/catalog-fixtures"
 import {
@@ -25,7 +25,10 @@ import {
 } from "@/testing/sales-fixtures"
 
 beforeAll(preloadSalesRoutes)
-afterEach(() => setPageVisibility("visible"))
+afterEach(() => {
+  setPageVisibility("visible")
+  vi.restoreAllMocks()
+})
 
 const OFFER = /^Cobrar com InfinitePay/
 
@@ -171,13 +174,21 @@ describe("charging in InfinitePay's app", () => {
     saveDraft(session, [kaiak[0]])
     const release = session.sales.hold("createCardCharge")
     const app = openCharging(session)
-    await app.user.click(await screen.findByRole("button", { name: OFFER }))
+    const offer = await screen.findByRole("button", { name: OFFER })
+    const savedAtRequest: (string | undefined)[] = []
+    const original = window.fetch.bind(window)
+    vi.spyOn(window, "fetch").mockImplementation((...args) => {
+      if (args[1]?.method === "POST") savedAtRequest.push(draftCharge()?.key)
+      return original(...args)
+    })
+    await app.user.click(offer)
     await app.user.click(
       await screen.findByRole("button", { name: "Continuar" })
     )
 
     await screen.findByText("Preparando a cobrança…")
     await waitFor(() => expect(chargeKeys(session)).toHaveLength(1))
+    expect(savedAtRequest).toEqual(chargeKeys(session))
     expect(draftCharge()).toMatchObject({
       key: chargeKeys(session)[0],
       id: null,

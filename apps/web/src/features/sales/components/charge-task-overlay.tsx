@@ -105,7 +105,7 @@ export function ChargeTaskOverlay(props: Props) {
             choices={[
               {
                 label: "Usar numa venda",
-                hint: "Entra como pagamento na venda aberta neste celular, ou numa nova.",
+                hint: "Entra como pagamento na venda aberta neste aparelho, ou numa nova.",
                 onChoose: () => setProblem(props.onUse(charge)),
               },
               {

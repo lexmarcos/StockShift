@@ -159,7 +159,7 @@ describe("the sale open on this phone", () => {
 
     const [, own] = await rows()
     expect(own).toHaveTextContent(
-      "Esta cobrança é da venda aberta neste celular."
+      "Esta cobrança é da venda aberta neste aparelho."
     )
     expect(
       within(own ?? document.body).getByRole("link", {
@@ -206,7 +206,7 @@ describe("the sale open on this phone", () => {
 
     expect(
       await screen.findByText(
-        "A venda aberta neste celular tem outra cobrança sem resposta. Responda a essa cobrança antes."
+        "A venda aberta neste aparelho tem outra cobrança sem resposta. Responda a essa cobrança antes."
       )
     ).toBeVisible()
     expect(savedDraft()).toEqual(before)

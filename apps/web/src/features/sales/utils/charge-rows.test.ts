@@ -208,7 +208,7 @@ describe("“Usar numa venda”", () => {
       chargeIntoDraft({ ...draftOf([CARD]), storeId: "store-janduis" }, paid)
     ).toEqual({
       problem:
-        "A venda aberta neste celular é de outra loja. Termine ou descarte essa venda antes.",
+        "A venda aberta neste aparelho é de outra loja. Termine ou descarte essa venda antes.",
     })
     if (!("draft" in moved)) throw new Error("expected a draft")
     expect(draftHolds(moved.draft, { id: "charge-1" })).toBe(true)

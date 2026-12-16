@@ -55,7 +55,7 @@ function ChargeItem(props: {
       </div>
       {props.inDraft ? (
         <p className="flex flex-col gap-2 text-base">
-          Esta cobrança é da venda aberta neste celular.
+          Esta cobrança é da venda aberta neste aparelho.
           <Link
             to={paths.sales.newSale.getHref()}
             className={buttonVariants({ variant: "outline", size: "lg" })}

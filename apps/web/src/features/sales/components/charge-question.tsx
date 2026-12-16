@@ -14,7 +14,8 @@ export const CHARGE_QUESTION = "Apareceu “Tudo certo” no InfinitePay?"
 export function ChargeCodesNote({ charge }: { charge: CardCharge | null }) {
   const aut = charge?.codes?.aut
   return (
-    <div aria-live="polite">
+    // Out of the flow while empty: it must exist before it has news to tell.
+    <div aria-live="polite" className="empty:absolute">
       {aut && (
         <p className="text-base">
           O InfinitePay devolveu a autorização{" "}

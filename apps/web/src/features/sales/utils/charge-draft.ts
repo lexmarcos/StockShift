@@ -38,12 +38,12 @@ export function chargeIntoDraft(
   if (draft.uncertain)
     return {
       problem:
-        "A venda aberta neste celular ainda não foi confirmada. Abra “Nova venda” e toque em “Tentar de novo” antes.",
+        "A venda aberta neste aparelho ainda não foi confirmada. Abra “Nova venda” e toque em “Tentar de novo” antes.",
     }
   if (unansweredIndex(draft.payments) !== -1)
     return {
       problem:
-        "A venda aberta neste celular tem outra cobrança sem resposta. Responda a essa cobrança antes.",
+        "A venda aberta neste aparelho tem outra cobrança sem resposta. Responda a essa cobrança antes.",
     }
   const elsewhere =
     draft.storeId !== null &&
@@ -53,7 +53,7 @@ export function chargeIntoDraft(
   if (elsewhere)
     return {
       problem:
-        "A venda aberta neste celular é de outra loja. Termine ou descarte essa venda antes.",
+        "A venda aberta neste aparelho é de outra loja. Termine ou descarte essa venda antes.",
     }
   const payments = addCharge(draft.payments, charge)
   if (!payments)
