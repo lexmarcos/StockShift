@@ -44,6 +44,14 @@ lock_wait_seconds=1200
 mkdir -p "$(dirname "$heavy_lock")" || fail "cannot create $(dirname "$heavy_lock")"
 command -v flock >/dev/null || fail "flock not found (util-linux)"
 
+# The memory guards protect the session this hook runs in: prove they hold.
+if grep -Eq '^(scripts/|(.*/)?\.cargo/|\.claude/)' <<<"$changed_paths"; then
+  output="$(flock -E 75 -w "$lock_wait_seconds" "$heavy_lock" scripts/memory-cap-test.sh 2>&1)" || {
+    printf 'Commit blocked: scripts/memory-cap-test.sh failed (or waited too long for %s).\n%s\n' "$heavy_lock" "$output" >&2
+    exit 2
+  }
+fi
+
 # Each app with changes must pass its own scripts/check.sh.
 for app in api web; do
   grep -q "^apps/$app/" <<<"$changed_paths" || continue
@@ -67,7 +75,7 @@ done
 
 # Config and rule files: any change. Existing test files: modify/delete/rename
 # only (adding a new test is always welcome).
-config_guards='^(scripts/|\.claude/|apps/[^/]+/\.claude/|(.*/)?CLAUDE\.md$|apps/[^/]+/scripts/|apps/api/clippy\.toml$|apps/api/Cargo\.toml$|apps/web/lint/|apps/web/\.oxlintrc\.json$|apps/web/tsconfig[^/]*\.json$|apps/web/\.oxfmtrc\.json$|apps/web/build/|apps/web/vite\.config\.ts$|(.*/)?build\.rs$)'
+config_guards='^(scripts/|\.claude/|apps/[^/]+/\.claude/|(.*/)?CLAUDE\.md$|(.*/)?\.cargo/|apps/[^/]+/scripts/|apps/api/clippy\.toml$|apps/api/Cargo\.toml$|apps/web/lint/|apps/web/\.oxlintrc\.json$|apps/web/tsconfig[^/]*\.json$|apps/web/\.oxfmtrc\.json$|apps/web/build/|apps/web/vite\.config\.ts$|(.*/)?build\.rs$)'
 test_guards='^apps/api/(crates|bin)/.*/tests/|^apps/web/.*(\.test\.(ts|tsx|js)$|/__tests__/)'
 touched_config="$(grep -E "$config_guards" <<<"$changed_paths")"
 existing="$(grep -Ev '^(\?\?|A.) ' <<<"$changes")"

@@ -4,6 +4,9 @@
 API_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$API_DIR"
 
+# A CARGO_BUILD_JOBS in the shell's profile beats .cargo/config.toml.
+export CARGO_BUILD_JOBS=2
+
 if [[ ! -f .env ]]; then
   cp .env.example .env
 fi

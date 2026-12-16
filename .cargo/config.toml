@@ -1,0 +1,15 @@
+# Local dev machine limits (15 GB, also running Postgres, Vite, a browser and
+# agents). At the repo root so cargo finds it from any directory of the repo;
+# a build that only gets apps/api (a container) does not use it.
+
+[build]
+# 10 parallel jobs ran the machine out of memory on 2026-12-09, and 4 plus a
+# second agent did again. An environment CARGO_BUILD_JOBS beats this line:
+# apps/api/scripts/env.sh and .claude/settings.json set it to 2 as well.
+jobs = 2
+# Every rustc (clippy and linking included) runs under the shared memory ceiling.
+rustc-wrapper = "scripts/heavy-exec.sh"
+
+# So does every test binary and `cargo run`.
+[target.'cfg(target_os = "linux")']
+runner = "scripts/heavy-exec.sh"
