@@ -1,6 +1,7 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
+use crate::infinitepay_config::{PaymentLinkConfig, payment_links};
 use crate::photo_config::{PhotoReadingConfig, PhotoStorageChoice, photo_reading, photo_storage};
 
 /// Where product photos go when `MEDIA_DIR` is unset (gitignored).
@@ -18,6 +19,16 @@ pub enum ConfigError {
     },
     #[error("PHOTO_STORAGE=r2 needs {0}")]
     MissingForR2(String),
+    #[error("INFINITEPAY_API_KEY needs {0}")]
+    MissingForInfinitePay(String),
+    /// Like `Invalid`, for a variable a secret could have been pasted into:
+    /// only its length is shown.
+    #[error("env var {name} ({length} characters) is invalid, expected {expected}")]
+    Malformed {
+        name: &'static str,
+        length: usize,
+        expected: &'static str,
+    },
 }
 
 /// Runtime configuration, read once at startup and passed down explicitly.
@@ -37,6 +48,8 @@ pub struct Config {
     pub photo_storage: PhotoStorageChoice,
     /// `OPENAI_*`: reading product photos; `None` without a key.
     pub photo_reading: Option<PhotoReadingConfig>,
+    /// `INFINITEPAY_*`: charging by link; `None` without a key.
+    pub payment_links: Option<PaymentLinkConfig>,
 }
 
 impl Config {
@@ -45,6 +58,7 @@ impl Config {
         Ok(Self {
             photo_storage: photo_storage(&lookup)?,
             photo_reading: photo_reading(&lookup)?,
+            payment_links: payment_links(&lookup)?,
             database_url: required("DATABASE_URL")?,
             bind_addr: parse_bind_addr(required("BIND_ADDR")?)?,
             cookie_secure: parse_cookie_secure(std::env::var("COOKIE_SECURE").ok())?,

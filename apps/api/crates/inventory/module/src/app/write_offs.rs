@@ -1,7 +1,8 @@
 //! Write-offs (baixas): units leave stock without a sale, with a reason.
 //! Idempotent by key, like entries. The database refuses any unit that
-//! isn't in stock in the write-off's store (unit guard + foreign key,
-//! 0014); Rust only explains which unit and why.
+//! isn't in stock in the write-off's store, or that a payment link reserves
+//! (unit guard + foreign key, 0014, 0027); Rust only explains which unit
+//! and why.
 
 use inventory_domain::{UnitChange, parse_write_off};
 use platform::db::TenantTx;
@@ -33,18 +34,20 @@ pub(crate) async fn create_write_off(
     let mut tx = begin(deps, proof.context()).await?;
     require_store(tx.conn(), input.store_id).await?;
     let id = Uuid::now_v7();
+    let at = deps.clock.now();
     let header = (id, input.store_id, input.idempotency_key);
     let details = (
         request.reason.as_str(),
         request.note.as_ref().map(|n| n.as_str()),
     );
-    if !write_offs::insert(tx.conn(), proof.context().tenant_id(), header, details).await? {
+    if !write_offs::insert(tx.conn(), proof.context().tenant_id(), header, details, at).await? {
         return replay(tx, input.idempotency_key).await;
     }
     let taking = Taking {
         change: UnitChange::WriteOff,
         action: "written off",
         store: input.store_id,
+        at,
     };
     let locked = lock_units(&mut tx, &request.codes, taking).await?;
     let ids: Vec<Uuid> = locked.iter().map(|unit| unit.id).collect();

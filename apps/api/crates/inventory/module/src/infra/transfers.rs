@@ -10,16 +10,19 @@ use uuid::Uuid;
 
 use crate::app::error::Inventory;
 
-/// Inserts the transfer unless its idempotency key is taken (then `false`).
+/// Inserts the transfer unless its idempotency key is taken (then `false`);
+/// its units' reservations are judged on `at`.
 pub(crate) async fn insert(
     conn: &mut PgConnection,
     tenant: TenantId,
     (id, from, to, key): (Uuid, Uuid, Uuid, Uuid),
     note: Option<&str>,
+    at: OffsetDateTime,
 ) -> Inventory<bool> {
     let done = sqlx::query(
-        "INSERT INTO transfers (id, tenant_id, from_store_id, to_store_id, idempotency_key, note)
-         VALUES ($1, $2, $3, $4, $5, $6)
+        "INSERT INTO transfers (id, tenant_id, from_store_id, to_store_id, idempotency_key, note,
+                                judged_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT ON CONSTRAINT transfers_idempotency_key DO NOTHING",
     )
     .bind(id)
@@ -28,6 +31,7 @@ pub(crate) async fn insert(
     .bind(to)
     .bind(key)
     .bind(note)
+    .bind(at)
     .execute(conn)
     .await?;
     Ok(done.rows_affected() == 1)

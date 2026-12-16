@@ -70,19 +70,23 @@ pub(crate) async fn scan(
 }
 
 /// Closes the visible count (`false`: none); its triggers record the lines
-/// and apply the choice, or refuse a closed count (SSCNT).
+/// and apply the choice, or refuse a closed count (SSCNT). Reservations are
+/// judged on `at`.
 pub(crate) async fn close(
     conn: &mut PgConnection,
     id: Uuid,
     (missing, bring_here): (&str, bool),
+    at: OffsetDateTime,
 ) -> Inventory<bool> {
     let done = sqlx::query(
-        "UPDATE stock_counts SET status = 'closed', missing_resolution = $2, bring_here = $3
+        "UPDATE stock_counts SET status = 'closed', missing_resolution = $2, bring_here = $3,
+                                 judged_at = $4
          WHERE id = $1",
     )
     .bind(id)
     .bind(missing)
     .bind(bring_here)
+    .bind(at)
     .execute(conn)
     .await?;
     Ok(done.rows_affected() == 1)

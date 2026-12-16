@@ -109,7 +109,7 @@ fn raw_rows(rows: &[MoneyRowRequest]) -> Vec<RawPayment<'_>> {
         .collect()
 }
 
-fn discount(request: Option<DiscountRequest>) -> Result<Discount, AppError> {
+pub(super) fn discount(request: Option<DiscountRequest>) -> Result<Discount, AppError> {
     let discount = match request {
         None => Ok(Discount::None),
         Some(DiscountRequest::Cents(cents)) => Discount::cents(cents),
@@ -149,7 +149,7 @@ pub async fn unit_for_sale(
         (status = 401, body = ProblemDetails),
         (status = 403, body = ProblemDetails, description = "Missing sales.create"),
         (status = 404, body = ProblemDetails, description = "Unknown store, unit, customer or card charge"),
-        (status = 409, body = ProblemDetails, description = "A unit can't be sold (already sold, written off, in another store, in transit, expired), the customer is archived, a card charge isn't approved or already paid a sale, or the key belongs to a sale the caller can't see"),
+        (status = 409, body = ProblemDetails, description = "A unit can't be sold (already sold, written off, in another store, in transit, expired, reserved by a payment link), the customer is archived, a card charge isn't approved or already paid a sale, or the key belongs to a sale the caller can't see"),
         (status = 422, body = ProblemDetails, description = "Bad input, a discount over the subtotal, payments not summing to the total, a card charge of another method or amount, or fiado without a customer, with bad installments or a first due date out of range")))]
 pub async fn create_sale(
     proof: CreateProof,

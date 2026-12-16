@@ -12,8 +12,8 @@ use reqwest::{Method, StatusCode};
 use rusty_s3::{Bucket, Credentials, S3Action, UrlStyle};
 use url::Url;
 
-use crate::secret::SecretText;
 use crate::storage::{PhotoStorage, StorageError, StorageFuture, StorageKey};
+use platform::secret::SecretText;
 
 /// A presigned URL is used at once; a minute absorbs clock skew.
 const SIGNATURE_VALID_FOR: Duration = Duration::from_secs(60);

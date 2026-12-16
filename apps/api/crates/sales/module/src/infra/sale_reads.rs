@@ -35,6 +35,8 @@ pub(crate) struct HeaderRow {
     pub fiado_installments: Option<i16>,
     /// What customer payments settled of its installments.
     pub fiado_paid_cents: i64,
+    /// The payment link it was paid through, if any (0026).
+    pub payment_link_id: Option<Uuid>,
 }
 
 const HEADER: &str = "
@@ -45,14 +47,16 @@ const HEADER: &str = "
            (SELECT count(*) FROM sale_lines l WHERE l.sale_id = s.id) AS unit_count,
            f.amount_cents AS fiado_cents, f.installment_count AS fiado_installments,
            (SELECT coalesce(sum(a.amount_cents), 0) FROM customer_payment_allocations a
-            WHERE a.tenant_id = s.tenant_id AND a.sale_id = s.id)::bigint AS fiado_paid_cents
+            WHERE a.tenant_id = s.tenant_id AND a.sale_id = s.id)::bigint AS fiado_paid_cents,
+           k.id AS payment_link_id
     FROM sales s
     JOIN inventory_store_directory() d ON d.id = s.store_id
     JOIN users seller ON seller.tenant_id = s.tenant_id AND seller.id = s.created_by
     LEFT JOIN users canceller ON canceller.tenant_id = s.tenant_id AND canceller.id = s.cancelled_by
     LEFT JOIN customers c ON c.tenant_id = s.tenant_id AND c.id = s.customer_id
     LEFT JOIN sale_payments f ON f.tenant_id = s.tenant_id AND f.sale_id = s.id
-                             AND f.method = 'fiado'";
+                             AND f.method = 'fiado'
+    LEFT JOIN payment_links k ON k.tenant_id = s.tenant_id AND k.sale_id = s.id";
 
 pub(crate) async fn header(conn: &mut PgConnection, id: Uuid) -> Sales<Option<HeaderRow>> {
     let sql = format!("{HEADER} WHERE s.id = $1");
@@ -117,7 +121,8 @@ pub(crate) async fn lines(conn: &mut PgConnection, sale: Uuid) -> Sales<Vec<Line
     Ok(rows)
 }
 
-/// A payment, with the card charge it was made with, if any (0025).
+/// A payment, with the card charge (0025) or payment link (0026) it was made
+/// with, if any.
 #[derive(sqlx::FromRow)]
 pub(crate) struct PaymentRow {
     pub method: String,
@@ -128,12 +133,14 @@ pub(crate) struct PaymentRow {
     pub nsu: Option<Uuid>,
     pub aut: Option<String>,
     pub card_brand: Option<String>,
+    pub payment_link_id: Option<Uuid>,
 }
 
 /// The sale's payments, in order.
 pub(crate) async fn payments(conn: &mut PgConnection, sale: Uuid) -> Sales<Vec<PaymentRow>> {
     let rows = sqlx::query_as(
-        "SELECT p.method, p.amount_cents, p.charge_id, c.installments, c.nsu, c.aut, c.card_brand
+        "SELECT p.method, p.amount_cents, p.charge_id, c.installments, c.nsu, c.aut, c.card_brand,
+                p.payment_link_id
          FROM sale_payments p
          LEFT JOIN card_charges c ON c.tenant_id = p.tenant_id AND c.id = p.charge_id
          WHERE p.sale_id = $1 ORDER BY p.position",

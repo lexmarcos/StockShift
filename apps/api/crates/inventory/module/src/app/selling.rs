@@ -1,8 +1,8 @@
 //! Selling units, for the sales module. Only inventory writes stock: sales
-//! calls these inside its own `TenantTx`, and the unit guard (migration
-//! 0022) is the rule — a unit is sold only into a live sale of its store,
-//! not expired on the sale's date, and goes back only once that sale is
-//! cancelled. Rust explains a refusal unit by unit, never pre-checks it.
+//! calls these inside its own `TenantTx`, and the unit guard (migrations
+//! 0022, 0027) is the rule — a unit is sold only into a live sale of its
+//! store, not expired on the sale's date nor reserved by a payment link,
+//! and goes back only once that sale is cancelled. Rust explains a refusal unit by unit, never pre-checks it.
 //!
 //! Lock order: units in code order (like write-offs, transfers and counts).
 //! Cancelling locks the sale row before calling [`return_sold_units`].
@@ -20,7 +20,7 @@ use uuid::Uuid;
 use super::error::{Inventory, InventoryError};
 use super::refs::Variants;
 use super::stores::require_store;
-use super::unit_locks::{Taking, explain, lock_units, why_not};
+use super::unit_locks::{Taking, explain, lock_units, reserved_until, why_not};
 use super::units::corrupt;
 use super::views::{Lot, calendar_date};
 use crate::infra::selling::{self, SaleUnitRow};
@@ -39,7 +39,8 @@ pub struct SaleUnit {
     pub price: Money,
     pub cost: CostCents,
     /// Why it can't be sold in the selling store ("already sold", "in
-    /// another store", "expired on 2026-12-01"), if so.
+    /// another store", "expired on 2026-12-01", "reserved by a payment link
+    /// until 2026-12-17T15:10:00Z"), if so.
     pub refusal: Option<String>,
 }
 
@@ -73,16 +74,17 @@ impl From<InventoryError> for SellingError {
 /// Units locked for a sale in one store, read under the lock.
 #[derive(Debug)]
 pub struct UnitsForSale {
-    store: Uuid,
+    taking: Taking,
     units: Vec<SaleUnit>,
     locked: Vec<LockedUnit>,
 }
 
-fn selling_in(store: Uuid) -> Taking {
+fn selling_in(store: Uuid, at: OffsetDateTime) -> Taking {
     Taking {
         change: UnitChange::Sell,
         action: "sold",
         store,
+        at,
     }
 }
 
@@ -103,10 +105,11 @@ pub async fn lock_units_for_sale(
     at: OffsetDateTime,
 ) -> Result<UnitsForSale, SellingError> {
     require_store(tx.conn(), store).await?;
-    let locked = lock_units(tx, codes, selling_in(store)).await?;
+    let taking = selling_in(store, at);
+    let locked = lock_units(tx, codes, taking).await?;
     let units = sale_units(tx, store, codes, at).await?;
     Ok(UnitsForSale {
-        store,
+        taking,
         units,
         locked,
     })
@@ -129,7 +132,14 @@ impl UnitsForSale {
         }
     }
 
-    fn explain(&self, error: sqlx::Error) -> SellingError {
+    /// What the database refused (SSUNT) as the first unit that can't be
+    /// sold and why; any other error unchanged. Also for a document that
+    /// reserves the units to sell them later.
+    ///
+    /// ```ignore
+    /// links::insert_units(&mut tx, &link, units.units()).await.map_err(|e| units.explain(e))?;
+    /// ```
+    pub fn explain(&self, error: sqlx::Error) -> SellingError {
         let refused = error
             .as_database_error()
             .is_some_and(|db| db.code().as_deref() == Some(UNIT_TRANSITION));
@@ -142,7 +152,7 @@ impl UnitsForSale {
         });
         match first {
             Some(unavailable) if refused => unavailable,
-            _ => explain(error, &self.locked, selling_in(self.store)).into(),
+            _ => explain(error, &self.locked, self.taking).into(),
         }
     }
 }
@@ -210,15 +220,15 @@ async fn sale_units(
     let ids: Vec<Uuid> = rows.iter().map(|row| row.variant_id).collect();
     let variants = Variants::load(tx, &ids).await?;
     rows.into_iter()
-        .map(|row| sale_unit(row, &variants, store))
+        .map(|row| sale_unit(row, &variants, selling_in(store, at)))
         .collect()
 }
 
-fn sale_unit(row: SaleUnitRow, variants: &Variants, store: Uuid) -> Inventory<SaleUnit> {
+fn sale_unit(row: SaleUnitRow, variants: &Variants, taking: Taking) -> Inventory<SaleUnit> {
     let facts = variants.facts(row.variant_id)?;
     let cents = row.price_override.unwrap_or(facts.sale_price_cents);
     let price = Money::from_cents(cents).map_err(|_| corrupt("price", &cents.to_string()))?;
-    let refusal = refusal(&row, store);
+    let refusal = refusal(&row, taking);
     Ok(SaleUnit {
         unit_id: row.id,
         variant: facts.reference.clone(),
@@ -235,16 +245,20 @@ fn sale_unit(row: SaleUnitRow, variants: &Variants, store: Uuid) -> Inventory<Sa
 }
 
 /// Status and store first (the same words as a write-off's refusal), then
-/// expiry.
-fn refusal(row: &SaleUnitRow, store: Uuid) -> Option<String> {
-    let locked = LockedUnit {
+/// expiry, then a payment link's reservation. Migration 0027's
+/// `inventory_sale_refusal` says the same of a paid link's units.
+fn refusal(row: &SaleUnitRow, taking: Taking) -> Option<String> {
+    let in_place = LockedUnit {
         id: row.id,
         code: row.code.clone(),
         status: row.status.clone(),
         store_id: row.store_id,
+        held_until: None,
     };
-    why_not(&locked, selling_in(store)).or_else(|| {
-        let expired_on = row.expires_on.filter(|_| row.expired)?;
-        Some(format!("expired on {}", calendar_date::format(expired_on)))
-    })
+    why_not(&in_place, taking)
+        .or_else(|| {
+            let expired_on = row.expires_on.filter(|_| row.expired)?;
+            Some(format!("expired on {}", calendar_date::format(expired_on)))
+        })
+        .or_else(|| row.held_until.map(reserved_until))
 }

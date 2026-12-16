@@ -11,8 +11,8 @@ use uuid::Uuid;
 use crate::app::error::{Sales, SalesError};
 
 /// A fresh reference from the OS RNG: unguessable, since whoever knows one
-/// can fill its charge's codes. 95 bits never collide; if they did,
-/// `card_charges_order_ref_key` fails the insert.
+/// can fill its charge's codes. Payment links are named the same way. 95 bits
+/// never collide; if they did, the table's unique key fails the insert.
 pub(crate) fn fresh_order_ref() -> Sales<OrderRef> {
     let mut bytes = [0u8; ORDER_REF_ENTROPY_BYTES];
     getrandom::fill(&mut bytes).map_err(|error| SalesError::Entropy(error.to_string()))?;

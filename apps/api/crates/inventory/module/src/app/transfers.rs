@@ -53,21 +53,23 @@ pub(crate) async fn create_transfer(
     );
     let note = request.note.as_ref().map(|n| n.as_str());
     let tenant = proof.context().tenant_id();
-    if !transfers::insert(tx.conn(), tenant, header, note).await? {
+    let at = deps.clock.now();
+    if !transfers::insert(tx.conn(), tenant, header, note, at).await? {
         return replay(tx, input.idempotency_key).await;
     }
-    send(&mut tx, id, &request.codes, request.from_store).await?;
+    let taking = Taking {
+        change: UnitChange::Send,
+        action: "transferred",
+        store: request.from_store,
+        at,
+    };
+    send(&mut tx, id, &request.codes, taking).await?;
     let view = transfer_view(&mut tx, id).await?;
     tx.commit().await?;
     Ok(Outcome::Created(view))
 }
 
-async fn send(tx: &mut TenantTx, id: Uuid, codes: &[UnitCode], from: Uuid) -> Inventory<()> {
-    let taking = Taking {
-        change: UnitChange::Send,
-        action: "transferred",
-        store: from,
-    };
+async fn send(tx: &mut TenantTx, id: Uuid, codes: &[UnitCode], taking: Taking) -> Inventory<()> {
     let locked = lock_units(tx, codes, taking).await?;
     let ids: Vec<Uuid> = locked.iter().map(|unit| unit.id).collect();
     transfers::send_units(tx.conn(), id, &ids)

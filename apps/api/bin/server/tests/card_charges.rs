@@ -83,7 +83,8 @@ async fn from_the_charge_to_the_sale_it_paid(pool: PgPool) {
         sale["payments"],
         json!([{ "method": "credit_card", "amount_cents": PRICE,
                  "charge": { "id": id, "installments": 3, "nsu": NSU, "aut": "QDSLRR",
-                             "card_brand": "visa" } }])
+                             "card_brand": "visa" },
+                 "payment_link": null }])
     );
     let paid = expect(&show_charge(&app, seller, &id).await, StatusCode::OK);
     assert_eq!(paid["sale_id"], sale["id"]);

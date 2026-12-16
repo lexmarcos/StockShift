@@ -17,6 +17,7 @@ use super::charge_views::PaymentCharge;
 use super::customer_views::CustomerRef;
 use super::error::{Sales, SalesError};
 use super::fiado_read::{fiado_summary, sale_fiado};
+use super::payment_link_views::PaymentLinkRef;
 use super::views::{
     Cancellation, PaymentMethodView, PaymentView, Sale, SaleLine, SalePage, SalePaymentView,
     SaleStatusView, SaleSummary,
@@ -155,6 +156,7 @@ fn summary(row: HeaderRow) -> Sales<(SaleSummary, HeaderRest)> {
         unit_count: row.unit_count,
         total_cents: row.total_cents,
         fiado,
+        payment_link: row.payment_link_id.map(|id| PaymentLinkRef { id }),
     };
     Ok((summary, rest))
 }
@@ -186,6 +188,7 @@ fn payment_views(rows: Vec<PaymentRow>) -> Sales<Vec<SalePaymentView>> {
                 method: method_view(&row.method)?,
                 amount_cents: row.amount_cents,
                 charge,
+                payment_link: row.payment_link_id.map(|id| PaymentLinkRef { id }),
             })
         })
         .collect()

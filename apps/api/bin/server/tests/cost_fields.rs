@@ -21,6 +21,7 @@ mod support;
 
 use support::catalog::{expect, id_of, post};
 use support::inventory::{codes_of, entry_body, post_entry, set_members};
+use support::links::{confirm, link_shop};
 use support::sales::{sales_shop, scan_for_sale, sell, show_sale};
 use support::team::{get, join, my_id};
 
@@ -148,6 +149,39 @@ async fn sellers_never_see_costs_and_cost_viewers_do(pool: PgPool) {
             &seen["profit_cents"]
         ),
         (&json!(4990), &json!(4990), &json!(15990 - 4990))
+    );
+}
+
+/// A payment link shows prices only, from birth to sale; the sale it makes
+/// hides its costs like any other.
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_payment_link_never_carries_costs(pool: PgPool) {
+    let x = link_shop(pool, 1).await;
+    let app = x.app(time::Duration::ZERO);
+    let made = x.link(&[0]).await;
+    let id = id_of(&made);
+    let listed = read(
+        &app,
+        x.seller(),
+        &format!("/payment-links?store_id={}", x.natal()),
+    )
+    .await;
+    assert_eq!(listed["items"][0]["id"], json!(id));
+    let sold = expect(&confirm(&app, x.seller(), &id, "pix").await, StatusCode::OK);
+    let sale = format!("/sales/{}", sold["sale_id"].as_str().unwrap());
+    let shown = read(&app, x.seller(), &format!("/payment-links/{id}")).await;
+    for answer in [
+        &made,
+        &listed,
+        &sold,
+        &shown,
+        &read(&app, x.seller(), &sale).await,
+    ] {
+        assert_eq!(costs_in(answer), Vec::<String>::new());
+    }
+    assert!(
+        !format!("{made}{listed}{sold}").contains("cost"),
+        "not even a field"
     );
 }
 

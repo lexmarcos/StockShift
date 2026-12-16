@@ -3308,6 +3308,648 @@
         }
       }
     },
+    "/payment-links": {
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "A store's links that still ask for something, newest first, 30 per page:\nwaiting (expired ones too) and paid without a sale.",
+        "operationId": "list_payment_links",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "description": "Only this store's links (one the caller can't access lists nothing).",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` from the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentLinkPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No store, or a bad cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Makes a link for units in stock in one store, at the store's prices now,\nand reserves them while it is valid (24 h). InfinitePay failing doesn't\nundo it: the answer then has `url: null` and `url_problem`.",
+        "operationId": "create_payment_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePaymentLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "This idempotency key's link, as it is now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentLink"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created; see url_problem when url is null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown store, unit or customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A unit can't be sold (as in POST /sales), is reserved by another link or expires before the link does, the customer is archived, or the key was used with other content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Bad input, a discount over the subtotal, or a total under 1.00",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "payment links are not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payment-links/availability": {
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Whether this company can charge by link, and whether InfinitePay confirms\nthe payment by itself.",
+        "operationId": "payment_link_availability",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentLinkAvailability"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payment-links/{id}": {
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "operationId": "show_payment_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payment-links/{id}/confirm": {
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "The seller saw the payment in InfinitePay's app. The link makes its sale\n(`sold`, `sale_id`), or turns `paid` with `unsold` when it can't, or when\nit had been given up. Again changes nothing.",
+        "operationId": "confirm_payment_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmPaymentLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "sold or paid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already refunded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A method other than pix or credit_card",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payment-links/{id}/give-up": {
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Frees the units of a waiting link. The customer can still pay it until\nthe deadline. Again changes nothing.",
+        "operationId": "give_up_payment_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already paid, sold or refunded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payment-links/{id}/refund": {
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "A paid link's money was given back in InfinitePay's app (this only\nrecords it). Again changes nothing.",
+        "operationId": "refund_payment_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Never confirmed as paid, or it made a sale",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payment-links/{id}/sell": {
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Makes the sale of a paid link now. Still impossible: 200, `paid`, with\nthe reason in `unsold`. Again, once sold, changes nothing.",
+        "operationId": "sell_payment_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "sold, or still paid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Never confirmed as paid, or refunded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payment-links/{id}/url": {
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Asks InfinitePay again for the address of a link that has none. Still\nnone: 200 with `url: null` and `url_problem`.",
+        "operationId": "retry_payment_link_url",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing sales.create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It already has one, expired, was given up or was paid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "payment links are not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/permissions": {
       "get": {
         "tags": [
@@ -3819,7 +4461,7 @@
             }
           },
           "409": {
-            "description": "A unit can't be sold (already sold, written off, in another store, in transit, expired), the customer is archived, a card charge isn't approved or already paid a sale, or the key belongs to a sale the caller can't see",
+            "description": "A unit can't be sold (already sold, written off, in another store, in transit, expired, reserved by a payment link), the customer is archived, a card charge isn't approved or already paid a sale, or the key belongs to a sale the caller can't see",
             "content": {
               "application/json": {
                 "schema": {
@@ -7091,6 +7733,18 @@
           }
         }
       },
+      "ConfirmPaymentLinkRequest": {
+        "type": "object",
+        "required": [
+          "method"
+        ],
+        "properties": {
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethodView",
+            "description": "pix or credit_card: what InfinitePay's app shows."
+          }
+        }
+      },
       "Count": {
         "type": "object",
         "required": [
@@ -7416,6 +8070,56 @@
           "store_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "CreatePaymentLinkRequest": {
+        "type": "object",
+        "required": [
+          "store_id",
+          "idempotency_key",
+          "unit_codes"
+        ],
+        "properties": {
+          "customer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "discount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DiscountRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A fresh UUID per link, reused on retries: the same request again\nreturns the same link (200), never a second one."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Becomes the sale's note. InfinitePay never sees it."
+          },
+          "store_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unit_codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1..200 codes, bare or `SS1:`-prefixed, each sellable in the store and\nin no other waiting link."
           }
         }
       },
@@ -8211,6 +8915,51 @@
           }
         }
       },
+      "LinkConfirmer": {
+        "type": "string",
+        "enum": [
+          "seller",
+          "infinitepay"
+        ]
+      },
+      "LinkPayment": {
+        "type": "object",
+        "description": "What is known of the payment.",
+        "required": [
+          "method",
+          "confirmed_by"
+        ],
+        "properties": {
+          "confirmed_by": {
+            "$ref": "#/components/schemas/LinkConfirmer"
+          },
+          "installments": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethodView",
+            "description": "pix or credit_card."
+          },
+          "paid_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What the customer paid, interest included; `null`, like the fields\nbelow, when the seller confirmed."
+          },
+          "receipt_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "LoginRequest": {
         "type": "object",
         "required": [
@@ -8617,6 +9366,335 @@
             ],
             "format": "uuid",
             "description": "`null`, like `aut`, when InfinitePay's app never came back."
+          }
+        }
+      },
+      "PaymentLink": {
+        "type": "object",
+        "required": [
+          "id",
+          "store",
+          "status",
+          "expired",
+          "description",
+          "created_at",
+          "created_by",
+          "expires_at",
+          "lines",
+          "subtotal_cents",
+          "discount_cents",
+          "total_cents"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "customer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustomerRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decided_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was last confirmed, sold or given up, and by whom."
+          },
+          "decided_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "type": "string",
+            "description": "What InfinitePay's page calls the purchase."
+          },
+          "discount_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "On the total only, in cents."
+          },
+          "expired": {
+            "type": "boolean",
+            "description": "Waiting past `expires_at`."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "24 h after `created_at`."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentLinkLine"
+            },
+            "description": "In code order."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payment": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinkPayment",
+                "description": "`null` until confirmed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refunded_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "reserved_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Until when its units can't be sold otherwise: a little past\n`expires_at`; `null` once they can."
+          },
+          "sale_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`null` unless sold (it stays once that sale is cancelled)."
+          },
+          "status": {
+            "$ref": "#/components/schemas/PaymentLinkStatusView"
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreRef"
+          },
+          "subtotal_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the customer is charged (interest apart)."
+          },
+          "unsold": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Unsold",
+                "description": "`null` unless paid or refunded."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the customer opens; `null` while InfinitePay gave none:\n`POST /payment-links/{id}/url` asks again."
+          },
+          "url_problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UrlProblem",
+                "description": "Only in the answer of a request that asked InfinitePay for the\naddress and got none; `null` otherwise."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PaymentLinkAvailability": {
+        "type": "object",
+        "description": "Whether this company can charge by link.",
+        "required": [
+          "available",
+          "automatic"
+        ],
+        "properties": {
+          "automatic": {
+            "type": "boolean",
+            "description": "InfinitePay tells when a link is paid; `false` = the seller confirms."
+          },
+          "available": {
+            "type": "boolean",
+            "description": "`POST /payment-links` works; `false` hides the feature."
+          }
+        }
+      },
+      "PaymentLinkLine": {
+        "type": "object",
+        "required": [
+          "code",
+          "variant",
+          "unit_price_cents"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "unit_price_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The store's effective price when the link was made: what it sells for."
+          },
+          "variant": {
+            "$ref": "#/components/schemas/VariantRef"
+          }
+        }
+      },
+      "PaymentLinkPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentLinkSummary"
+            },
+            "description": "Newest first."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; `null` on the last page."
+          }
+        }
+      },
+      "PaymentLinkRef": {
+        "type": "object",
+        "description": "The payment link a sale was paid through.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PaymentLinkStatusView": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "sold",
+          "cancelled",
+          "paid",
+          "refunded"
+        ]
+      },
+      "PaymentLinkSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "store",
+          "status",
+          "expired",
+          "description",
+          "unit_count",
+          "total_cents",
+          "created_at",
+          "expires_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "customer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustomerRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "expired": {
+            "type": "boolean",
+            "description": "Waiting past `expires_at`."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PaymentLinkStatusView",
+            "description": "waiting or paid."
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreRef"
+          },
+          "total_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unit_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unsold": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Unsold",
+                "description": "`null` while waiting."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` while InfinitePay gave none."
           }
         }
       },
@@ -9417,6 +10495,17 @@
           },
           "method": {
             "$ref": "#/components/schemas/PaymentMethodView"
+          },
+          "payment_link": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PaymentLinkRef",
+                "description": "The payment link it came through; `null` when none."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -9463,6 +10552,17 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "payment_link": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PaymentLinkRef",
+                "description": "The payment link that paid it; `null` when none."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "seller": {
             "$ref": "#/components/schemas/UserRef"
@@ -10142,7 +11242,7 @@
               "string",
               "null"
             ],
-            "description": "Why not (\"already sold\", \"in another store\", \"in transit between\nstores\", \"already written off\", \"expired on 2026-12-01\"); `null`\nwhen sellable."
+            "description": "Why not (\"already sold\", \"in another store\", \"in transit between\nstores\", \"already written off\", \"expired on 2026-12-01\", \"reserved by a\npayment link until 2026-12-17T15:10:00Z\", in UTC); `null` when sellable."
           },
           "sellable": {
             "type": "boolean",
@@ -10181,6 +11281,32 @@
           "in_transit",
           "sold",
           "written_off"
+        ]
+      },
+      "Unsold": {
+        "type": "object",
+        "description": "Why a paid link made no sale, as of the last try.",
+        "required": [
+          "reason",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string",
+            "description": "\"unit 7K3QX9M can't be sold: already sold\"."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/UnsoldReason"
+          }
+        }
+      },
+      "UnsoldReason": {
+        "type": "string",
+        "enum": [
+          "given_up",
+          "unit_unavailable",
+          "customer_archived",
+          "refused"
         ]
       },
       "UpdateCustomerRequest": {
@@ -10322,6 +11448,14 @@
             "format": "int64"
           }
         }
+      },
+      "UrlProblem": {
+        "type": "string",
+        "description": "Why InfinitePay gave no address to this request.",
+        "enum": [
+          "refused",
+          "unavailable"
+        ]
       },
       "UserRef": {
         "type": "object",

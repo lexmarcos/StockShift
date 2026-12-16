@@ -22,13 +22,14 @@ tower-http.workspace = true
 tracing.workspace = true
 utoipa.workspace = true
 utoipa-axum.workspace = true
+# INFINITEPAY_COMPANY_ID.
+uuid.workspace = true
 
 [dev-dependencies]
 platform = { workspace = true, features = ["test-support"] }
 # Unit codes in test fakes and assertions.
 inventory-domain.workspace = true
 time.workspace = true
-uuid.workspace = true
 sqlx.workspace = true
 tower = { workspace = true, features = ["util"] }
 # Paused clock for the pruning ticker test.

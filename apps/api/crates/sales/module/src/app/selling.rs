@@ -128,7 +128,7 @@ async fn check_fiado_terms(
     Ok(check_fiado(payments, customer.is_some(), today)?)
 }
 
-async fn require_customer(tx: &mut TenantTx, customer: Option<Uuid>) -> Sales<()> {
+pub(crate) async fn require_customer(tx: &mut TenantTx, customer: Option<Uuid>) -> Sales<()> {
     let Some(id) = customer else {
         return Ok(());
     };

@@ -1,6 +1,6 @@
 //! The sales error type and its mapping to HTTP.
 //!
-//! Rules live in the database (migrations 0020–0025) and come back as
+//! Rules live in the database (migrations 0020–0027) and come back as
 //! SQLSTATEs or constraint names; they are mapped here. `sales-domain` gives
 //! field-level 422s on input before anything is written.
 
@@ -28,6 +28,11 @@ const FIADO_RULE: &str = "SSFIA";
 const OVERPAYMENT: &str = "SSPAY";
 /// A card charge's change refused, or one that can't pay a sale.
 const CHARGE_STATE: &str = "SSCHG";
+/// A payment link's change refused.
+const LINK_STATE: &str = "SSLNK";
+/// 503 detail when charging by link is off, or on for another company. The
+/// web recognizes this exact text.
+pub const PAYMENT_LINKS_NOT_CONFIGURED: &str = "payment links are not configured";
 /// A charge that already paid a sale (the sale checks it first, locked).
 const CHARGE_KEY: &str = "sale_payments_charge_key";
 /// A second fiado row on one sale (the domain refuses it first).
@@ -48,13 +53,15 @@ pub(crate) enum SalesError {
     Invalid(String),
     #[error("phone {0} already belongs to another customer; search by it to find them")]
     PhoneTaken(String),
-    /// SSSAL / SSCUS / SSUNT / SSCHG / a stock change refused: the RAISE names the row.
+    /// SSSAL / SSCUS / SSUNT / SSCHG / SSLNK / a stock change refused: the RAISE names the row.
     #[error("{0}")]
     StateConflict(String),
     #[error("unit {code} can't be sold: {why}")]
     Unavailable { code: String, why: String },
     #[error("card charge {charge} can't pay this sale: {why}")]
     ChargeUnavailable { charge: uuid::Uuid, why: String },
+    #[error("{PAYMENT_LINKS_NOT_CONFIGURED}")]
+    LinksNotConfigured,
     #[error("too many card charge returns from this address")]
     TooManyReturns,
     #[error("OS random source failed: {0}")]
@@ -107,7 +114,7 @@ impl From<DbError> for SalesError {
         }
         match db.code().as_deref() {
             Some(SALE_SUMS | FIADO_RULE | OVERPAYMENT) => Self::Invalid(db.message().to_owned()),
-            Some(SALE_STATE | CUSTOMER_ARCHIVED | UNIT_TRANSITION | CHARGE_STATE) => {
+            Some(SALE_STATE | CUSTOMER_ARCHIVED | UNIT_TRANSITION | CHARGE_STATE | LINK_STATE) => {
                 Self::StateConflict(db.message().to_owned())
             }
             _ => Self::Db(error),
@@ -168,6 +175,9 @@ impl From<SalesError> for AppError {
             SalesError::TooManyReturns => Self::TooManyRequests {
                 retry_after_secs: CHARGE_RETURN_WINDOW.as_secs(),
             },
+            SalesError::LinksNotConfigured => {
+                Self::ServiceUnavailable(PAYMENT_LINKS_NOT_CONFIGURED)
+            }
             SalesError::Entropy(_) => Self::Internal(error.to_string()),
             SalesError::Db(db) => Self::Internal(db.to_string()),
         }

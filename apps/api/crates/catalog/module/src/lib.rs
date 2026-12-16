@@ -5,7 +5,6 @@ mod app;
 pub mod http;
 mod infra;
 mod reading;
-mod secret;
 mod storage;
 
 pub use app::CatalogDeps;
@@ -23,9 +22,9 @@ pub use infra::local_storage::LocalPhotoStorage;
 pub use infra::openai_reader::{OPENAI_API_BASE, OpenAiPhotoReader, READING_TIMEOUT};
 pub use infra::openai_request::OpenAiModel;
 pub use infra::r2_storage::{R2_REGION, R2PhotoStorage, R2Settings};
+pub use platform::secret::SecretText;
 pub use reading::{
     ModelNetContent, ModelReading, ModelUnit, PhotoReadingRequest, ProductPhotoReader, ReadField,
     ReadingError, ReadingFuture,
 };
-pub use secret::SecretText;
 pub use storage::{PhotoStorage, StorageError, StorageFuture, StorageKey};

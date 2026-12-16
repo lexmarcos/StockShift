@@ -1,9 +1,9 @@
 //! Sales rules with no I/O: money arithmetic of a sale (subtotal, discount,
 //! total, payments, refunds, profit), payment methods, the sale status,
 //! what a valid customer is, fiado (installment plans, late days, how a
-//! customer's payment settles their installments) and card charges made in
-//! InfinitePay's app. Each rule is at least as strict as the matching table
-//! CHECK or trigger (migrations 0020–0025);
+//! customer's payment settles their installments), card charges made in
+//! InfinitePay's app and its payment links. Each rule is at least as strict as the matching table
+//! CHECK or trigger (migrations 0020–0026);
 //! tests in the sales module run these values through the database.
 
 mod allocation;
@@ -13,6 +13,7 @@ mod customer;
 mod installments;
 mod money;
 mod payment;
+mod payment_link;
 mod status;
 
 pub use allocation::{DueOrder, allocate};
@@ -30,6 +31,10 @@ pub use money::{Discount, MAX_PERCENT_BASIS_POINTS, PercentBasisPoints, SaleTota
 pub use payment::{
     MAX_PAYMENTS, Payment, PaymentMethod, RawPayment, check_fiado, fiado_of, parse_payments,
     parse_received, parse_refunds, settle_payments, settle_refunds,
+};
+pub use payment_link::{
+    HOLD_MARGIN, LINK_LIFETIME, LinkChangeRefused, MAX_LINK_DESCRIPTION_CHARS, MIN_LINK_CENTS,
+    PaymentLinkStatus, check_link_total, link_description, parse_link_method,
 };
 pub use status::{SaleAlreadyCancelled, SaleStatus};
 
@@ -131,6 +136,10 @@ pub enum SalesRuleError {
         charged: String,
         row: String,
     },
+    #[error("method {0:?} can't pay a payment link, expected pix or credit_card")]
+    LinkMethod(String),
+    #[error("a payment link charges at least {MIN_LINK_CENTS} cents, got a total of {0} cents")]
+    LinkTotal(i64),
     // The public return's input: no message repeats what was sent.
     #[error("order_ref is malformed: expected a reference made by POST /card-charges")]
     OrderRef,

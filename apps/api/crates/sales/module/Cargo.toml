@@ -18,13 +18,19 @@ kernel.workspace = true
 platform.workspace = true
 sales-domain.workspace = true
 axum.workspace = true
-# Order refs of card charges, drawn from the OS RNG (infra/card_charges.rs).
+# Order refs of card charges and payment links, drawn from the OS RNG.
 getrandom.workspace = true
+# InfinitePay's checkout API (infra/infinitepay.rs).
+reqwest.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 # rfc3339 timestamps in JSON (time::serde::rfc3339).
 time = { workspace = true, features = ["formatting", "parsing"] }
+tracing.workspace = true
+# The address of a payment link's page, parsed before it is stored.
+url.workspace = true
 utoipa.workspace = true
 utoipa-axum.workspace = true
 uuid.workspace = true

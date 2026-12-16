@@ -18,6 +18,7 @@ use platform::auth::password::{PasswordError, PasswordHasher};
 use platform::client_ip::ClientIpSource;
 use platform::db::Database;
 use platform::http::AllowedOrigins;
+use sales::{INFINITEPAY_API_BASE, InfinitePayLinks, PaymentLinkAccount};
 use stockshift_server::app;
 use stockshift_server::config::{self, Config};
 use stockshift_server::photo_config::PhotoStorageChoice;
@@ -39,6 +40,8 @@ enum StartupError {
     PhotoStorage(#[from] catalog::StorageError),
     #[error(transparent)]
     PhotoReader(#[from] catalog::ReadingError),
+    #[error(transparent)]
+    PaymentLinks(#[from] sales::GatewayError),
     #[error("unknown command {0:?}, expected one of: serve, migrate, openapi")]
     UnknownCommand(String),
 }
@@ -75,9 +78,11 @@ async fn serve() -> Result<(), StartupError> {
     tracing::info!(addr = %config.bind_addr, "listening");
     let photos = photo_storage(&config)?;
     let reader = photo_reader(&config)?;
+    let links = payment_links(&config)?;
     let hasher = PasswordHasher::production()?;
     let mut state = app::AppState::new(db, hasher, http_security(config), photos);
     state.catalog.photo_reader = reader;
+    state.payment_links = links;
     let pruner = AttemptPruner::spawn(
         state.identity.clone(),
         workers::prune_ticker(workers::PRUNE_ATTEMPTS_EVERY),
@@ -117,6 +122,24 @@ fn photo_reader(config: &Config) -> Result<Option<Arc<dyn ProductPhotoReader>>, 
     )?;
     tracing::info!(model = %reading.model.name, effort = %reading.model.reasoning_effort, "photo reading on");
     Ok(Some(Arc::new(reader)))
+}
+
+fn payment_links(config: &Config) -> Result<Option<PaymentLinkAccount>, StartupError> {
+    let Some(links) = &config.payment_links else {
+        tracing::info!("payment links off: INFINITEPAY_API_KEY is not set");
+        return Ok(None);
+    };
+    if links.settings.webhook_url.is_some() {
+        tracing::warn!(
+            "INFINITEPAY_WEBHOOK_URL is set, but this version doesn't take InfinitePay's notices yet: sellers confirm payments"
+        );
+    }
+    let gateway = InfinitePayLinks::new(INFINITEPAY_API_BASE, links.settings.clone())?;
+    tracing::info!(company = %links.company, "payment links on");
+    Ok(Some(PaymentLinkAccount {
+        company: links.company,
+        gateway: Arc::new(gateway),
+    }))
 }
 
 fn http_security(config: Config) -> app::HttpSecurity {

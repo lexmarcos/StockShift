@@ -1,14 +1,16 @@
-//! `/sales/*`, `/customers/*`, `/receivables/*` and `/card-charges/*`
-//! routes, and the public `/card-charge-returns`.
+//! `/sales/*`, `/customers/*`, `/receivables/*`, `/card-charges/*` and
+//! `/payment-links/*` routes, and the public `/card-charge-returns`.
 
 mod charges;
 mod customers;
 mod fiado;
+mod payment_links;
 mod sales;
 
 pub use charges::{CardChargeRequest, CardChargeReturnRequest};
 pub use customers::{CreateCustomerRequest, UpdateCustomerRequest};
 pub use fiado::CustomerPaymentRequest;
+pub use payment_links::{ConfirmPaymentLinkRequest, CreatePaymentLinkRequest};
 pub use sales::{
     CancelSaleRequest, CreateSaleRequest, DiscountRequest, InstallmentsRequest, MoneyRowRequest,
 };
@@ -55,4 +57,15 @@ where
         .routes(routes!(charges::decline_card_charge))
         .routes(routes!(charges::refund_card_charge))
         .routes(routes!(charges::return_card_charge))
+        .routes(routes!(payment_links::payment_link_availability))
+        .routes(routes!(
+            payment_links::create_payment_link,
+            payment_links::list_payment_links
+        ))
+        .routes(routes!(payment_links::show_payment_link))
+        .routes(routes!(payment_links::retry_payment_link_url))
+        .routes(routes!(payment_links::confirm_payment_link))
+        .routes(routes!(payment_links::give_up_payment_link))
+        .routes(routes!(payment_links::sell_payment_link))
+        .routes(routes!(payment_links::refund_payment_link))
 }

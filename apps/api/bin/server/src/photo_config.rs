@@ -35,7 +35,7 @@ pub struct PhotoReadingConfig {
 }
 
 /// The variable trimmed, `None` when unset or blank.
-fn value(lookup: Lookup<'_>, name: &str) -> Option<String> {
+pub(crate) fn value(lookup: Lookup<'_>, name: &str) -> Option<String> {
     lookup(name)
         .map(|v| v.trim().to_owned())
         .filter(|v| !v.is_empty())

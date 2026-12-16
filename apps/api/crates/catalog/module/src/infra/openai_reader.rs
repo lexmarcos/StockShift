@@ -12,7 +12,7 @@ use super::openai_request::{OpenAiModel, build_request};
 use crate::reading::{
     ModelReading, PhotoReadingRequest, ProductPhotoReader, ReadingError, ReadingFuture,
 };
-use crate::secret::SecretText;
+use platform::secret::SecretText;
 
 /// The whole reading, upload included. A phone waits on it.
 pub const READING_TIMEOUT: Duration = Duration::from_secs(30);

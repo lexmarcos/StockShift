@@ -38,9 +38,11 @@ cargo build -q -p stockshift-server
 # Signups are limited per client IP and every run comes from 127.0.0.1, so
 # repeated runs would hit the limit. Like a deployment behind our proxy, the
 # server trusts X-Forwarded-For here and each run sends its own client IP.
-# Photos stay local and photo reading stays off whatever .env says: a smoke
-# test must never write to the real bucket or pay for a model call.
+# Photos stay local, photo reading and payment links stay off whatever .env
+# says: a smoke test must never write to the real bucket, pay for a model
+# call or make a link in the real InfinitePay account.
 TRUST_X_FORWARDED_FOR=true MEDIA_DIR="$MEDIA_TMP" PHOTO_STORAGE=local OPENAI_API_KEY= \
+  INFINITEPAY_API_KEY= \
   ./target/debug/stockshift-server serve >"$LOG_FILE" 2>&1 &
 SERVER_PID=$!
 
@@ -482,6 +484,22 @@ for undo in refund decline; do
 done
 charge_listed '[]' || fail "a charge that paid a sale is still listed as unused"
 echo "ok   card charge: listed while open and approved, a wrong answer undone, pays one sale (a second, a refund, a decline -> 409)"
+
+# --- payment links: off ---
+# The server runs without INFINITEPAY_API_KEY (forced blank at startup):
+# charging by link is off, as the web reads it.
+api GET 200 /payment-links/availability "$SIGNUP_JAR" \
+  | jq -e '. == {"available": false, "automatic": false}' >/dev/null \
+  || fail "payment links are not reported as off"
+api POST 503 /payment-links "$SIGNUP_JAR" \
+  "{\"store_id\":\"$STORE_ID\",\"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\",
+    \"unit_codes\":[\"${MOVE_CODES[1]}\"]}" \
+  | jq -e '.detail == "payment links are not configured"' >/dev/null \
+  || fail "the 503 detail is not the one the web recognizes"
+grep -q '"payment links off: INFINITEPAY_API_KEY is not set"' "$LOG_FILE" || fail "startup did not log that payment links are off"
+api GET 200 "/payment-links?store_id=$STORE_ID" "$SIGNUP_JAR" \
+  | jq -e '. == {"items": [], "next_cursor": null}' >/dev/null || fail "a refused payment link was stored"
+echo "ok   payment links: off without a key, 503 payment links are not configured"
 
 status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.test' \
   -H 'Content-Type: application/json' -d '{}' "$BASE_URL/auth/login")"

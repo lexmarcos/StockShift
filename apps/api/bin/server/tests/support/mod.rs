@@ -27,6 +27,10 @@ pub mod client;
 pub mod fiado;
 /// Stores, entries and write-offs through the API; inventory fakes.
 pub mod inventory;
+/// Payment links through the API, and the named fake of InfinitePay.
+pub mod links;
+/// What the server logs while a request runs.
+pub mod logs;
 /// Transfers and counts through the API; one operator per store.
 pub mod moves;
 /// Photo uploads and a named in-memory photo storage fake.

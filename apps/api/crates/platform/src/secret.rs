@@ -1,4 +1,5 @@
-//! Credentials of the catalog's adapters (OpenAI key, R2 secret).
+//! Credentials of the outbound adapters (OpenAI and InfinitePay keys, R2
+//! secret).
 
 use std::fmt;
 
@@ -6,7 +7,7 @@ use std::fmt;
 /// `Display`, so a config or adapter in a log line can't leak it.
 ///
 /// ```
-/// let key = catalog::SecretText::new("sk-test".to_owned());
+/// let key = platform::secret::SecretText::new("sk-test".to_owned());
 /// assert_eq!(format!("{key:?}"), "[REDACTED]");
 /// assert_eq!(key.expose(), "sk-test");
 /// ```

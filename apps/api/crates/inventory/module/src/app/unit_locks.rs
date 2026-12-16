@@ -1,12 +1,14 @@
 //! Locking the units a document takes (write-off, transfer) and explaining
 //! the database's refusal unit by unit. The unit guard (migrations
-//! 0014–0017) is the rule; this only names which unit and why.
+//! 0014–0017, 0027) is the rule; this only names which unit and why.
 
 use inventory_domain::{UnitChange, UnitCode, UnitStatus};
 use platform::db::TenantTx;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::error::{Inventory, InventoryError};
+use super::views::calendar_date;
 use crate::infra::write_offs::{self, LockedUnit};
 
 const UNIT_TRANSITION: &str = "SSUNT";
@@ -20,6 +22,9 @@ pub(crate) struct Taking {
     pub action: &'static str,
     /// The store the units must be in stock in.
     pub store: Uuid,
+    /// The injected clock's instant, the one on the document's row:
+    /// reservations are judged on it.
+    pub at: OffsetDateTime,
 }
 
 /// Locks every unit of `codes` (in code order, so overlapping documents
@@ -32,7 +37,7 @@ pub(crate) async fn lock_units(
     taking: Taking,
 ) -> Inventory<Vec<LockedUnit>> {
     let codes: Vec<String> = codes.iter().map(|c| c.as_str().to_owned()).collect();
-    let locked = write_offs::lock_units(tx.conn(), &codes).await?;
+    let locked = write_offs::lock_units(tx.conn(), &codes, taking.at).await?;
     let Some(missing) = codes
         .iter()
         .find(|code| !locked.iter().any(|unit| &unit.code == *code))
@@ -69,12 +74,25 @@ fn why_unavailable(unit: &LockedUnit, taking: Taking) -> Option<InventoryError> 
     })
 }
 
-/// Why `unit` can't make `taking`'s change in its store ("already sold",
-/// "in another store"), judged on its status and store only.
+/// Why `unit` can't make `taking`'s change in its store: "already sold",
+/// "in another store", "reserved by a payment link until 2026-12-17T15:10:00Z".
 pub(crate) fn why_not(unit: &LockedUnit, taking: Taking) -> Option<String> {
     match UnitStatus::parse(&unit.status).map(|status| status.apply(taking.change)) {
         Ok(Err(unavailable)) => Some(unavailable.to_string()),
         Ok(Ok(_)) if unit.store_id != Some(taking.store) => Some("in another store".to_owned()),
+        Ok(Ok(_)) => unit.held_until.map(reserved_until),
         _ => None,
     }
+}
+
+/// In UTC, to the second: `inventory_utc_text`'s form (migration 0026).
+pub(crate) fn reserved_until(until: OffsetDateTime) -> String {
+    let until = until.to_offset(time::UtcOffset::UTC);
+    let (date, time) = (calendar_date::format(until.date()), until.time());
+    format!(
+        "reserved by a payment link until {date}T{:02}:{:02}:{:02}Z",
+        time.hour(),
+        time.minute(),
+        time.second()
+    )
 }

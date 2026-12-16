@@ -6,4 +6,5 @@ pub mod client_ip;
 pub mod cursor;
 pub mod db;
 pub mod http;
+pub mod secret;
 pub mod telemetry;

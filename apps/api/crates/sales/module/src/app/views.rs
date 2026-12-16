@@ -13,6 +13,7 @@ use uuid::Uuid;
 use super::charge_views::PaymentCharge;
 use super::customer_views::CustomerRef;
 use super::fiado_views::{FiadoSummary, FiadoView};
+use super::payment_link_views::PaymentLinkRef;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -77,6 +78,8 @@ pub struct SalePaymentView {
     /// The charge made in InfinitePay's app; `null` when there was none
     /// (another card machine, or not a card).
     pub charge: Option<PaymentCharge>,
+    /// The payment link it came through; `null` when none.
+    pub payment_link: Option<PaymentLinkRef>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -145,6 +148,8 @@ pub struct SaleSummary {
     pub total_cents: i64,
     /// `null` without fiado.
     pub fiado: Option<FiadoSummary>,
+    /// The payment link that paid it; `null` when none.
+    pub payment_link: Option<PaymentLinkRef>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -170,7 +175,7 @@ pub struct UnitForSale {
     /// Whether it can be sold in this store now.
     pub sellable: bool,
     /// Why not ("already sold", "in another store", "in transit between
-    /// stores", "already written off", "expired on 2026-12-01"); `null`
-    /// when sellable.
+    /// stores", "already written off", "expired on 2026-12-01", "reserved by a
+    /// payment link until 2026-12-17T15:10:00Z", in UTC); `null` when sellable.
     pub refusal: Option<String>,
 }

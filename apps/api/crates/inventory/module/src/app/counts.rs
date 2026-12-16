@@ -93,8 +93,8 @@ async fn record_scan(tx: &mut TenantTx, count: (Uuid, Uuid), code: &UnitCode) ->
 }
 
 /// Closes the count: missing units written off or kept, scanned units of
-/// other (accessible) stores brought here when asked. Closing twice: the
-/// database's SSCNT (409).
+/// other (accessible) stores brought here when asked; units a payment link
+/// reserves stay as they are. Closing twice: the database's SSCNT (409).
 pub(crate) async fn close_count(
     deps: &InventoryDeps,
     proof: &StockProof,
@@ -104,7 +104,7 @@ pub(crate) async fn close_count(
     let closing = parse_count_closing(missing, bring_here)?;
     let mut tx = begin(deps, proof.context()).await?;
     let decision = (closing.missing.as_str(), closing.bring_here);
-    if !counts::close(tx.conn(), id, decision).await? {
+    if !counts::close(tx.conn(), id, decision, deps.clock.now()).await? {
         return Err(InventoryError::not_found("count", id));
     }
     let view = count_view(&mut tx, id).await?;

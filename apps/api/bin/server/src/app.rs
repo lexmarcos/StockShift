@@ -13,7 +13,7 @@ use platform::auth::store::AuthStore;
 use platform::client_ip::ClientIpSource;
 use platform::db::Database;
 use platform::http::{AllowedOrigins, reject_cross_origin_writes};
-use sales::SalesDeps;
+use sales::{PaymentLinkAccount, SalesDeps};
 use tower::ServiceBuilder;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
 use tower_http::trace::{DefaultOnResponse, TraceLayer};
@@ -31,6 +31,8 @@ pub struct AppState {
     pub catalog: CatalogDeps,
     /// Public fields: tests swap the clock (expiry) or the code source.
     pub inventory: InventoryDeps,
+    /// Charging by InfinitePay link; tests set a fake gateway.
+    pub payment_links: Option<PaymentLinkAccount>,
     pub http: HttpSecurity,
 }
 
@@ -67,11 +69,13 @@ impl AppState {
             clock: Arc::new(SystemClock),
             codes: Arc::new(OsUnitCodes),
         };
+        // Like the photo reader: none until `serve` configures one.
         Self {
             db,
             identity,
             catalog,
             inventory,
+            payment_links: None,
             http,
         }
     }
@@ -102,6 +106,7 @@ impl FromRef<AppState> for SalesDeps {
         SalesDeps {
             db: state.inventory.db.clone(),
             clock: state.inventory.clock.clone(),
+            payment_links: state.payment_links.clone(),
         }
     }
 }
