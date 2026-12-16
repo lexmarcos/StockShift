@@ -1,12 +1,16 @@
-import { z } from "zod"
+// zod/mini, not zod: this file is in the login's JS (CLAUDE.md "Bundle budget").
+import * as z from "zod/mini"
+
+const DEFAULT_API_URL = "/api"
 
 const envSchema = z.object({
   // Same-origin path by default: the Vite dev server proxies it to the API, so
   // the browser never makes a cross-origin call (no CORS, cookie stays first-party).
-  VITE_APP_API_URL: z
-    .string()
-    .regex(/^\/[\w/-]*$/, "expected a same-origin path like /api")
-    .default("/api"),
+  VITE_APP_API_URL: z.optional(
+    z
+      .string()
+      .check(z.regex(/^\/[\w/-]*$/, "expected a same-origin path like /api"))
+  ),
 })
 
 export type Env = { apiUrl: string }
@@ -24,7 +28,8 @@ export function parseEnv(raw: Record<string, unknown>): Env {
     )
     throw new Error(`Invalid environment variables:\n${problems.join("\n")}`)
   }
-  return { apiUrl: result.data.VITE_APP_API_URL.replace(/\/$/, "") }
+  const url = result.data.VITE_APP_API_URL ?? DEFAULT_API_URL
+  return { apiUrl: url.replace(/\/$/, "") }
 }
 
 export const env: Env = parseEnv(import.meta.env)

@@ -13,7 +13,8 @@ import {
   useSearchParams,
   type Location,
 } from "react-router"
-import { z } from "zod"
+// zod/mini, not zod: this file is in the login's JS (CLAUDE.md "Bundle budget").
+import * as z from "zod/mini"
 
 import {
   FullScreenError,
@@ -46,18 +47,22 @@ export function charCount(value: string): number {
 
 export const emailSchema = z
   .string()
-  .trim()
-  .min(1, { error: "Informe o e-mail.", abort: true })
-  .max(MAX_EMAIL_CHARS, `Use até ${MAX_EMAIL_CHARS} caracteres.`)
-  .regex(EMAIL_SHAPE, "E-mail inválido. Use o formato nome@empresa.com.br.")
+  .check(
+    z.trim(),
+    z.minLength(1, { error: "Informe o e-mail.", abort: true }),
+    z.maxLength(MAX_EMAIL_CHARS, `Use até ${MAX_EMAIL_CHARS} caracteres.`),
+    z.regex(EMAIL_SHAPE, "E-mail inválido. Use o formato nome@empresa.com.br.")
+  )
 
 export function nameSchema(blankMessage: string) {
-  return z
-    .string()
-    .trim()
-    .min(1, { error: blankMessage, abort: true })
-    .refine((value) => !/\p{Cc}/u.test(value), "Use uma linha só, sem quebras.")
-    .check((ctx) => {
+  return z.string().check(
+    z.trim(),
+    z.minLength(1, { error: blankMessage, abort: true }),
+    z.refine(
+      (value) => !/\p{Cc}/u.test(value),
+      "Use uma linha só, sem quebras."
+    ),
+    (ctx) => {
       const count = charCount(ctx.value)
       if (count <= MAX_NAME_CHARS) return
       ctx.issues.push({
@@ -65,7 +70,8 @@ export function nameSchema(blankMessage: string) {
         input: ctx.value,
         message: `Use até ${MAX_NAME_CHARS} caracteres (tem ${count}).`,
       })
-    })
+    }
+  )
 }
 
 /** A password the API's policy accepts: 10–128 characters. */
@@ -86,7 +92,7 @@ export const newPasswordSchema = z.string().check((ctx) => {
 // and the form shouldn't hint at the password policy of an existing account.
 export const loginInputSchema = z.object({
   email: emailSchema,
-  password: z.string().min(1, "Informe a senha."),
+  password: z.string().check(z.minLength(1, "Informe a senha.")),
 })
 export type LoginInput = z.infer<typeof loginInputSchema>
 
@@ -104,7 +110,7 @@ export const PASSWORD_RULE_HINT = `Use pelo menos ${MIN_PASSWORD_CHARS} caracter
 
 // Typed against the generated DTO: if the API's MeResponse changes, this
 // stops compiling until it matches again.
-const meResponseSchema: z.ZodType<MeResponse> = z.object({
+const meResponseSchema: z.ZodMiniType<MeResponse> = z.object({
   user_id: z.string(),
   tenant_id: z.string(),
   email: z.string(),

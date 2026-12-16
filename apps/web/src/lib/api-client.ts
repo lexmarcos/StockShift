@@ -1,4 +1,7 @@
-import { z } from "zod"
+// zod/mini, not zod: this file is in the login's JS (CLAUDE.md "Bundle
+// budget"). `$ZodType` is what both builds' schemas share, so endpoint files
+// may pass either.
+import * as z from "zod/mini"
 
 import { env } from "@/config/env"
 
@@ -54,13 +57,13 @@ const problemSchema = z.object({ detail: z.string() })
 
 async function readProblemDetail(response: Response): Promise<string> {
   const body: unknown = await response.json().catch(() => null)
-  const parsed = problemSchema.safeParse(body)
+  const parsed = z.safeParse(problemSchema, body)
   return parsed.success ? parsed.data.detail : response.statusText
 }
 
 /** The API answered 2xx with a body that doesn't match the contract. */
 export class UnexpectedResponseError extends Error {
-  constructor(path: string, cause: z.ZodError) {
+  constructor(path: string, cause: z.core.$ZodError) {
     super(
       `${path} answered a body that doesn't match its schema: ${cause.message}`,
       { cause }
@@ -145,10 +148,10 @@ async function send(
 async function parseBody<T>(
   path: string,
   response: Response,
-  schema: z.ZodType<T>
+  schema: z.core.$ZodType<T>
 ): Promise<T> {
   const body: unknown = await response.json()
-  const parsed = schema.safeParse(body)
+  const parsed = z.safeParse(schema, body)
   if (!parsed.success) throw new UnexpectedResponseError(path, parsed.error)
   return parsed.data
 }
@@ -162,7 +165,7 @@ async function parseBody<T>(
  * @example const me = await api.get("/auth/me", meResponseSchema)
  */
 export const api = {
-  get: async <T>(path: string, schema: z.ZodType<T>): Promise<T> =>
+  get: async <T>(path: string, schema: z.core.$ZodType<T>): Promise<T> =>
     parseBody(path, await send("GET", path), schema),
   /** For writes that answer without a body (201/204). */
   post: async (
@@ -176,7 +179,7 @@ export const api = {
   postFor: async <T>(
     path: string,
     body: unknown,
-    schema: z.ZodType<T>
+    schema: z.core.$ZodType<T>
   ): Promise<T> => parseBody(path, await send("POST", path, body), schema),
   /**
    * Multipart upload answering with a body (`POST /catalog/products/{id}/photos`).
@@ -186,12 +189,12 @@ export const api = {
   upload: async <T>(
     path: string,
     form: FormData,
-    schema: z.ZodType<T>
+    schema: z.core.$ZodType<T>
   ): Promise<T> => parseBody(path, await send("POST", path, form), schema),
   patch: async <T>(
     path: string,
     body: unknown,
-    schema: z.ZodType<T>
+    schema: z.core.$ZodType<T>
   ): Promise<T> => parseBody(path, await send("PATCH", path, body), schema),
   /**
    * A PUT whose answer body the screen doesn't read (it refetches instead):
