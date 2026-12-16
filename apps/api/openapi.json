@@ -300,7 +300,7 @@
         "tags": [
           "sales"
         ],
-        "summary": "A store's approved charges that paid no sale, newest first, 30 per\npage: money charged without a recorded sale.",
+        "summary": "A store's charges that paid no sale and may hold money, newest first, 30\nper page: `approved` ones, and `open` ones the seller never answered\n(with `codes` when InfinitePay's app came back).",
         "operationId": "list_card_charges",
         "parameters": [
           {
@@ -316,7 +316,7 @@
           {
             "name": "unused",
             "in": "query",
-            "description": "Must be true: approved charges that paid no sale are the only list.",
+            "description": "Must be true: open or approved charges that paid no sale are the only\nlist.",
             "required": true,
             "schema": {
               "type": "boolean"
@@ -594,7 +594,7 @@
         "tags": [
           "sales"
         ],
-        "summary": "It didn't go through. From open; again changes nothing.",
+        "summary": "It didn't go through. From open, or from approved (the wrong button)\nwhile no sale used it; again changes nothing.",
         "operationId": "decline_card_charge",
         "parameters": [
           {
@@ -646,7 +646,7 @@
             }
           },
           "409": {
-            "description": "Already approved or refunded",
+            "description": "It paid a sale, or was already refunded",
             "content": {
               "application/json": {
                 "schema": {

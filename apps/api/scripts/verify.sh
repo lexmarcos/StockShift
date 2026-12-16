@@ -456,11 +456,17 @@ charge_sale() { # prints a sale body for the unit, paid with the charge
 api POST 409 /sales "$SIGNUP_JAR" "$(charge_sale "${UNIT_CODES[0]}")" \
   | jq -e --arg id "$CHARGE_ID" '.detail == "card charge \($id) can\u0027t pay this sale: it wasn\u0027t approved yet"' >/dev/null \
   || fail "a charge nobody approved paid a sale"
-api POST 200 "/card-charges/$CHARGE_ID/approve" "$SIGNUP_JAR" | jq -e '.status == "approved"' >/dev/null \
-  || fail "the charge was not approved"
-api GET 200 "/card-charges?store_id=$STORE_ID&unused=true" "$SIGNUP_JAR" \
-  | jq -e --arg id "$CHARGE_ID" '[.items[].id] == [$id]' >/dev/null \
-  || fail "the approved charge is not listed as money without a sale"
+charge_listed() { # <expected JSON>: [status, aut] of each charge without a sale
+  api GET 200 "/card-charges?store_id=$STORE_ID&unused=true" "$SIGNUP_JAR" \
+    | jq -e --argjson expected "$1" '[.items[] | [.status, .codes.aut]] == $expected' >/dev/null
+}
+charge_listed "[[\"open\",\"$CHARGE_AUT\"]]" || fail "a charge nobody answered is not listed with its codes"
+for step in approve:approved decline:declined approve:approved; do # a wrong answer, undone
+  api POST 200 "/card-charges/$CHARGE_ID/${step%%:*}" "$SIGNUP_JAR" \
+    | jq -e --arg status "${step##*:}" '.status == $status' >/dev/null || fail "${step%%:*} did not leave the charge ${step##*:}"
+  [[ "$step" != decline:* ]] || charge_listed '[]' || fail "a declined charge is listed as money without a sale"
+done
+charge_listed "[[\"approved\",\"$CHARGE_AUT\"]]" || fail "the approved charge is not listed as money without a sale"
 CHARGE_SALE="$(api POST 201 /sales "$SIGNUP_JAR" "$(charge_sale "${UNIT_CODES[0]}")")"
 CHARGE_SALE_ID="$(jq -r .id <<<"$CHARGE_SALE")"
 jq -e --arg id "$CHARGE_ID" --arg aut "$CHARGE_AUT" '.payments[0].charge.id == $id
@@ -469,12 +475,13 @@ jq -e --arg id "$CHARGE_ID" --arg aut "$CHARGE_AUT" '.payments[0].charge.id == $
 api POST 409 /sales "$SIGNUP_JAR" "$(charge_sale "${MOVE_CODES[1]}")" \
   | jq -e --arg sale "$CHARGE_SALE_ID" '.detail | endswith("it already paid sale \($sale)")' >/dev/null \
   || fail "one charge paid two sales"
-api POST 409 "/card-charges/$CHARGE_ID/refund" "$SIGNUP_JAR" \
-  | jq -e --arg sale "$CHARGE_SALE_ID" '.detail | endswith("it paid sale \($sale)")' >/dev/null \
-  || fail "a charge that paid a sale was marked refunded"
-api GET 200 "/card-charges?store_id=$STORE_ID&unused=true" "$SIGNUP_JAR" | jq -e '.items == []' >/dev/null \
-  || fail "a charge that paid a sale is still listed as unused"
-echo "ok   card charge: approved, pays one sale (a second, and a refund -> 409), no longer in the unused list"
+for undo in refund decline; do
+  api POST 409 "/card-charges/$CHARGE_ID/$undo" "$SIGNUP_JAR" \
+    | jq -e --arg sale "$CHARGE_SALE_ID" '.detail | endswith("it paid sale \($sale)")' >/dev/null \
+    || fail "a charge that paid a sale took a $undo"
+done
+charge_listed '[]' || fail "a charge that paid a sale is still listed as unused"
+echo "ok   card charge: listed while open and approved, a wrong answer undone, pays one sale (a second, a refund, a decline -> 409)"
 
 status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.test' \
   -H 'Content-Type: application/json' -d '{}' "$BASE_URL/auth/login")"

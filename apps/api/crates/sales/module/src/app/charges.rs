@@ -94,7 +94,8 @@ pub(crate) async fn decide_charge(
     Ok(charge)
 }
 
-/// One page of a store's approved charges that paid no sale. A store the
+/// One page of a store's charges, open or approved, that paid no sale: an
+/// open one may have gone through without an answer. A store the
 /// caller can't access lists nothing.
 pub(crate) async fn list_unused(
     deps: &SalesDeps,

@@ -129,22 +129,25 @@ impl ChargeStatus {
     }
 
     /// The status after changing to `to`; the status it already has is a
-    /// no-op. A declined charge may still be approved (the wrong button);
-    /// an approved one is undone only by a refund, and only while no sale
-    /// used it.
+    /// no-op. The wrong button is undone by the other one; an approved
+    /// charge is declined or refunded only while no sale used it, and a
+    /// refunded one stays so.
     ///
     /// ```
     /// use sales_domain::ChargeStatus::{Approved, Declined, Refunded};
     /// assert_eq!(Declined.change(Approved, false), Ok(Approved));
-    /// assert!(Approved.change(Declined, false).is_err());
-    /// assert!(Approved.change(Refunded, true).is_err());
+    /// assert_eq!(Approved.change(Declined, false), Ok(Declined));
+    /// assert!(Approved.change(Declined, true).is_err());
+    /// assert!(Refunded.change(Approved, false).is_err());
     /// ```
     pub fn change(self, to: Self, paid_a_sale: bool) -> Result<Self, ChargeChangeRefused> {
         match (self, to) {
             (from, to) if from == to => Ok(to),
             (Self::Open | Self::Declined, Self::Approved) | (Self::Open, Self::Declined) => Ok(to),
-            (Self::Approved, Self::Refunded) if paid_a_sale => Err(ChargeChangeRefused::PaidASale),
-            (Self::Approved, Self::Refunded) => Ok(to),
+            (Self::Approved, Self::Declined | Self::Refunded) if paid_a_sale => {
+                Err(ChargeChangeRefused::PaidASale)
+            }
+            (Self::Approved, Self::Declined | Self::Refunded) => Ok(to),
             (Self::Approved, _) => Err(ChargeChangeRefused::AlreadyApproved),
             (Self::Refunded, _) => Err(ChargeChangeRefused::AlreadyRefunded),
             (Self::Open | Self::Declined, _) => Err(ChargeChangeRefused::NeverApproved),

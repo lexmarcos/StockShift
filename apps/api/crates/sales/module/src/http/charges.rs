@@ -38,7 +38,8 @@ pub struct CardChargeRequest {
 pub struct CardChargeListQuery {
     /// Only this store's charges (one the caller can't access lists nothing).
     pub store_id: Uuid,
-    /// Must be true: approved charges that paid no sale are the only list.
+    /// Must be true: open or approved charges that paid no sale are the only
+    /// list.
     pub unused: bool,
     /// `next_cursor` from the previous page.
     pub cursor: Option<String>,
@@ -88,8 +89,9 @@ pub async fn create_card_charge(
     })
 }
 
-/// A store's approved charges that paid no sale, newest first, 30 per
-/// page: money charged without a recorded sale.
+/// A store's charges that paid no sale and may hold money, newest first, 30
+/// per page: `approved` ones, and `open` ones the seller never answered
+/// (with `codes` when InfinitePay's app came back).
 #[utoipa::path(get, path = "/card-charges", tag = "sales", params(CardChargeListQuery),
     responses(
         (status = 200, body = CardChargePage),
@@ -103,8 +105,7 @@ pub async fn list_card_charges(
 ) -> Result<Json<CardChargePage>, AppError> {
     if !query.unused {
         return Err(AppError::Validation(
-            "unused must be true: only approved charges that paid no sale are listed, got false"
-                .to_owned(),
+            "unused must be true: only charges that paid no sale are listed, got false".to_owned(),
         ));
     }
     let asked = (query.store_id, query.cursor.as_deref());
@@ -143,14 +144,15 @@ pub async fn approve_card_charge(
     Ok(Json(charge))
 }
 
-/// It didn't go through. From open; again changes nothing.
+/// It didn't go through. From open, or from approved (the wrong button)
+/// while no sale used it; again changes nothing.
 #[utoipa::path(post, path = "/card-charges/{id}/decline", tag = "sales", params(("id" = Uuid, Path)),
     responses(
         (status = 200, body = CardCharge),
         (status = 401, body = ProblemDetails),
         (status = 403, body = ProblemDetails, description = "Missing sales.create"),
         (status = 404, body = ProblemDetails),
-        (status = 409, body = ProblemDetails, description = "Already approved or refunded")))]
+        (status = 409, body = ProblemDetails, description = "It paid a sale, or was already refunded")))]
 pub async fn decline_card_charge(
     proof: CreateProof,
     State(deps): State<SalesDeps>,

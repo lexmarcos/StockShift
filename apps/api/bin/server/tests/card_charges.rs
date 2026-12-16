@@ -192,26 +192,28 @@ async fn the_seller_decides_and_repeating_changes_nothing(pool: PgPool) {
 
     let early = says("refunded", "it was never approved");
     refused(&to("refund").await, StatusCode::CONFLICT, &early);
-    // Declined by mistake, then approved.
+    // Declined by mistake, then approved; approved by mistake, then declined.
     for (decision, status) in [
         ("decline", "declined"),
         ("decline", "declined"),
         ("approve", "approved"),
         ("approve", "approved"),
+        ("decline", "declined"),
+        ("approve", "approved"),
     ] {
         let now = expect(&to(decision).await, StatusCode::OK);
         assert_eq!(now["status"], status);
     }
-    let late = says("declined", "it was already approved");
-    refused(&to("decline").await, StatusCode::CONFLICT, &late);
     for _ in 0..2 {
         assert_eq!(
             expect(&to("refund").await, StatusCode::OK)["status"],
             "refunded"
         );
     }
-    let over = says("approved", "it was already refunded");
-    refused(&to("approve").await, StatusCode::CONFLICT, &over);
+    for (decision, verb) in [("approve", "approved"), ("decline", "declined")] {
+        let over = says(verb, "it was already refunded");
+        refused(&to(decision).await, StatusCode::CONFLICT, &over);
+    }
     let listed = expect(&unused(&app, seller, &x.natal, "").await, StatusCode::OK);
     assert_eq!(listed["items"], json!([]), "given back: nothing to find");
 }
@@ -249,16 +251,63 @@ async fn a_charge_is_reached_only_from_its_store(pool: PgPool) {
     );
 }
 
+/// Money no sale accounts for: approved, or never answered (the app closed
+/// first), with the codes of a return or without. Declined, refunded and
+/// used charges are settled.
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_unused_list_has_every_charge_that_may_hold_money(pool: PgPool) {
+    let app = support::app(pool);
+    let shop = sales_shop(&app, "acme", 1).await;
+    let (s, natal) = (&shop.x.s, shop.x.s.natal.as_str());
+    let (owner, seller) = (&s.shop.owner, &s.shop.seller);
+    let silent = new_charge(&app, seller, natal, PRICE).await;
+    let returned = new_charge(&app, seller, natal, PRICE).await;
+    let body = return_body(returned["order_ref"].as_str().unwrap());
+    assert_eq!(send_return(&app, body).await.status, StatusCode::NO_CONTENT);
+    let approved = approved_charge(&app, seller, natal, PRICE).await;
+    let declined = approved_charge(&app, seller, natal, PRICE).await;
+    decide(&app, seller, &declined, "decline").await;
+    let refunded = approved_charge(&app, seller, natal, PRICE).await;
+    decide(&app, seller, &refunded, "refund").await;
+    let used = approved_charge(&app, seller, natal, PRICE).await;
+    let rows = json!([pay_with(&used, PRICE)]);
+    let sold = sell_with(&app, seller, natal, &shop.natal_codes[0], rows).await;
+    expect(&sold, StatusCode::CREATED);
+    let there = id_of(&new_charge(&app, owner, &s.jandu, PRICE).await);
+
+    let listed = expect(&unused(&app, seller, natal, "").await, StatusCode::OK);
+    let rows: Vec<Value> = listed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| json!([c["id"], c["status"], c["codes"]["aut"]]))
+        .collect();
+    let expected = [
+        json!([approved, "approved", null]),
+        json!([returned["id"], "open", "QDSLRR"]),
+        json!([silent["id"], "open", null]),
+    ];
+    assert_eq!(rows, expected);
+    let hidden = expect(&unused(&app, seller, &s.jandu, "").await, StatusCode::OK);
+    assert_eq!(hidden["items"], json!([]), "a store she can't access");
+    let owners = expect(&unused(&app, owner, &s.jandu, "").await, StatusCode::OK);
+    assert_eq!(owners["items"][0]["id"], json!(there));
+    assert_eq!(owners["items"].as_array().unwrap().len(), 1);
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn the_unused_list_pages_newest_first(pool: PgPool) {
     let app = support::app(pool);
     let x = stores(&app, "acme").await;
     let owner = &x.shop.owner;
     let mut made = Vec::new();
-    for _ in 0..31 {
-        made.push(approved_charge(&app, owner, &x.natal, 5000).await);
+    for n in 0..31 {
+        // Open and approved ones share one order.
+        made.push(match n % 2 {
+            0 => approved_charge(&app, owner, &x.natal, 5000).await,
+            _ => id_of(&new_charge(&app, owner, &x.natal, 5000).await),
+        });
     }
-    new_charge(&app, owner, &x.natal, 5000).await; // open: not money yet
     approved_charge(&app, owner, &x.jandu, 5000).await; // another store
     made.reverse();
     let ids = |page: &Value| -> Vec<String> {
@@ -372,7 +421,7 @@ async fn a_charge_that_cant_pay_the_sale_is_named_with_why(pool: PgPool) {
 }
 
 /// The charge stays on the cancelled sale: it neither pays another nor is
-/// marked refunded; the refund is the sale's.
+/// declined or marked refunded; the refund is the sale's.
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_cancelled_sale_keeps_its_charge(pool: PgPool) {
     let app = support::app(pool);
@@ -407,9 +456,11 @@ async fn a_cancelled_sale_keeps_its_charge(pool: PgPool) {
     );
     assert_eq!(shown["payments"][1]["charge"], Value::Null);
 
-    let reply = decide(&app, seller, &charge, "refund").await;
-    let says = format!("card charge {charge} can't be refunded: it paid sale {sale}");
-    refused(&reply, StatusCode::CONFLICT, &says);
+    for (decision, verb) in [("refund", "refunded"), ("decline", "declined")] {
+        let reply = decide(&app, seller, &charge, decision).await;
+        let says = format!("card charge {charge} can't be {verb}: it paid sale {sale}");
+        refused(&reply, StatusCode::CONFLICT, &says);
+    }
     let rows = json!([pay_with(&charge, 10000), pay("cash", 5990)]);
     let again = sell_with(&app, seller, natal, code, rows).await;
     let says = format!("card charge {charge} can't pay this sale: it already paid sale {sale}");

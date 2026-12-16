@@ -67,8 +67,9 @@ fn winner(replies: &[Reply; 2], won: [StatusCode; 2]) -> usize {
     first
 }
 
-#[sqlx::test(migrations = "../../migrations")]
-async fn a_sale_and_a_refund_of_its_charge_queue_and_one_wins(pool: PgPool) {
+/// Selling with the charge against undoing its approval (`decision`, which
+/// leaves it `undone`).
+async fn a_sale_races(pool: PgPool, decision: &'static str, undone: &str) {
     let app = support::app(pool.clone());
     let shop = sales_shop(&app, "acme", 1).await;
     let (seller, natal) = (shop.x.s.shop.seller.clone(), shop.x.s.natal.as_str());
@@ -79,28 +80,35 @@ async fn a_sale_and_a_refund_of_its_charge_queue_and_one_wins(pool: PgPool) {
         let (b, who, id) = (app.clone(), seller.clone(), charge.clone());
         [
             sell(&app, &seller, body),
-            tokio::spawn(async move { decide(&b, &who, &id, "refund").await }),
+            tokio::spawn(async move { decide(&b, &who, &id, decision).await }),
         ]
     })
     .await;
     let shown = expect(&show_charge(&app, &seller, &charge).await, StatusCode::OK);
     let unit = unit_state(&app, &seller, code).await.0;
-    match winner(&replies, [StatusCode::CREATED, StatusCode::OK]) {
-        0 => {
-            assert_eq!(
-                (&shown["status"], unit.as_str()),
-                (&json!("approved"), "sold")
-            );
-            assert_eq!(shown["sale_id"], replies[0].json()["id"]);
-        }
-        _ => {
-            assert!(replies[0].body.contains("it was refunded"));
-            assert_eq!(
-                (&shown["status"], &shown["sale_id"], unit.as_str()),
-                (&json!("refunded"), &Value::Null, "in_stock")
-            );
-        }
-    }
+    let sold = winner(&replies, [StatusCode::CREATED, StatusCode::OK]) == 0;
+    let (says, status, stock) = if sold {
+        let sale = id_of(&replies[0].json());
+        assert_eq!(shown["sale_id"], json!(sale));
+        let says = format!("can't be {undone}: it paid sale {sale}");
+        (says, "approved", "sold")
+    } else {
+        assert_eq!(shown["sale_id"], Value::Null);
+        (format!("it was {undone}"), undone, "in_stock")
+    };
+    let lost = &replies[usize::from(sold)];
+    assert!(lost.body.contains(&says), "{}", lost.body);
+    assert_eq!((&shown["status"], unit.as_str()), (&json!(status), stock));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_sale_and_a_refund_of_its_charge_queue_and_one_wins(pool: PgPool) {
+    a_sale_races(pool, "refund", "refunded").await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_sale_and_a_decline_of_its_charge_queue_and_one_wins(pool: PgPool) {
+    a_sale_races(pool, "decline", "declined").await;
 }
 
 #[sqlx::test(migrations = "../../migrations")]

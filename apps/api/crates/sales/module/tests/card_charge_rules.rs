@@ -1,7 +1,8 @@
 //! Migration 0025, tried directly against the database as the app role (or
 //! the superuser where a rule binds every role): who sees a charge, what
 //! nobody can edit, what a payment made with one must agree with, and the
-//! two locks that keep a charge from paying a sale and being refunded.
+//! two locks that keep a charge from paying a sale and being undone
+//! (declined or refunded).
 
 #![allow(
     clippy::unwrap_used,
@@ -120,6 +121,15 @@ async fn the_app_role_writes_nothing_but_the_status(pool: PgPool) {
         1,
         "approving again restamps nothing; the refund has its own author"
     );
+    // A corrected answer is the corrector's.
+    let other = approved(&pool, &shop, 4).await;
+    run(&mut tx, &status_sql(other, "declined")).await.unwrap();
+    let corrected = format!(
+        "{ALL} WHERE id = '{other}' AND status = 'declined' AND decided_by = '{}'
+           AND refunded_by IS NULL",
+        shop.acme.owner
+    );
+    assert_eq!(count(&mut tx, &corrected).await, 1);
     let mut nobody = as_user(&pool, shop.acme.tenant, None).await;
     let unsigned = run(&mut nobody, &charge_sql(Uuid::now_v7(), shop.natal, 3)).await;
     assert_eq!(code_of(&unsigned.unwrap_err()), "SSACT");
@@ -177,14 +187,13 @@ async fn a_payment_agrees_with_its_charge(pool: PgPool) {
 }
 
 /// The foreign key's KEY SHARE conflicts neither with NO KEY UPDATE nor
-/// with an uncommitted refund: only the trigger's own lock makes the
-/// payment wait, and then read the refund.
-#[sqlx::test(migrations = "../../../migrations")]
-async fn a_payment_waits_for_a_refund_of_its_charge_and_is_refused(pool: PgPool) {
+/// with an uncommitted change of status: only the trigger's own lock makes
+/// the payment wait, and then read that change.
+async fn a_payment_waits_for(pool: PgPool, undone: &str) {
     let shop = charge_shop(&pool, 1).await;
     let id = approved(&pool, &shop, 1).await;
-    let mut refund = as_actor(&pool, &shop.acme, shop.seller).await;
-    run(&mut refund, &status_sql(id, "refunded")).await.unwrap();
+    let mut undo = as_actor(&pool, &shop.acme, shop.seller).await;
+    run(&mut undo, &status_sql(id, undone)).await.unwrap();
 
     let mut sale = as_actor(&pool, &shop.acme, shop.seller).await;
     let selling = tokio::spawn(async move {
@@ -192,51 +201,73 @@ async fn a_payment_waits_for_a_refund_of_its_charge_and_is_refused(pool: PgPool)
         sold.map(|_| ())
     });
     until_waiting_on_a_lock(&pool, &selling).await;
-    refund.commit().await.unwrap();
+    undo.commit().await.unwrap();
 
     let refused = selling.await.unwrap().unwrap_err();
     assert_eq!(code_of(&refused), "SSCHG", "{refused}");
-    assert!(refused.to_string().contains("it is refunded"), "{refused}");
+    let says = format!("it is {undone}");
+    assert!(refused.to_string().contains(&says), "{refused}");
 }
 
-/// The other way around: the refund waits for the sale and then finds the
-/// payment it committed.
 #[sqlx::test(migrations = "../../../migrations")]
-async fn a_refund_waits_for_a_sale_paid_with_its_charge_and_is_refused(pool: PgPool) {
+async fn a_payment_waits_for_a_refund_of_its_charge_and_is_refused(pool: PgPool) {
+    a_payment_waits_for(pool, "refunded").await;
+}
+
+#[sqlx::test(migrations = "../../../migrations")]
+async fn a_payment_waits_for_a_decline_of_its_charge_and_is_refused(pool: PgPool) {
+    a_payment_waits_for(pool, "declined").await;
+}
+
+/// The other way around: undoing the approval waits for the sale and then
+/// finds the payment it committed.
+async fn undoing_waits_for_a_sale(pool: PgPool, undone: &'static str) {
     let shop = charge_shop(&pool, 1).await;
     let id = approved(&pool, &shop, 1).await;
     let mut tx = as_actor(&pool, &shop.acme, shop.seller).await;
     let sale = sell_with(&mut tx, &shop, (&code(1), id)).await.unwrap();
 
-    let mut refund = as_actor(&pool, &shop.acme, shop.seller).await;
-    let refunding =
-        tokio::spawn(async move { run(&mut refund, &status_sql(id, "refunded")).await });
-    until_waiting_on_a_lock(&pool, &refunding).await;
+    let mut undo = as_actor(&pool, &shop.acme, shop.seller).await;
+    let undoing = tokio::spawn(async move { run(&mut undo, &status_sql(id, undone)).await });
+    until_waiting_on_a_lock(&pool, &undoing).await;
     tx.commit().await.unwrap();
 
-    let refused = refunding.await.unwrap().unwrap_err().to_string();
-    assert!(
-        refused.contains(&format!("it paid sale {sale}")),
-        "{refused}"
-    );
+    let refused = undoing.await.unwrap().unwrap_err().to_string();
+    let says = format!("can't be {undone}: it paid sale {sale}");
+    assert!(refused.contains(&says), "{refused}");
+}
+
+#[sqlx::test(migrations = "../../../migrations")]
+async fn a_refund_waits_for_a_sale_paid_with_its_charge_and_is_refused(pool: PgPool) {
+    undoing_waits_for_a_sale(pool, "refunded").await;
+}
+
+#[sqlx::test(migrations = "../../../migrations")]
+async fn a_decline_waits_for_a_sale_paid_with_its_charge_and_is_refused(pool: PgPool) {
+    undoing_waits_for_a_sale(pool, "declined").await;
 }
 
 /// A fixed snapshot would miss a sale committed after it was taken.
 #[sqlx::test(migrations = "../../../migrations")]
-async fn a_refund_refuses_a_fixed_snapshot(pool: PgPool) {
+async fn undoing_an_approval_refuses_a_fixed_snapshot(pool: PgPool) {
     let shop = charge_shop(&pool, 1).await;
     let id = approved(&pool, &shop, 1).await;
-    let mut tx = pool.begin().await.unwrap();
-    for sql in [
-        "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ".to_owned(),
-        "SET LOCAL ROLE stockshift_app".to_owned(),
-        format!(
-            "SELECT set_config('app.tenant_id', '{}', true), set_config('app.user_id', '{}', true)",
-            shop.acme.tenant, shop.seller
-        ),
-    ] {
-        run(&mut tx, &sql).await.unwrap();
+    for undone in ["refunded", "declined"] {
+        let mut tx = pool.begin().await.unwrap();
+        for sql in [
+            "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ".to_owned(),
+            "SET LOCAL ROLE stockshift_app".to_owned(),
+            format!(
+                "SELECT set_config('app.tenant_id', '{}', true), set_config('app.user_id', '{}', true)",
+                shop.acme.tenant, shop.seller
+            ),
+        ] {
+            run(&mut tx, &sql).await.unwrap();
+        }
+        let refused = run(&mut tx, &status_sql(id, undone)).await.unwrap_err();
+        assert!(
+            refused.to_string().contains("READ COMMITTED"),
+            "{undone}: {refused}"
+        );
     }
-    let refused = run(&mut tx, &status_sql(id, "refunded")).await.unwrap_err();
-    assert!(refused.to_string().contains("READ COMMITTED"), "{refused}");
 }

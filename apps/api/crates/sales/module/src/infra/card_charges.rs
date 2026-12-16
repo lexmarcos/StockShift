@@ -132,7 +132,8 @@ pub(crate) struct UnusedFilter {
     pub limit: i64,
 }
 
-/// A store's approved charges no sale was paid with, newest first.
+/// A store's charges no sale was paid with that may hold money: approved,
+/// or still open. Newest first.
 pub(crate) async fn unused(
     conn: &mut PgConnection,
     filter: &UnusedFilter,
@@ -140,7 +141,7 @@ pub(crate) async fn unused(
     let (micros, id) = filter.after.unzip();
     let sql = format!(
         "{CHARGES}
-         WHERE c.store_id = $1 AND c.status = 'approved' AND p.charge_id IS NULL
+         WHERE c.store_id = $1 AND c.status IN ('open', 'approved') AND p.charge_id IS NULL
            AND ($2::bigint IS NULL
                 OR (c.created_at, c.id) < (timestamptz 'epoch' + $2 * interval '1 microsecond', $3::uuid))
          ORDER BY c.created_at DESC, c.id DESC LIMIT $4"

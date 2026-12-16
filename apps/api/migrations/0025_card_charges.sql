@@ -14,10 +14,11 @@
 --   * order_ref is unique across companies and has the one shape the phone
 --     test proved (sales_order_ref_is_valid: 22 characters, lowercase
 --     letters, digits and hyphen); the API draws it from the OS RNG, 95 bits
---   * status: open -> approved | declined, declined -> approved (the wrong
+--   * status: open -> approved | declined, declined <-> approved (the wrong
 --     button), approved -> refunded (given back in InfinitePay's app because
---     no sale used it); anything else is SSCHG. The first two stamp
---     decided_by/at, the refund refunded_by/at, from app.user_id (SSACT)
+--     no sale used it); anything else is SSCHG. An answer stamps
+--     decided_by/at (a corrected one again), the refund refunded_by/at, from
+--     app.user_id (SSACT)
 --   * the return codes are written once, together, whatever the status, and
 --     only by sales_record_charge_return, the public path (column grants:
 --     only stockshift_auth). They never change the status
@@ -25,8 +26,8 @@
 --     per charge, ever (unique sale_payments_charge_key); store, method and
 --     amount are the charge's (composite FK sale_payments_charge_fkey); the
 --     charge is approved (trigger, SSCHG). A charge that paid a sale can't
---     be refunded (trigger, SSCHG), also once that sale is cancelled: the
---     sale keeps its payments, and its refund is recorded there
+--     be declined or refunded (trigger, SSCHG), also once that sale is
+--     cancelled: the sale keeps its payments, and its refund is recorded there
 --   * one charge per idempotency key and company (unique)
 --   * charges belong to their store (0013's policy)
 --
@@ -109,9 +110,11 @@ CREATE TABLE card_charges (
   FOREIGN KEY (tenant_id, decided_by) REFERENCES users (tenant_id, id),
   FOREIGN KEY (tenant_id, refunded_by) REFERENCES users (tenant_id, id)
 );
--- Approved charges of a store, newest first: money to match to a sale.
-CREATE INDEX card_charges_approved_idx
-  ON card_charges (tenant_id, store_id, created_at DESC, id DESC) WHERE status = 'approved';
+-- A store's charges that may hold money no sale accounts for, newest first:
+-- approved, or never answered (the app closed before the seller could).
+CREATE INDEX card_charges_unsettled_idx
+  ON card_charges (tenant_id, store_id, created_at DESC, id DESC)
+  WHERE status IN ('open', 'approved');
 
 CREATE TRIGGER card_charges_stamp_author BEFORE INSERT ON card_charges
   FOR EACH ROW EXECUTE FUNCTION inventory_stamp_author();
@@ -137,7 +140,8 @@ LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE SET search_path = pg_catalog, public
 AS $$
   SELECT CASE
     WHEN (p_status, p_to) IN (('open', 'approved'), ('open', 'declined'),
-                              ('declined', 'approved'), ('approved', 'refunded')) THEN NULL
+                              ('declined', 'approved'), ('approved', 'declined'),
+                              ('approved', 'refunded')) THEN NULL
     WHEN p_status = 'refunded' THEN 'it was already refunded'
     WHEN p_status = 'approved' THEN 'it was already approved'
     ELSE 'it was never approved' END
@@ -161,11 +165,11 @@ BEGIN
     RETURN NEW;
   END IF;
   v_why := sales_charge_change_refusal(OLD.status, NEW.status);
-  IF v_why IS NULL AND NEW.status = 'refunded' THEN
+  IF v_why IS NULL AND OLD.status = 'approved' THEN
     -- This trigger runs with the row locked, so a sale using the charge has
     -- committed or hasn't started; a fixed snapshot could still miss it.
     IF current_setting('transaction_isolation') <> 'read committed' THEN
-      RAISE EXCEPTION 'refunding a card charge needs READ COMMITTED isolation, not %',
+      RAISE EXCEPTION 'undoing an approved card charge needs READ COMMITTED isolation, not %',
         current_setting('transaction_isolation') USING ERRCODE = 'SSCHG';
     END IF;
     SELECT sale_id INTO v_sale FROM sale_payments
@@ -192,7 +196,7 @@ CREATE TRIGGER card_charges_guard_update BEFORE UPDATE ON card_charges
   FOR EACH ROW EXECUTE FUNCTION sales_guard_charge_update();
 
 -- A payment takes only an approved charge. The row lock serializes it with a
--- refund (a later statement reads the status as the refund left it); the
+-- decline or a refund (it reads the status as they left it); the
 -- unique key with another sale.
 CREATE FUNCTION sales_guard_charge_use() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public
