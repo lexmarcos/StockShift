@@ -24,7 +24,7 @@ const PRINTER_CODES: Record<number, string> = {
 }
 
 const CONNECT_HELP =
-  "Feche o app da Niimbot (ele segura a conexão), confira se a etiquetadora está ligada e perto do celular"
+  "Desconecte a etiquetadora no app da Niimbot (botão “Disconnect”; só fechar o app pode não soltar a conexão), confira se ela está ligada e perto do celular"
 
 /**
  * What stopped, and what to do, as one sentence.

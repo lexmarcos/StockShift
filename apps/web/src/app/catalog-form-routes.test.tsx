@@ -399,7 +399,11 @@ describe("photos", () => {
           r !== "categories" &&
           r !== "tags" &&
           r !== "products" &&
-          r !== "product"
+          r !== "product" &&
+          // The repeated-name check runs 300 ms after typing stops: on a
+          // loaded machine that timer lands anywhere in this flow (seen
+          // after the uploads during a full check, 2026-12-23).
+          r !== "productsNamed"
       )
     // The pick is read once, right away (the fake answers 503: not
     // configured); the photos upload only after the product exists.

@@ -202,7 +202,10 @@ describe("printing on the Niimbot over Bluetooth", () => {
   })
 
   it.each([
-    [{ kind: "connect" } as const, /Feche o app da Niimbot/],
+    [
+      { kind: "connect" } as const,
+      /Desconecte a etiquetadora no app da Niimbot/,
+    ],
     [{ kind: "bluetooth-off" } as const, /Ligue o Bluetooth/],
     [{ kind: "denied" } as const, /Permita o Bluetooth/],
   ])("explains a failed connection (%o)", async (failure, message) => {
@@ -240,7 +243,9 @@ describe("the Niimbot connection", () => {
   it("tells her to close the Niimbot app first, before she taps", async () => {
     const { dialog } = await openOnRoll(new FakeLabelPrinter().services())
 
-    expect(within(dialog).getByText(/feche o app da Niimbot/)).toBeVisible()
+    expect(
+      within(dialog).getByText(/desconecte a etiquetadora no app da Niimbot/)
+    ).toBeVisible()
   })
 
   it("prints the test label on a printer it won't print labels on for its dpi", async () => {
