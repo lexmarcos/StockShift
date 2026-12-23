@@ -67,6 +67,25 @@ describe("draft persistence", () => {
     })
   })
 
+  it("reads a full date saved before month/year as its month", () => {
+    const storage = new MemoryStorage()
+    const draft = addVariant(newEntryDraft(keys("k1")), KAIAK, { id: "l1" })
+    const before = {
+      ...draft,
+      items: draft.items.map((item) => ({
+        ...item,
+        // JSON leaves undefined out: the item as an older draft saved it.
+        expiry: undefined,
+        expiresOn: "2028-02-15",
+      })),
+    }
+    storage.values.set(entryDraftKey("u1"), JSON.stringify(before))
+
+    const [item] = loadEntryDraft(storage, "u1", keys("k2")).items
+    expect(item?.expiry).toBe("02/28")
+    expect(item).not.toHaveProperty("expiresOn")
+  })
+
   it("still reads a draft saved before codes without a product were kept", () => {
     const storage = new MemoryStorage()
     const { missedCodes: _, ...before } = addVariant(
@@ -136,7 +155,7 @@ describe("draft edits", () => {
         id: "l1",
         variant: KAIAK,
         lotCode: "",
-        expiresOn: "",
+        expiry: "",
         quantity: 1,
         cost: "39,90",
       },

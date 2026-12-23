@@ -6,7 +6,8 @@ import { Page } from "@/components/layouts/page"
 import { paths } from "@/config/paths"
 import type { Entry, EntryItemView } from "@/types/api"
 import { formatMoment } from "@/utils/dates"
-import { companyToday, expiryText } from "@/utils/expiry"
+import { companyToday } from "@/utils/expiry"
+import { expiryMonthText } from "@/utils/expiry-month"
 import { formatBrl } from "@/utils/money"
 import { unitCount, variantTitle } from "@/utils/variant-words"
 
@@ -20,7 +21,7 @@ const BACK = { to: paths.stock.entries.getHref(), label: "Entradas" }
 function ItemRow({ item, today }: { item: EntryItemView; today: string }) {
   const lot = [
     item.lot.code && `Lote ${item.lot.code}`,
-    expiryText(item.lot.expires_on, today),
+    expiryMonthText(item.lot.expires_on, today),
   ]
     .filter(Boolean)
     .join(" · ")

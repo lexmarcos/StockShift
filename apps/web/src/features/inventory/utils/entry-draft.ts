@@ -7,6 +7,7 @@ import {
   type KeyValueStorage,
 } from "@/lib/device-storage"
 import type { VariantRef } from "@/types/api"
+import { formatMonthYear } from "@/utils/expiry-month"
 import { randomUuid } from "@/utils/random-uuid"
 
 import { variantRefSchema } from "../api/schemas"
@@ -26,8 +27,11 @@ export type DraftItem = {
   id: string
   variant: VariantRef
   lotCode: string
-  /** `YYYY-MM-DD`, or "" for no expiry. */
-  expiresOn: string
+  /**
+   * Month/year as typed ("03/28"), or "" for no expiry; sent as the
+   * month's last day (`utils/expiry-month.ts`).
+   */
+  expiry: string
   quantity: number
   /** As typed ("39,90"); turned into cents on submit. */
   cost: string
@@ -55,14 +59,31 @@ export type EntryDraft = {
   uncertain: boolean
 }
 
-const draftItemSchema: z.ZodType<DraftItem> = z.object({
-  id: z.string(),
-  variant: variantRefSchema,
-  lotCode: z.string(),
-  expiresOn: z.string(),
-  quantity: z.number().int().min(1).max(MAX_ITEM_QUANTITY),
-  cost: z.string(),
-})
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * Drafts saved before month/year kept a full date in `expiresOn`
+ * ("2028-03-15"): it reads as its month ("03/28"), sent as the last day.
+ */
+function expiryFromOlderDraft(saved: unknown): unknown {
+  if (typeof saved !== "object" || saved === null || "expiry" in saved)
+    return saved
+  const expiresOn = "expiresOn" in saved ? saved.expiresOn : undefined
+  const iso = typeof expiresOn === "string" ? expiresOn : ""
+  return { ...saved, expiry: ISO_DAY.test(iso) ? formatMonthYear(iso) : iso }
+}
+
+const draftItemSchema: z.ZodType<DraftItem> = z.preprocess(
+  expiryFromOlderDraft,
+  z.object({
+    id: z.string(),
+    variant: variantRefSchema,
+    lotCode: z.string(),
+    expiry: z.string(),
+    quantity: z.number().int().min(1).max(MAX_ITEM_QUANTITY),
+    cost: z.string(),
+  })
+)
 
 /** Distinct codes kept as missed: a box has far fewer kinds of product. */
 export const MAX_MISSED_CODES = 100
@@ -182,7 +203,7 @@ export function addUnits(
     id: line.id,
     variant,
     lotCode: "",
-    expiresOn: "",
+    expiry: "",
     quantity: Math.min(units, MAX_ITEM_QUANTITY),
     cost: line.cost ?? "",
   }
@@ -218,7 +239,7 @@ export function addLotLine(
     ...source,
     id: newId,
     lotCode: "",
-    expiresOn: "",
+    expiry: "",
     quantity: 1,
   }
   return { ...draft, items: draft.items.toSpliced(index + 1, 0, line) }

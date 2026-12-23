@@ -4,7 +4,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { ErrorAlert } from "@/components/feedback/error-alert"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { expiryText } from "@/utils/expiry"
+import { expiryMonthText, parseMonthYear } from "@/utils/expiry-month"
 import { formatBrl, parseBrlToCents } from "@/utils/money"
 import { unitCount, variantTitle } from "@/utils/variant-words"
 
@@ -17,9 +17,10 @@ function itemCost(item: DraftItem): number {
 }
 
 function lotLine(item: DraftItem, today: string): string | null {
+  const expiry = parseMonthYear(item.expiry)
   const parts = [
     item.lotCode.trim() && `Lote ${item.lotCode.trim()}`,
-    expiryText(item.expiresOn || null, today),
+    expiry.ok && expiryMonthText(expiry.expiresOn, today),
   ].filter(Boolean)
   return parts.length > 0 ? parts.join(" · ") : null
 }

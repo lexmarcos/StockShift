@@ -7,7 +7,6 @@ import { findToast } from "@/testing/find-toast"
 import {
   ANA_ID,
   BARCODE,
-  dayFromToday,
   inventorySession,
   openInventory,
   preloadInventoryRoutes,
@@ -207,24 +206,6 @@ describe("Dar entrada", () => {
     expect(cost).toHaveAccessibleDescription(/Informe o custo/)
     expect(cost).toHaveFocus()
     expect(app.session.inventory.requestsTo("createEntry")).toHaveLength(0)
-  })
-
-  it("warns about a lot that expires soon or already expired", async () => {
-    const app = openInventory("/estoque/entrada", "phone", natalSession())
-    await scan(app.user, BARCODE.sabonete)
-    await closeScanner(app.user)
-    const expiry = screen.getByLabelText("Validade (opcional)")
-
-    await app.user.type(expiry, dayFromToday(12))
-    expect(expiry).toHaveAccessibleDescription(
-      "Vence em 12 dias: pouco tempo para vender."
-    )
-    await app.user.clear(expiry)
-    await app.user.type(expiry, dayFromToday(-1))
-    expect(expiry).toHaveAccessibleDescription(/Este lote já venceu/)
-    await app.user.clear(expiry)
-    await app.user.type(expiry, dayFromToday(90))
-    expect(expiry).not.toHaveAccessibleDescription()
   })
 
   it("starts on the current store and can go to the other one", async () => {

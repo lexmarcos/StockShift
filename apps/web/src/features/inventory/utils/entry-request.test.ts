@@ -11,7 +11,7 @@ const ITEM: DraftItem = {
     product: { id: "p1", name: "Ekos", brand: null },
   },
   lotCode: "",
-  expiresOn: "",
+  expiry: "",
   quantity: 3,
   cost: "24,90",
 }
@@ -40,20 +40,19 @@ describe("itemProblems", () => {
     expect(itemProblems({ ...ITEM, lotCode: "x".repeat(61) }).lotCode).toMatch(
       /60 caracteres/
     )
-    expect(itemProblems({ ...ITEM, expiresOn: "31/12" }).expiresOn).toBe(
-      "Data de validade inválida."
+    expect(itemProblems({ ...ITEM, expiry: "03/2" }).expiry).toBe(
+      "Use mês e ano, como 03/28."
+    )
+    expect(itemProblems({ ...ITEM, expiry: "13/28" }).expiry).toBe(
+      "Mês de 01 a 12, como 03/28."
     )
   })
 
-  it("takes the expiries the API takes (2000-01-01 to 2199-12-31)", () => {
-    for (const day of ["1999-12-31", "2200-01-01", "0027-03-31"])
-      expect(itemProblems({ ...ITEM, expiresOn: day }).expiresOn).toBe(
-        "Data de validade inválida."
-      )
-    for (const day of ["2000-01-01", "2199-12-31", "2027-03-31"])
-      expect(itemProblems({ ...ITEM, expiresOn: day }).expiresOn).toBe(
-        undefined
-      )
+  it("takes the expiries the API takes (2000-01 to 2199-12)", () => {
+    for (const expiry of ["12/1999", "01/2200", "00/27"])
+      expect(itemProblems({ ...ITEM, expiry }).expiry).toBeDefined()
+    for (const expiry of ["01/2000", "12/2199", "03/27", ""])
+      expect(itemProblems({ ...ITEM, expiry }).expiry).toBe(undefined)
   })
 
   it("counts the lot code's characters, not UTF-16 units", () => {
@@ -78,14 +77,11 @@ describe("draftIsReady", () => {
 })
 
 describe("entryRequest", () => {
-  it("sends the draft's key, cents, and null for a blank lot or expiry", () => {
+  it("sends the draft's key, cents, the month's last day, and null for a blank lot or expiry", () => {
     expect(
       entryRequest({
         ...DRAFT,
-        items: [
-          ITEM,
-          { ...ITEM, id: "l2", lotCode: " L77 ", expiresOn: "2027-03-01" },
-        ],
+        items: [ITEM, { ...ITEM, id: "l2", lotCode: " L77 ", expiry: "02/28" }],
       })
     ).toEqual({
       store_id: "s1",
@@ -101,7 +97,7 @@ describe("entryRequest", () => {
         {
           variant_id: "v1",
           lot_code: "L77",
-          expires_on: "2027-03-01",
+          expires_on: "2028-02-29",
           quantity: 3,
           unit_cost_cents: 2490,
         },
@@ -114,5 +110,8 @@ describe("entryRequest", () => {
     expect(() =>
       entryRequest({ ...DRAFT, items: [{ ...ITEM, cost: "abc" }] })
     ).toThrow(/cost "abc"/)
+    expect(() =>
+      entryRequest({ ...DRAFT, items: [{ ...ITEM, expiry: "13/28" }] })
+    ).toThrow(/expiry "13\/28"/)
   })
 })

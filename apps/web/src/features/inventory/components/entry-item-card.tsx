@@ -12,6 +12,11 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { entryExpiryWarning } from "@/utils/expiry"
+import {
+  parseMonthYear,
+  tidyMonthYear,
+  typeMonthYear,
+} from "@/utils/expiry-month"
 import { variantTitle } from "@/utils/variant-words"
 
 import { MAX_ITEM_QUANTITY, type DraftItem } from "../utils/entry-draft"
@@ -62,16 +67,18 @@ function ItemField(props: {
 
 /**
  * One line of an entry as a shelf label: the variant on top, then lot,
- * expiry (with a warning when it's short or past), quantity and unit cost.
+ * expiry as month/year (with a warning when it's short or past, judged on
+ * the month's last day), quantity and unit cost.
  *
  * @example <EntryItemCard item={item} problems={{}} today="2026-12-09" … />
  */
 export function EntryItemCard(props: EntryItemCardProps) {
   const { item, problems } = props
   const title = variantTitle(item.variant)
+  const expiry = parseMonthYear(item.expiry)
   const warning =
-    item.expiresOn && !problems.expiresOn
-      ? entryExpiryWarning(item.expiresOn, props.today)
+    expiry.ok && expiry.expiresOn
+      ? entryExpiryWarning(expiry.expiresOn, props.today)
       : null
   return (
     <article
@@ -112,18 +119,24 @@ export function EntryItemCard(props: EntryItemCardProps) {
           )}
         </ItemField>
         <ItemField
-          label="Validade (opcional)"
-          error={problems.expiresOn}
+          label="Validade (mês/ano)"
+          error={problems.expiry}
           hint={warning}
         >
           {(a11y) => (
             <Input
               {...a11y}
-              type="date"
-              value={item.expiresOn}
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="MM/AA"
+              value={item.expiry}
               onChange={(event) =>
-                props.onChange({ expiresOn: event.target.value })
+                props.onChange({ expiry: typeMonthYear(event.target.value) })
               }
+              onBlur={() => {
+                const tidy = tidyMonthYear(item.expiry)
+                if (tidy !== item.expiry) props.onChange({ expiry: tidy })
+              }}
             />
           )}
         </ItemField>
