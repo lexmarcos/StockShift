@@ -2,6 +2,7 @@ import { PrinterIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { lazy, Suspense } from "react"
 
+import type { OverlayTaskProps } from "@/components/overlay-task/overlay-task"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { useOverlayTask } from "@/hooks/use-overlay-task"
@@ -21,18 +22,78 @@ const PrintLabelsOverlay = lazy(async () => {
   return { default: module.PrintLabelsOverlay }
 })
 
-export type PrintLabelsProps = {
-  /** One label per unit, in the order they print. */
-  labels: readonly PrintableLabel[]
-  /** PDF name without ".pdf", e.g. "etiquetas-entrada-12". */
-  fileName?: string
+type LabelServices = {
   /** Browser APIs by default; tests pass fakes. */
   delivery?: PdfDelivery
   engine?: LabelEngineLoaders
   /** Label printer (Bluetooth, images for its app); tests pass fakes. */
   roll?: RollServices
+}
+
+export type PrintLabelsProps = LabelServices & {
+  /** One label per unit, in the order they print. */
+  labels: readonly PrintableLabel[]
+  /** PDF name without ".pdf", e.g. "etiquetas-entrada-12". */
+  fileName?: string
   /** "outline" when another action is the screen's main one. */
   variant?: "default" | "outline"
+  /** The button's words; "Imprimir etiquetas" by default. */
+  label?: string
+}
+
+/**
+ * The button that opens the label overlay, for screens that run the
+ * overlay themselves (`PrintLabelsTask`), e.g. one button per line plus
+ * one for everything, sharing one overlay.
+ *
+ * @example <PrintLabelsButton label="Imprimir 2 etiquetas" aria-label="Imprimir 2 etiquetas de Kaiak" variant="outline" onClick={open} />
+ */
+export function PrintLabelsButton(props: {
+  label?: string
+  "aria-label"?: string
+  variant?: "default" | "outline"
+  disabled?: boolean
+  onClick: () => void
+}) {
+  return (
+    <Button
+      size="lg"
+      variant={props.variant ?? "default"}
+      disabled={props.disabled}
+      aria-label={props["aria-label"]}
+      onClick={props.onClick}
+    >
+      <HugeiconsIcon icon={PrinterIcon} data-icon="inline-start" />
+      {props.label ?? "Imprimir etiquetas"}
+    </Button>
+  )
+}
+
+/**
+ * The label overlay (sheet, copies, preview, PDF or label printer) as an
+ * overlay task: the screen owns `open`, so several buttons can share it
+ * and never open two (CLAUDE.md "Overlays"). Lazy, like `PrintLabels`.
+ *
+ * @example {task && <PrintLabelsTask key={key} {...overlay} labels={task.labels} />}
+ */
+export function PrintLabelsTask(
+  props: OverlayTaskProps &
+    LabelServices & { labels: readonly PrintableLabel[]; fileName?: string }
+) {
+  return (
+    <Suspense fallback={props.open ? <OverlayLoading /> : null}>
+      <PrintLabelsOverlay
+        open={props.open}
+        onOpenChange={props.onOpenChange}
+        onClosed={props.onClosed}
+        labels={props.labels}
+        fileName={props.fileName ?? "etiquetas"}
+        delivery={props.delivery ?? browserPdfDelivery}
+        engine={props.engine ?? LABEL_ENGINE}
+        roll={props.roll ?? BROWSER_ROLL_SERVICES}
+      />
+    </Suspense>
+  )
 }
 
 /**
@@ -46,29 +107,23 @@ export type PrintLabelsProps = {
  */
 export function PrintLabels(props: PrintLabelsProps) {
   const { key, task, start, overlay } = useOverlayTask<true>()
+  const { labels, fileName, variant, label, ...services } = props
   return (
     <>
-      <Button
-        size="lg"
-        variant={props.variant ?? "default"}
-        disabled={props.labels.length === 0}
+      <PrintLabelsButton
+        label={label}
+        variant={variant}
+        disabled={labels.length === 0}
         onClick={() => start(true)}
-      >
-        <HugeiconsIcon icon={PrinterIcon} data-icon="inline-start" />
-        Imprimir etiquetas
-      </Button>
+      />
       {task && (
-        <Suspense fallback={overlay.open ? <OverlayLoading /> : null}>
-          <PrintLabelsOverlay
-            key={key}
-            {...overlay}
-            labels={props.labels}
-            fileName={props.fileName ?? "etiquetas"}
-            delivery={props.delivery ?? browserPdfDelivery}
-            engine={props.engine ?? LABEL_ENGINE}
-            roll={props.roll ?? BROWSER_ROLL_SERVICES}
-          />
-        </Suspense>
+        <PrintLabelsTask
+          key={key}
+          {...overlay}
+          {...services}
+          labels={labels}
+          fileName={fileName}
+        />
       )}
     </>
   )

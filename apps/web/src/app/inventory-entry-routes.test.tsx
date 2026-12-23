@@ -75,16 +75,17 @@ describe("Dar entrada", () => {
     )
 
     expect(await findToast("Entrada registrada: 3 unidades")).toBeVisible()
-    const labels = await screen.findByRole("list", {
-      name: "Etiquetas de Kaiak · 25 ml",
-    })
-    expect(within(labels).getAllByRole("link")).toHaveLength(2)
-    await app.user.click(
-      await screen.findByRole("button", { name: "Imprimir etiquetas" })
-    )
+    // The labels overlay opens by itself over the entry's page.
     const printing = await screen.findByRole("dialog", {
       name: "Imprimir etiquetas",
     })
+    const labels = screen.getByRole("list", {
+      name: "Etiquetas de Kaiak · 25 ml",
+      hidden: true,
+    })
+    expect(within(labels).getAllByRole("link", { hidden: true })).toHaveLength(
+      2
+    )
     expect(
       await within(printing).findByRole("img", {
         name: /3 etiquetas em 1 folha/,
@@ -342,7 +343,7 @@ describe("Dar entrada: retries never duplicate the entry", () => {
     await app.user.click(screen.getByRole("button", { name: "Tentar de novo" }))
 
     expect(
-      await screen.findByRole("button", { name: "Imprimir etiquetas" })
+      await screen.findByRole("dialog", { name: "Imprimir etiquetas" })
     ).toBeVisible()
     const keys = sentKeys(app.session.inventory, "createEntry")
     expect(keys).toHaveLength(2)
@@ -369,7 +370,7 @@ describe("Dar entrada: retries never duplicate the entry", () => {
       await screen.findByRole("button", { name: "Tentar de novo" })
     )
 
-    await screen.findByRole("button", { name: "Imprimir etiquetas" })
+    await screen.findByRole("dialog", { name: "Imprimir etiquetas" })
     expect(sentKeys(app.session.inventory, "createEntry").at(-1)).toBe(sentKey)
   })
 
@@ -395,7 +396,7 @@ describe("Dar entrada: retries never duplicate the entry", () => {
       await screen.findByRole("button", { name: "Registrar entrada" })
     )
 
-    await screen.findByRole("button", { name: "Imprimir etiquetas" })
+    await screen.findByRole("dialog", { name: "Imprimir etiquetas" })
     const [first, second] = sentKeys(app.session.inventory, "createEntry")
     expect(second).not.toBe(first)
   })

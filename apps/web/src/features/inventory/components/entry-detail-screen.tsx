@@ -1,9 +1,14 @@
 import { Link } from "react-router"
 
 import { QueryPage } from "@/components/feedback/query-page"
-import { PrintLabels } from "@/components/labels/print-labels"
+import {
+  PrintLabelsButton,
+  PrintLabelsTask,
+  type PrintableLabel,
+} from "@/components/labels/print-labels"
 import { Page } from "@/components/layouts/page"
 import { paths } from "@/config/paths"
+import { useOverlayTask } from "@/hooks/use-overlay-task"
 import type { Entry, EntryItemView } from "@/types/api"
 import { formatMoment } from "@/utils/dates"
 import { companyToday } from "@/utils/expiry"
@@ -18,7 +23,36 @@ import { entryLabels, labelsFileName } from "../utils/labels"
 
 const BACK = { to: paths.stock.entries.getHref(), label: "Entradas" }
 
-function ItemRow({ item, today }: { item: EntryItemView; today: string }) {
+type PrintTask = { labels: PrintableLabel[]; fileName: string }
+
+/** "Imprimir 2 etiquetas" for one line: she sticks them as they come out. */
+function LinePrintButton(props: { item: EntryItemView; onPrint: () => void }) {
+  const count = props.item.unit_codes.length
+  const words =
+    count === 1 ? "Imprimir 1 etiqueta" : `Imprimir ${count} etiquetas`
+  return (
+    <div>
+      <PrintLabelsButton
+        variant="outline"
+        label={words}
+        aria-label={`${words} de ${variantTitle(props.item.variant)}`}
+        disabled={count === 0}
+        onClick={props.onPrint}
+      />
+    </div>
+  )
+}
+
+function ItemRow({
+  item,
+  today,
+  onPrint,
+}: {
+  item: EntryItemView
+  today: string
+  /** Absent when the entry has one line ("Imprimir etiquetas" is that line). */
+  onPrint?: () => void
+}) {
   const lot = [
     item.lot.code && `Lote ${item.lot.code}`,
     expiryMonthText(item.lot.expires_on, today),
@@ -58,21 +92,35 @@ function ItemRow({ item, today }: { item: EntryItemView; today: string }) {
           </li>
         ))}
       </ul>
+      {onPrint && <LinePrintButton item={item} onPrint={onPrint} />}
     </li>
   )
 }
 
-function EntryContent({ entry }: { entry: Entry }) {
+function EntryContent({
+  entry,
+  printNow,
+}: {
+  entry: Entry
+  printNow: boolean
+}) {
   const today = companyToday()
+  const fileName = labelsFileName(entry)
+  const all: PrintTask = { labels: entryLabels(entry), fileName }
+  // One overlay for every print button; right after recording it opens by itself.
+  const { task, key, start, overlay } = useOverlayTask<PrintTask>(
+    printNow && all.labels.length > 0 ? all : null
+  )
+  const perLine = entry.items.length > 1
   return (
     <Page
       title="Entrada"
       description={`${entry.store.name} · ${unitCount(draftUnitCount(entry))}`}
       back={BACK}
       primaryAction={
-        <PrintLabels
-          labels={entryLabels(entry)}
-          fileName={labelsFileName(entry)}
+        <PrintLabelsButton
+          disabled={all.labels.length === 0}
+          onClick={() => start(all)}
         />
       }
     >
@@ -101,22 +149,46 @@ function EntryContent({ entry }: { entry: Entry }) {
               key={`${item.variant.id}-${item.lot.id}`}
               item={item}
               today={today}
+              onPrint={
+                perLine
+                  ? () =>
+                      start({
+                        labels: entryLabels({ items: [item] }),
+                        fileName,
+                      })
+                  : undefined
+              }
             />
           ))}
         </ul>
       </section>
+      {task && (
+        <PrintLabelsTask
+          key={key}
+          {...overlay}
+          labels={task.labels}
+          fileName={task.fileName}
+        />
+      )}
     </Page>
   )
 }
 
 /**
  * A recorded entry: store, when, who, each line with its unit codes, and
- * "Imprimir etiquetas" (right after recording, and any time later to
- * reprint).
+ * "Imprimir etiquetas" (any time, to reprint), plus one per line when
+ * there are several; labels print in the order the codes are listed.
+ * `printNow` (right after "Registrar entrada") opens the overlay at once.
  *
- * @example <EntryDetailScreen entryId={id} />
+ * @example <EntryDetailScreen entryId={id} printNow={false} />
  */
-export function EntryDetailScreen({ entryId }: { entryId: string }) {
+export function EntryDetailScreen({
+  entryId,
+  printNow = false,
+}: {
+  entryId: string
+  printNow?: boolean
+}) {
   return (
     <QueryPage
       describe={inventoryErrorMessage}
@@ -124,7 +196,7 @@ export function EntryDetailScreen({ entryId }: { entryId: string }) {
       title="Entrada"
       back={BACK}
     >
-      {(entry) => <EntryContent entry={entry} />}
+      {(entry) => <EntryContent entry={entry} printNow={printNow} />}
     </QueryPage>
   )
 }

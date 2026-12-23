@@ -12,12 +12,13 @@ import { useCreateEntry } from "../api/create-entry"
 import { inventoryErrorMessage } from "../utils/describe-inventory-error"
 import { draftUnitCount, type EntryDraft } from "../utils/entry-draft"
 import { entryRequest } from "../utils/entry-request"
+import { PRINT_NOW_STATE } from "../utils/labels"
 import { rememberCosts } from "../utils/last-costs"
 
 /**
  * "Registrar entrada": sends the draft with its own idempotency key; on
- * success forgets the draft, remembers the costs and opens the entry (where
- * the labels are printed); on a failure with an unknown outcome marks the
+ * success forgets the draft, remembers the costs and opens the entry with
+ * its label overlay already open (`PRINT_NOW_STATE`); on a failure with an unknown outcome marks the
  * draft `uncertain` and keeps its key for the retry.
  *
  * @example const { submit, pending, error } = useSubmitEntry({ draft, change, finish, storage, userId })
@@ -41,7 +42,10 @@ export function useSubmitEntry(options: {
         options.finish()
         const units = unitCount(draftUnitCount(entry))
         notify({ tone: "success", title: `Entrada registrada: ${units}` })
-        void navigate(paths.stock.entry.getHref(entry.id), { replace: true })
+        void navigate(paths.stock.entry.getHref(entry.id), {
+          replace: true,
+          state: PRINT_NOW_STATE,
+        })
       },
       onError: (failure) => {
         // Unknown outcome: keep the key, the retry must be the same request.

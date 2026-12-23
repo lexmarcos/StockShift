@@ -3,6 +3,10 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Link } from "react-router"
 
 import { QueryPage } from "@/components/feedback/query-page"
+import {
+  PrintLabelsButton,
+  PrintLabelsTask,
+} from "@/components/labels/print-labels"
 import { readUnitLabel } from "@/components/labels/read-unit-label"
 import { Page } from "@/components/layouts/page"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -19,6 +23,7 @@ import { variantTitle } from "@/utils/variant-words"
 
 import { useUnit } from "../api/get-unit"
 import { inventoryErrorMessage } from "../utils/describe-inventory-error"
+import { unitLabel } from "../utils/labels"
 import {
   unitStatusWords,
   writeOffReasonWords,
@@ -177,15 +182,46 @@ function History({ history }: { history: readonly Movement[] }) {
   )
 }
 
+/** "Imprimir etiqueta" (a unit in stock: a lost or smudged label) and "Dar baixa". */
+function UnitActions(props: {
+  canWriteOff: boolean
+  onStart: (task: UnitTask) => void
+}) {
+  return (
+    <div className="grid auto-cols-fr grid-flow-col gap-2">
+      <PrintLabelsButton
+        variant="outline"
+        label="Imprimir etiqueta"
+        onClick={() => props.onStart("print")}
+      />
+      {props.canWriteOff && (
+        <Button
+          size="lg"
+          variant="outline"
+          onClick={() => props.onStart("write-off")}
+        >
+          <HugeiconsIcon
+            icon={PackageRemoveIcon}
+            data-icon="inline-start"
+            aria-hidden
+          />
+          Dar baixa
+        </Button>
+      )}
+    </div>
+  )
+}
+
+type UnitTask = "write-off" | "print"
+
 function UnitContent({ unit }: { unit: UnitDetail }) {
   const user = useUser()
   const today = companyToday()
-  const { task, key, start, overlay } = useOverlayTask<"write-off">()
+  // One overlay at a time: the label overlay and the write-off share it.
+  const { task, key, start, overlay } = useOverlayTask<UnitTask>()
   const store = unit.store
-  const canWriteOff =
-    hasPermission(user, PERMISSIONS.stockManage) &&
-    unit.status === "in_stock" &&
-    store !== null
+  const inStock = unit.status === "in_stock" && store !== null
+  const canWriteOff = hasPermission(user, PERMISSIONS.stockManage) && inStock
   const title = variantTitle(unit.variant)
   const transit = unitTransit(unit)
   return (
@@ -195,20 +231,8 @@ function UnitContent({ unit }: { unit: UnitDetail }) {
       description={unit.variant.product.brand?.name}
       back={BACK}
       primaryAction={
-        canWriteOff && (
-          <Button
-            size="lg"
-            variant="outline"
-            onClick={() => start("write-off")}
-          >
-            <HugeiconsIcon
-              icon={PackageRemoveIcon}
-              data-icon="inline-start"
-              aria-hidden
-            />
-            Dar baixa
-          </Button>
-        )
+        // Nothing to do for a unit that left: no empty bar at the bottom.
+        inStock && <UnitActions canWriteOff={canWriteOff} onStart={start} />
       }
     >
       {unit.expired && unit.status === "in_stock" && unit.lot.expires_on && (
@@ -245,6 +269,14 @@ function UnitContent({ unit }: { unit: UnitDetail }) {
           subject={title}
         />
       )}
+      {task === "print" && (
+        <PrintLabelsTask
+          key={key}
+          {...overlay}
+          labels={[unitLabel(unit)]}
+          fileName={`etiqueta-${unit.code}`}
+        />
+      )}
     </Page>
   )
 }
@@ -252,7 +284,8 @@ function UnitContent({ unit }: { unit: UnitDetail }) {
 /**
  * What scanning a label opens: the unit's product and variant, status in
  * words, store, price there, lot and expiry (an expired unit says so and
- * how it leaves), cost and history. "Dar baixa" with `stock.manage`.
+ * how it leaves), cost and history. In stock: "Imprimir etiqueta" (this
+ * unit's label again) and, with `stock.manage`, "Dar baixa".
  *
  * @example <UnitScreen code="7K3QX9A" />
  */
