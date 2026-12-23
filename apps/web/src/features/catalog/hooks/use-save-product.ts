@@ -118,6 +118,13 @@ async function runStep(run: Runner, step: SaveStep): Promise<void> {
   }
 }
 
+/** "Enviando foto", or "Enviando foto 2 de 3" when there are several. */
+function uploadProgress(index: number, count: number): string {
+  return count === 1
+    ? "Enviando foto"
+    : `Enviando foto ${index + 1} de ${count}`
+}
+
 function stepScope(step: SaveStep | null, productId: string | null) {
   const variantIndex =
     step && "variantIndex" in step ? step.variantIndex : undefined
@@ -129,7 +136,8 @@ function stepScope(step: SaveStep | null, productId: string | null) {
  * `planProductSave` lists against a fresh copy from the server. Ids the API
  * assigns go back into the form, so pressing "Salvar" again after a failure
  * finishes the job instead of creating twice. Progress reads "Enviando
- * foto 2 de 3" while photos go up.
+ * foto 2 de 3" while photos go up. `takeError` lets the caller handle a
+ * failure itself (true = taken, nothing is placed on the form).
  *
  * @example const { save, saving, progress } = useSaveProduct({ form, photos, productId })
  */
@@ -137,6 +145,7 @@ export function useSaveProduct(options: {
   form: UseFormReturn<ProductFormValues>
   photos: PhotoList
   productId: string | null
+  takeError?: (error: unknown) => boolean
 }) {
   const queryClient = useQueryClient()
   const [productId, setProductId] = useState(options.productId)
@@ -170,9 +179,7 @@ export function useSaveProduct(options: {
     for (const step of steps) {
       failed.step = step
       if (step.kind === "upload-photo")
-        setProgress(
-          `Enviando foto ${uploads.indexOf(step) + 1} de ${uploads.length}`
-        )
+        setProgress(uploadProgress(uploads.indexOf(step), uploads.length))
       await runStep(run, step)
     }
     failed.step = null
@@ -183,6 +190,7 @@ export function useSaveProduct(options: {
     step: SaveStep | null,
     id: string | null
   ) {
+    if (options.takeError?.(error)) return
     if (error instanceof PhotoUploadError) {
       const message = catalogErrorMessage(error.cause, "upload-photo")
       options.photos.set((items) =>

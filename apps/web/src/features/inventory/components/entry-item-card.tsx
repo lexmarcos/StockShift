@@ -1,27 +1,17 @@
 import { Delete02Icon, PlusSignIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { useId, type ReactNode } from "react"
 
-import { MoneyInput } from "@/components/form/money-input"
 import { Button } from "@/components/ui/button"
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-import { entryExpiryWarning } from "@/utils/expiry"
-import {
-  parseMonthYear,
-  tidyMonthYear,
-  typeMonthYear,
-} from "@/utils/expiry-month"
 import { variantTitle } from "@/utils/variant-words"
 
-import { MAX_ITEM_QUANTITY, type DraftItem } from "../utils/entry-draft"
+import type { DraftItem } from "../utils/entry-draft"
 import type { ItemProblems } from "../utils/entry-request"
-import { QuantityStepper } from "./quantity-stepper"
+import {
+  CostField,
+  ExpiryField,
+  LotField,
+  QuantityField,
+} from "./entry-line-fields"
 
 type EntryItemCardProps = {
   item: DraftItem
@@ -31,38 +21,6 @@ type EntryItemCardProps = {
   onChange: (changes: Partial<Omit<DraftItem, "id" | "variant">>) => void
   onRemove: () => void
   onAnotherLot: () => void
-}
-
-function ItemField(props: {
-  label: string
-  error?: string
-  hint?: string | null
-  children: (a11y: {
-    id: string
-    "aria-invalid": boolean
-    "aria-describedby"?: string
-  }) => ReactNode
-}) {
-  const id = useId()
-  const hintId = `${id}-hint`
-  const message = props.error ?? props.hint
-  return (
-    <Field data-invalid={props.error !== undefined}>
-      <FieldLabel htmlFor={id}>{props.label}</FieldLabel>
-      {props.children({
-        id,
-        "aria-invalid": props.error !== undefined,
-        "aria-describedby": message ? hintId : undefined,
-      })}
-      {props.error ? (
-        <FieldError id={hintId}>{props.error}</FieldError>
-      ) : (
-        props.hint && (
-          <FieldDescription id={hintId}>{props.hint}</FieldDescription>
-        )
-      )}
-    </Field>
-  )
 }
 
 /**
@@ -75,11 +33,6 @@ function ItemField(props: {
 export function EntryItemCard(props: EntryItemCardProps) {
   const { item, problems } = props
   const title = variantTitle(item.variant)
-  const expiry = parseMonthYear(item.expiry)
-  const warning =
-    expiry.ok && expiry.expiresOn
-      ? entryExpiryWarning(expiry.expiresOn, props.today)
-      : null
   return (
     <article
       aria-label={title}
@@ -104,63 +57,28 @@ export function EntryItemCard(props: EntryItemCardProps) {
         </Button>
       </header>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <ItemField label="Lote (opcional)" error={problems.lotCode}>
-          {(a11y) => (
-            <Input
-              {...a11y}
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck={false}
-              value={item.lotCode}
-              onChange={(event) =>
-                props.onChange({ lotCode: event.target.value })
-              }
-            />
-          )}
-        </ItemField>
-        <ItemField
-          label="Validade (mês/ano)"
+        <LotField
+          value={item.lotCode}
+          error={problems.lotCode}
+          onChange={(lotCode) => props.onChange({ lotCode })}
+        />
+        <ExpiryField
+          value={item.expiry}
           error={problems.expiry}
-          hint={warning}
-        >
-          {(a11y) => (
-            <Input
-              {...a11y}
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder="MM/AA"
-              value={item.expiry}
-              onChange={(event) =>
-                props.onChange({ expiry: typeMonthYear(event.target.value) })
-              }
-              onBlur={() => {
-                const tidy = tidyMonthYear(item.expiry)
-                if (tidy !== item.expiry) props.onChange({ expiry: tidy })
-              }}
-            />
-          )}
-        </ItemField>
-        <ItemField label="Quantidade" error={problems.quantity}>
-          {(a11y) => (
-            <QuantityStepper
-              {...a11y}
-              value={item.quantity}
-              min={1}
-              max={MAX_ITEM_QUANTITY}
-              subject={title}
-              onChange={(quantity) => props.onChange({ quantity })}
-            />
-          )}
-        </ItemField>
-        <ItemField label="Custo por unidade" error={problems.cost}>
-          {(a11y) => (
-            <MoneyInput
-              {...a11y}
-              value={item.cost}
-              onChange={(cost) => props.onChange({ cost })}
-            />
-          )}
-        </ItemField>
+          today={props.today}
+          onChange={(expiry) => props.onChange({ expiry })}
+        />
+        <QuantityField
+          value={item.quantity}
+          error={problems.quantity}
+          subject={title}
+          onChange={(quantity) => props.onChange({ quantity })}
+        />
+        <CostField
+          value={item.cost}
+          error={problems.cost}
+          onChange={(cost) => props.onChange({ cost })}
+        />
       </div>
       <Button
         variant="ghost"

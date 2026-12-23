@@ -1,12 +1,13 @@
 import { BarcodeScanIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
 import { Page } from "@/components/layouts/page"
 import { PendingButton } from "@/components/overlay-task/overlay-buttons"
 import { Button } from "@/components/ui/button"
 import { paths } from "@/config/paths"
+import { useFocusFirstProblem } from "@/hooks/use-focus-first-problem"
 import { useOverlayTask } from "@/hooks/use-overlay-task"
 import { useUser } from "@/lib/auth"
 import { useCurrentStore } from "@/lib/current-store"
@@ -56,18 +57,6 @@ function useDefaultStore(
     if (currentId !== draft.storeId)
       change((d) => ({ ...d, storeId: currentId }))
   }, [stores, draft.storeId, change, currentId])
-}
-
-/** After a "Revisar" with problems, the first field to fix gets the focus. */
-function useFocusFirstProblem(attempt: number) {
-  const container = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (attempt === 0) return
-    container.current
-      ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-      ?.focus()
-  }, [attempt])
-  return container
 }
 
 /** Bottom-pinned while editing: "Escanear" next to "Revisar entrada". */
@@ -131,6 +120,7 @@ export function EntryScreen({
     opensScannerOnOpen(scanOnOpen, draft)
   )
   const { task, key, start, overlay } = useOverlayTask<EntryTask>()
+  // After a "Revisar" with problems, the first field to fix gets the focus.
   const form = useFocusFirstProblem(attempt)
   const today = companyToday()
   useDefaultStore(stores, draft, change, currentId)

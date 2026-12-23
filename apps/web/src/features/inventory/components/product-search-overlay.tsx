@@ -22,10 +22,15 @@ import type { CatalogLookup, ProductChoice } from "../catalog-lookup"
 const rowClass =
   "flex min-h-14 w-full flex-col items-start justify-center gap-0.5 px-4 py-3 text-left transition-colors duration-200 ease-fluid outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset active:bg-muted motion-reduce:transition-none"
 
-/** Nothing found: register it (a typed barcode goes along), then back here. */
+/**
+ * Nothing found: register it (a typed barcode goes along as the code, other
+ * text as the name), then back here.
+ */
 function NoProductFound(props: { catalog: CatalogLookup; search: string }) {
   const code = normalizeBarcode(props.search)
-  const href = props.catalog.newProductHref(isValidGtin(code) ? code : null)
+  const href = isValidGtin(code)
+    ? props.catalog.newProductHref(code)
+    : props.catalog.newProductHref(null, props.search)
   return (
     <div className="flex flex-col items-start gap-3">
       <p className="text-base">Nenhum produto encontrado.</p>

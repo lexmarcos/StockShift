@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useId, useState } from "react"
+import { useId } from "react"
 import { FormProvider, useForm } from "react-hook-form"
 import { useNavigate } from "react-router"
 
@@ -12,15 +12,15 @@ import { paths } from "@/config/paths"
 import { useShowToast, type NoticeAction } from "@/lib/toasts"
 import type { Product } from "@/types/api"
 
+import { usePhotoList } from "../hooks/use-photo-list"
 import { usePhotoReading } from "../hooks/use-photo-reading"
-import { useSaveProduct, type PhotoList } from "../hooks/use-save-product"
+import { useSaveProduct } from "../hooks/use-save-product"
 import {
   emptyProductForm,
   productFormSchema,
   productFormValues,
   type ProductFormValues,
 } from "../utils/product-form"
-import type { PhotoItem } from "../utils/product-save-plan"
 import { useBarcodeFieldScanner } from "./barcode-scan"
 import { PhotoHintsProvider, PhotoReadingLine } from "./photo-reading-hints"
 import { PhotosField } from "./photos-field"
@@ -45,27 +45,6 @@ type ProductFormScreenProps = {
    * "Dar entrada", composed in by the route; undefined = none.
    */
   savedAction?: (productId: string) => NoticeAction | undefined
-}
-
-/** The photos, and whether she added, removed or moved any. */
-function usePhotoList(product?: Product): PhotoList & { changed: boolean } {
-  const [items, setItems] = useState<PhotoItem[]>(
-    () =>
-      product?.photos.map((photo) => ({
-        kind: "saved",
-        key: photo.id,
-        photo,
-      })) ?? []
-  )
-  const saved = product?.photos ?? []
-  const changed =
-    items.length !== saved.length ||
-    items.some((item, index) => item.key !== saved[index]?.id)
-  return {
-    items,
-    changed,
-    set: (update) => setItems((current) => update(current)),
-  }
 }
 
 function formBack(product?: Product): { to: string; label: string } {

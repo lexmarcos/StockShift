@@ -24,9 +24,9 @@ export type CatalogLookup = {
   /** Whether she can register products (`catalog.manage`). */
   canRegister: boolean
   /**
-   * Where to register a product (with `code` as its barcode, when there is
-   * one); saving comes back to the entry with it as a line. Null without
-   * `catalog.manage`.
+   * Where to register a product ("Produto novo", with `code` as its
+   * barcode, or `name` as the name a search didn't find); saving comes
+   * back to the entry with it as a line. Null without `catalog.manage`.
    */
-  newProductHref: (code: string | null) => string | null
+  newProductHref: (code: string | null, name?: string) => string | null
 }

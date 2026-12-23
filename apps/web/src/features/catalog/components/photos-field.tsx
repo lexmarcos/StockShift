@@ -164,6 +164,20 @@ function usePhotoPicker(
   return { pick, preparing, problems }
 }
 
+/** The field's words; a page may name the buttons for its own task. */
+export type PhotosFieldLabels = {
+  legend: string
+  camera: string
+  /** The gallery button on touch screens (computers say "Adicionar fotos"). */
+  gallery: string
+}
+
+const PHOTOS_FIELD_LABELS: PhotosFieldLabels = {
+  legend: "Fotos (opcional)",
+  camera: "Tirar foto",
+  gallery: "Escolher da galeria",
+}
+
 /**
  * Up to 8 photos: take one with the camera or pick from the gallery; the
  * first is the cover. Each photo's menu sets it as cover, moves it or
@@ -171,14 +185,17 @@ function usePhotoPicker(
  * (big camera photos are scaled down) with the reason in pt-BR.
  *
  * @example <PhotosField photos={photos} />
+ * @example <PhotosField photos={photos} labels={{ legend: "Foto (opcional)", camera: "Fotografar o produto", gallery: "Escolher da galeria" }} />
  */
 export function PhotosField({
   photos,
   onPhotoAdded,
+  labels = PHOTOS_FIELD_LABELS,
 }: {
   photos: PhotoList
   /** Called with the first photo of each pick, already compressed. */
   onPhotoAdded?: (photo: Blob) => void
+  labels?: PhotosFieldLabels
 }) {
   const coarse = useCoarsePointer()
   const camera = useRef<HTMLInputElement>(null)
@@ -188,7 +205,7 @@ export function PhotosField({
   const accept = ACCEPTED_PHOTO_TYPES.join(",")
   return (
     <FieldSet className="gap-3">
-      <FieldLegend variant="label">Fotos (opcional)</FieldLegend>
+      <FieldLegend variant="label">{labels.legend}</FieldLegend>
       <FieldDescription>
         {photos.items.length} de {MAX_PHOTOS}. A primeira é a capa. JPEG, PNG ou
         WebP.
@@ -236,7 +253,7 @@ export function PhotosField({
               data-icon="inline-start"
               aria-hidden
             />
-            Tirar foto
+            {labels.camera}
           </Button>
         )}
         <Button
@@ -250,7 +267,7 @@ export function PhotosField({
             data-icon="inline-start"
             aria-hidden
           />
-          {coarse ? "Escolher da galeria" : "Adicionar fotos"}
+          {coarse ? labels.gallery : "Adicionar fotos"}
         </Button>
         {preparing && (
           <output className="flex items-center gap-2 text-sm text-muted-foreground">

@@ -34,8 +34,8 @@ export function variantRef(
 
 /**
  * The catalog as the inventory screens need it; `canManageCatalog` decides
- * whether an unknown barcode offers "Cadastrar produto" (which comes back
- * to the entry once saved, see `return-to-entry.ts`).
+ * whether an unknown barcode offers "Cadastrar produto" ("Produto novo",
+ * which comes back to the entry with the line, see `new-entry-product.tsx`).
  *
  * @example <EntryScreen catalog={catalogLookup(canManage)} />
  */
@@ -60,11 +60,9 @@ export function catalogLookup(canManageCatalog: boolean): CatalogLookup {
         .map((variant) => variantRef(variant, product))
     },
     canRegister: canManageCatalog,
-    newProductHref: (code) =>
+    newProductHref: (code, name) =>
       canManageCatalog
-        ? paths.catalog.newProduct.getHref(code ?? undefined, {
-            forEntry: true,
-          })
+        ? paths.stock.newEntryProduct.getHref({ code, name })
         : null,
   }
 }

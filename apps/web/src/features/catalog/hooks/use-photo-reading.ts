@@ -17,12 +17,20 @@ import {
 } from "../utils/photo-reading-fill"
 import type { ProductFormValues } from "../utils/product-form"
 
-export type PhotoReadingStatus = "idle" | "reading" | "failed" | "limited"
+/** "read": the last reading answered (`filled` says what it wrote). */
+export type PhotoReadingStatus =
+  | "idle"
+  | "reading"
+  | "read"
+  | "failed"
+  | "limited"
 
 export type PhotoReadingState = {
   status: PhotoReadingStatus
   hints: ReadingHints
   brandOnLabel: string | null
+  /** The fields the last reading wrote, in the form's order. */
+  filled: readonly HintField[]
   /** Reads `photo` when a reading could still fill something; else nothing. */
   read: (photo: Blob) => void
 }
@@ -95,26 +103,33 @@ function statusOf(error: unknown): PhotoReadingStatus | "off" {
  * back (never what she typed meanwhile), each with a hint that goes away
  * when she edits the field. One reading at a time. When the API has no
  * model configured (503 with its fixed detail) the feature turns itself off
- * silently for the rest of the page.
+ * silently for the rest of the page. `fields` keeps the reading to the
+ * fields a page shows (see `fillFromReading`).
  *
  * @example const reading = usePhotoReading(form, !product); <PhotosField onPhotoAdded={reading.read} />
  */
 export function usePhotoReading(
   form: Form,
-  enabled: boolean
+  enabled: boolean,
+  options: { fields?: readonly HintField[] } = {}
 ): PhotoReadingState {
   const [status, setStatus] = useState<PhotoReadingStatus>("idle")
+  const [filled, setFilled] = useState<readonly HintField[]>([])
+  const [only] = useState(() =>
+    options.fields ? new Set(options.fields) : undefined
+  )
   const busy = useRef(false)
   const off = useRef(false)
   const tags = useTags()
   const hinted = useHintsClearedOnEdit(form)
   const apply = (reading: PhotoReading) => {
     const names = new Map((tags.data ?? []).map((tag) => [tag.id, tag.name]))
-    const fill = fillFromReading(form.getValues(), reading, names)
+    const fill = fillFromReading(form.getValues(), reading, names, only)
     writeFill(form, fill)
     hinted.setHints((current) => ({ ...current, ...fill.hints }))
     if (fill.brandOnLabel) hinted.setBrandOnLabel(fill.brandOnLabel)
-    setStatus("idle")
+    setFilled(HINT_FIELDS.filter((field) => fill.hints[field]))
+    setStatus("read")
   }
   const fail = (error: unknown) => {
     const next = statusOf(error)
@@ -123,7 +138,7 @@ export function usePhotoReading(
   }
   const read = (photo: Blob) => {
     if (!enabled || off.current || busy.current) return
-    if (!hasEmptyReadableField(form.getValues())) return
+    if (!hasEmptyReadableField(form.getValues(), only)) return
     busy.current = true
     setStatus("reading")
     void readPhoto(photo)
@@ -136,6 +151,7 @@ export function usePhotoReading(
     status,
     hints: hinted.hints,
     brandOnLabel: hinted.brandOnLabel,
+    filled,
     read,
   }
 }

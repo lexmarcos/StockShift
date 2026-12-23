@@ -36,7 +36,9 @@ const EXPIRY_MESSAGES: Record<MonthYearProblem, string> = {
  *
  * @example itemProblems({ …item, cost: "" }) // { cost: "Informe o custo…" }
  */
-export function itemProblems(item: DraftItem): ItemProblems {
+export function itemProblems(
+  item: Pick<DraftItem, "cost" | "quantity" | "lotCode" | "expiry">
+): ItemProblems {
   const problems: ItemProblems = {}
   const cost = parseBrlToCents(item.cost)
   if (!cost.ok) problems.cost = COST_MESSAGES[cost.reason]

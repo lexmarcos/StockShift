@@ -133,7 +133,7 @@ describe("Dar entrada", () => {
       within(missed).getByRole("link", { name: "Cadastrar produto" })
     ).toHaveAttribute(
       "href",
-      `/produtos/novo?codigo=${BARCODE.unknown}&voltar=entrada`
+      `/estoque/entrada/produto-novo?codigo=${BARCODE.unknown}`
     )
     expect(screen.getByRole("article", { name: "Kaiak · 25 ml" })).toBeVisible()
   })

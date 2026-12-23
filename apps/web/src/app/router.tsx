@@ -164,6 +164,11 @@ function inventoryRoutes(): RouteObject[] {
       lazy: () => lazyRoute(() => import("./routes/inventory/new-entry")),
     },
     {
+      path: paths.stock.newEntryProduct.path,
+      lazy: () =>
+        lazyRoute(() => import("./routes/inventory/new-entry-product")),
+    },
+    {
       path: paths.stock.entries.path,
       lazy: () => lazyRoute(() => import("./routes/inventory/entries")),
     },

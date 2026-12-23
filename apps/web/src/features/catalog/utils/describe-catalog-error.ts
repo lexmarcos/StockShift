@@ -124,6 +124,19 @@ function codeIn(detail: string): string | undefined {
   return /^barcode "?(\d{1,14})"?\s/.exec(detail)?.[1]
 }
 
+/**
+ * The barcode a save's 409 says another product already has (the spelling
+ * saved there), or null for any other failure: "Produto novo" offers that
+ * product instead of a field error.
+ *
+ * @example takenBarcode(new ApiError(409, 'barcode 7891000315507 already belongs to product "Kaiak" (…)', null)) // "7891000315507"
+ */
+export function takenBarcode(error: unknown): string | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null
+  if (!/^barcode \d+ already belongs to/.test(error.detail)) return null
+  return codeIn(error.detail) ?? null
+}
+
 type DetailRule = readonly [RegExp, CatalogErrorPlacement]
 
 const field = (name: CatalogField, message: string): CatalogErrorPlacement => ({

@@ -18,7 +18,8 @@ type PageProps = {
   /** The page's `h1`, and its browser tab title unless `tabTitle` is set. */
   title: string
   tabTitle?: string
-  description?: string
+  /** Under the title; text, or a line with emphasis ("Código 789… · lido 2 vezes"). */
+  description?: ReactNode
   /** Link to the page above this one ("Conta" from "Usuários"). */
   back?: { to: string; label: string }
   /**

@@ -86,6 +86,27 @@ export const paths = {
       path: "/estoque/entrada",
       getHref: (): string => "/estoque/entrada",
     },
+    // "Produto novo": a product registered from "Dar entrada" with its line
+    // (a page of the entry, so Estoque stays selected).
+    newEntryProduct: {
+      path: "/estoque/entrada/produto-novo",
+      /**
+       * `code`: the barcode read; `name`: the text a search didn't find.
+       *
+       * @example paths.stock.newEntryProduct.getHref({ code: "7891000315507" }) // "/estoque/entrada/produto-novo?codigo=7891000315507"
+       * @example paths.stock.newEntryProduct.getHref({ name: "batom" }) // "/estoque/entrada/produto-novo?nome=batom"
+       */
+      getHref: (
+        from: { code?: string | null; name?: string | null } = {}
+      ): string => {
+        const query = new URLSearchParams()
+        if (from.code) query.set("codigo", from.code)
+        if (from.name) query.set("nome", from.name)
+        const search = query.toString()
+        const path = "/estoque/entrada/produto-novo"
+        return search ? `${path}?${search}` : path
+      },
+    },
     entries: {
       path: "/estoque/entradas",
       getHref: (): string => "/estoque/entradas",
