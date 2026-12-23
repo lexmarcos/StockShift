@@ -24,6 +24,26 @@ function lotLine(item: DraftItem, today: string): string | null {
   return parts.length > 0 ? parts.join(" · ") : null
 }
 
+/** Codes read that aren't lines: they stay in the draft for the next entry. */
+function LeftOutNote({ draft }: { draft: EntryDraft }) {
+  const count = draft.missedCodes.length
+  if (count === 0) return null
+  return (
+    <Alert>
+      <HugeiconsIcon icon={Alert02Icon} aria-hidden />
+      <AlertTitle>
+        {count === 1
+          ? "1 código lido fica de fora"
+          : `${count} códigos lidos ficam de fora`}
+      </AlertTitle>
+      <AlertDescription>
+        Sem cadastro ou sem resposta, não entram nesta entrada. Ficam guardados
+        para a próxima.
+      </AlertDescription>
+    </Alert>
+  )
+}
+
 /**
  * The entry before it's recorded: store, each line with its lot and
  * expiry, units and cost, and the totals.
@@ -57,6 +77,7 @@ export function EntryReview(props: {
         </Alert>
       )}
       {props.error && <ErrorAlert message={props.error} />}
+      <LeftOutNote draft={draft} />
       <p className="text-base">
         <span className="text-muted-foreground">Loja: </span>
         {props.storeName}

@@ -21,6 +21,8 @@ export type CatalogLookup = {
   searchProducts: (text: string) => Promise<ProductChoice[]>
   /** A product's active variants. */
   productVariants: (productId: string) => Promise<VariantRef[]>
+  /** Whether she can register products (`catalog.manage`). */
+  canRegister: boolean
   /** Where to register a product with `code`; null without `catalog.manage`. */
   newProductHref: (code: string) => string | null
 }

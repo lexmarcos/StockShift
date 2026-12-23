@@ -62,8 +62,24 @@ describe("draft persistence", () => {
       idempotencyKey: "k1",
       storeId: null,
       items: [],
+      missedCodes: [],
       uncertain: false,
     })
+  })
+
+  it("still reads a draft saved before codes without a product were kept", () => {
+    const storage = new MemoryStorage()
+    const { missedCodes: _, ...before } = addVariant(
+      { ...newEntryDraft(keys("k1")), storeId: "s1" },
+      KAIAK,
+      { id: "l1", cost: "39,90" }
+    )
+    storage.values.set(entryDraftKey("u1"), JSON.stringify(before))
+
+    const loaded = loadEntryDraft(storage, "u1", keys("k2"))
+    expect(loaded.idempotencyKey).toBe("k1")
+    expect(loaded.items).toHaveLength(1)
+    expect(loaded.missedCodes).toEqual([])
   })
 
   it("gives back the saved draft, key included, after a reload", () => {

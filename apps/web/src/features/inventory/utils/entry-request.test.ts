@@ -20,6 +20,7 @@ const DRAFT: EntryDraft = {
   idempotencyKey: "key-1",
   storeId: "s1",
   items: [ITEM],
+  missedCodes: [],
   uncertain: false,
 }
 

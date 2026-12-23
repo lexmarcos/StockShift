@@ -33,10 +33,20 @@ export type DraftItem = {
   cost: string
 }
 
+/**
+ * A barcode the scanner read that didn't become a line: no product has it
+ * (`lookupFailed: false`), or the lookup got no answer (`true`, so she can
+ * search it again). `reads` = how many times it was read: the quantity the
+ * line gets once the product is registered (or found).
+ */
+export type MissedCode = { code: string; reads: number; lookupFailed: boolean }
+
 export type EntryDraft = {
   idempotencyKey: string
   storeId: string | null
   items: DraftItem[]
+  /** Codes read that aren't lines (yet); absent in drafts saved before them. */
+  missedCodes: MissedCode[]
   /**
    * A submit got no answer (network, 5xx): the entry may already exist. The
    * draft stays locked to "Tentar de novo" with the same key until an answer
@@ -54,10 +64,20 @@ const draftItemSchema: z.ZodType<DraftItem> = z.object({
   cost: z.string(),
 })
 
+/** Distinct codes kept as missed: a box has far fewer kinds of product. */
+export const MAX_MISSED_CODES = 100
+
+const missedCodeSchema: z.ZodType<MissedCode> = z.object({
+  code: z.string().min(1),
+  reads: z.number().int().min(1),
+  lookupFailed: z.boolean(),
+})
+
 const entryDraftSchema: z.ZodType<EntryDraft> = z.object({
   idempotencyKey: z.string().min(1),
   storeId: z.string().nullable(),
   items: z.array(draftItemSchema).max(MAX_ENTRY_ITEMS),
+  missedCodes: z.array(missedCodeSchema).max(MAX_MISSED_CODES).default([]),
   uncertain: z.boolean(),
 })
 
@@ -66,12 +86,13 @@ export function entryDraftKey(userId: string): string {
   return `stockshift:entry-draft:${userId}`
 }
 
-/** @example newEntryDraft() // { idempotencyKey: "3b24…", storeId: null, items: [], uncertain: false } */
+/** @example newEntryDraft() // { idempotencyKey: "3b24…", storeId: null, items: [], missedCodes: [], uncertain: false } */
 export function newEntryDraft(newKey: () => string = randomUuid): EntryDraft {
   return {
     idempotencyKey: newKey(),
     storeId: null,
     items: [],
+    missedCodes: [],
     uncertain: false,
   }
 }
@@ -126,9 +147,50 @@ export function clearEntryDraft(
 }
 
 /**
- * Adds one unit of `variant`: a variant already on the list gets +1 on its
- * last line (scanning each item of a box counts the box); a new one gets a
- * line with quantity 1 and `cost` prefilled.
+ * Whether `variant` can't get a line: it has none and the entry already has
+ * the API's 100 (the screen says so; nothing is dropped in silence).
+ *
+ * @example entryIsFullFor(draft, kaiak) // true with 100 lines and no Kaiak among them
+ */
+export function entryIsFullFor(draft: EntryDraft, variantId: string): boolean {
+  return (
+    draft.items.length >= MAX_ENTRY_ITEMS &&
+    !draft.items.some((item) => item.variant.id === variantId)
+  )
+}
+
+/**
+ * Adds `units` of `variant`: a variant already on the list counts them on
+ * its last line (up to 500); a new one gets a line with `cost` prefilled.
+ * Unchanged when the entry is full (`entryIsFullFor`).
+ *
+ * @example addUnits(draft, kaiak, 3, { id: "l2", cost: "39,90" })
+ */
+export function addUnits(
+  draft: EntryDraft,
+  variant: VariantRef,
+  units: number,
+  line: { id: string; cost?: string }
+): EntryDraft {
+  const last = draft.items.findLast((item) => item.variant.id === variant.id)
+  if (last)
+    return updateItem(draft, last.id, {
+      quantity: Math.min(last.quantity + units, MAX_ITEM_QUANTITY),
+    })
+  if (draft.items.length >= MAX_ENTRY_ITEMS) return draft
+  const item: DraftItem = {
+    id: line.id,
+    variant,
+    lotCode: "",
+    expiresOn: "",
+    quantity: Math.min(units, MAX_ITEM_QUANTITY),
+    cost: line.cost ?? "",
+  }
+  return { ...draft, items: [...draft.items, item] }
+}
+
+/**
+ * Adds one unit of `variant` (scanning each item of a box counts the box).
  *
  * @example addVariant(draft, kaiak, { id: "l2", cost: "39,90" })
  */
@@ -137,21 +199,7 @@ export function addVariant(
   variant: VariantRef,
   line: { id: string; cost?: string }
 ): EntryDraft {
-  const last = draft.items.findLast((item) => item.variant.id === variant.id)
-  if (last)
-    return updateItem(draft, last.id, {
-      quantity: Math.min(last.quantity + 1, MAX_ITEM_QUANTITY),
-    })
-  if (draft.items.length >= MAX_ENTRY_ITEMS) return draft
-  const item: DraftItem = {
-    id: line.id,
-    variant,
-    lotCode: "",
-    expiresOn: "",
-    quantity: 1,
-    cost: line.cost ?? "",
-  }
-  return { ...draft, items: [...draft.items, item] }
+  return addUnits(draft, variant, 1, line)
 }
 
 /**
@@ -191,6 +239,17 @@ export function updateItem(
 
 export function removeItem(draft: EntryDraft, id: string): EntryDraft {
   return { ...draft, items: draft.items.filter((item) => item.id !== id) }
+}
+
+/**
+ * Units of one variant across its lines.
+ *
+ * @example variantUnits(draft, "v-kaiak-25") // 3
+ */
+export function variantUnits(draft: EntryDraft, variantId: string): number {
+  return draftUnitCount({
+    items: draft.items.filter((item) => item.variant.id === variantId),
+  })
 }
 
 /** Units in a draft (or a recorded entry), all lines together. */

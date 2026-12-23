@@ -1,3 +1,5 @@
+import { BarcodeScanIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { useEffect, useRef, useState } from "react"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
@@ -8,12 +10,13 @@ import { paths } from "@/config/paths"
 import { useOverlayTask } from "@/hooks/use-overlay-task"
 import { useUser } from "@/lib/auth"
 import { useCurrentStore } from "@/lib/current-store"
-import type { Store, VariantRef } from "@/types/api"
+import type { Store } from "@/types/api"
 import { companyToday } from "@/utils/expiry"
 import { randomUuid } from "@/utils/random-uuid"
 
 import type { CatalogLookup } from "../catalog-lookup"
 import { useEntryDraft } from "../hooks/use-entry-draft"
+import { useEntryScans } from "../hooks/use-entry-scans"
 import { useSubmitEntry } from "../hooks/use-submit-entry"
 import {
   addVariant,
@@ -23,7 +26,7 @@ import {
 import { draftIsReady } from "../utils/entry-request"
 import { lastCost } from "../utils/last-costs"
 import { DiscardEntryOverlay } from "./discard-entry-overlay"
-import { EntryItems, type ScanMiss } from "./entry-items"
+import { EntryItems } from "./entry-items"
 import { EntryReview } from "./entry-review"
 import { EntryScanner } from "./entry-scanner"
 import { NoStores } from "./no-stores"
@@ -62,13 +65,42 @@ function useFocusFirstProblem(attempt: number) {
   return container
 }
 
+/** Bottom-pinned while editing: "Escanear" next to "Revisar entrada". */
+function EditActions(props: {
+  draft: EntryDraft
+  onScan: () => void
+  onReview: () => void
+}) {
+  const units = draftUnitCount(props.draft)
+  return (
+    <div className="grid grid-cols-[auto_1fr] gap-2">
+      <Button variant="outline" size="lg" onClick={props.onScan}>
+        <HugeiconsIcon
+          icon={BarcodeScanIcon}
+          data-icon="inline-start"
+          aria-hidden
+        />
+        Escanear
+      </Button>
+      <Button
+        size="lg"
+        disabled={props.draft.items.length === 0}
+        onClick={props.onReview}
+      >
+        {units === 0 ? "Revisar entrada" : `Revisar entrada (${units} un.)`}
+      </Button>
+    </div>
+  )
+}
+
 /**
  * "Dar entrada": receive an order into a store. Lines come from scanning
- * barcodes or searching; each has its lot, expiry, quantity and unit cost.
- * Then a review, and "Registrar entrada" (idempotent, see `useSubmitEntry`).
- * The draft survives reloads and the trip to register a product; one
- * without lines starts on the current store (the route remounts the screen
- * when it switches).
+ * barcodes (the camera stays open; a code no product has is kept apart in
+ * "Sem cadastro" and scanning goes on) or searching; each has its lot,
+ * expiry, quantity and unit cost. Then a review, and "Registrar entrada"
+ * (idempotent, see `useSubmitEntry`). The draft survives reloads and the
+ * trip to register a product; one without lines starts on the current
+ * store (the route remounts the screen when it switches).
  *
  * @example <EntryScreen catalog={catalogLookup} />
  */
@@ -83,27 +115,22 @@ export function EntryScreen({ catalog }: { catalog: CatalogLookup }) {
   const [reviewing, setReviewing] = useState(draft.uncertain)
   const [attempt, setAttempt] = useState(0)
   const [scanning, setScanning] = useState(false)
-  const [miss, setMiss] = useState<ScanMiss | null>(null)
   const { task, key, start, overlay } = useOverlayTask<EntryTask>()
   const form = useFocusFirstProblem(attempt)
   const today = companyToday()
   useDefaultStore(stores, draft, change, currentId)
+  const newLine = (variantId: string) => ({
+    id: randomUuid(),
+    cost: lastCost(storage, user.user_id, variantId),
+  })
+  const scans = useEntryScans({ catalog, change, newLine })
   const submission = useSubmitEntry({
     draft,
     change,
-    finish,
+    finish: () => finish({ keepMissedCodes: true }),
     storage,
     userId: user.user_id,
   })
-  const add = (variant: VariantRef) => {
-    setMiss(null)
-    change((d) =>
-      addVariant(d, variant, {
-        id: randomUuid(),
-        cost: lastCost(storage, user.user_id, variant.id),
-      })
-    )
-  }
   const showReview = reviewing || draft.uncertain
   if (current === null)
     return (
@@ -130,15 +157,11 @@ export function EntryScreen({ catalog }: { catalog: CatalogLookup }) {
             onClick={submission.submit}
           />
         ) : (
-          <Button
-            size="lg"
-            disabled={draft.items.length === 0}
-            onClick={review}
-          >
-            {draft.items.length === 0
-              ? "Revisar entrada"
-              : `Revisar entrada (${draftUnitCount(draft)} un.)`}
-          </Button>
+          <EditActions
+            draft={draft}
+            onScan={() => setScanning(true)}
+            onReview={review}
+          />
         )
       }
     >
@@ -172,12 +195,9 @@ export function EntryScreen({ catalog }: { catalog: CatalogLookup }) {
             change={change}
             checked={checked}
             today={today}
-            miss={miss}
             catalog={catalog}
-            onScan={() => {
-              setMiss(null)
-              setScanning(true)
-            }}
+            retrying={scans.retrying}
+            onRetry={scans.retry}
             onSearch={() => start("search")}
             onDiscard={() => start("discard")}
           />
@@ -185,13 +205,10 @@ export function EntryScreen({ catalog }: { catalog: CatalogLookup }) {
       )}
       <EntryScanner
         open={scanning}
-        catalog={catalog}
+        draft={draft}
+        last={scans.last}
+        onRead={scans.read}
         onClose={() => setScanning(false)}
-        onVariant={add}
-        onMiss={(found) => {
-          setScanning(false)
-          setMiss(found)
-        }}
       />
       {task === "search" && (
         <ProductSearchOverlay
@@ -199,7 +216,7 @@ export function EntryScreen({ catalog }: { catalog: CatalogLookup }) {
           {...overlay}
           catalog={catalog}
           onPick={(variant) => {
-            add(variant)
+            change((d) => addVariant(d, variant, newLine(variant.id)))
             overlay.onOpenChange(false)
           }}
         />
@@ -210,7 +227,7 @@ export function EntryScreen({ catalog }: { catalog: CatalogLookup }) {
           {...overlay}
           units={draftUnitCount(draft)}
           onDiscard={() => {
-            finish()
+            finish({ keepMissedCodes: false })
             setAttempt(0)
           }}
         />

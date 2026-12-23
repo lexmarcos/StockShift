@@ -1,66 +1,40 @@
-import {
-  Alert02Icon,
-  BarcodeScanIcon,
-  Search01Icon,
-} from "@hugeicons/core-free-icons"
+import { Alert02Icon, Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { Link } from "react-router"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Button, buttonVariants } from "@/components/ui/button"
-import { apiErrorMessage } from "@/lib/api-error-message"
+import { Button } from "@/components/ui/button"
 import { randomUuid } from "@/utils/random-uuid"
 
 import type { CatalogLookup } from "../catalog-lookup"
 import {
   addLotLine,
+  MAX_ENTRY_ITEMS,
   removeItem,
   updateItem,
   type EntryDraft,
 } from "../utils/entry-draft"
+import { forgetMissedCode } from "../utils/entry-missed-codes"
 import { itemProblems } from "../utils/entry-request"
 import { EntryItemCard } from "./entry-item-card"
+import { ENTRY_FULL_MESSAGE } from "./entry-scanner"
+import { MissedCodesSection } from "./missed-codes-section"
 
-export type ScanMiss = { code: string; error?: unknown }
-
-/** A code the scanner read that no product has (or that couldn't be looked up). */
-function MissNotice({
-  miss,
-  catalog,
-}: {
-  miss: ScanMiss
-  catalog: CatalogLookup
-}) {
-  if (miss.error !== undefined)
-    return (
-      <Alert variant="destructive">
-        <HugeiconsIcon icon={Alert02Icon} aria-hidden />
-        <AlertTitle>Não deu para buscar o código {miss.code}</AlertTitle>
-        <AlertDescription>{apiErrorMessage(miss.error)}</AlertDescription>
-      </Alert>
-    )
-  const href = catalog.newProductHref(miss.code)
+/** 100 lines: the API's limit, said before she scans or searches more. */
+function FullNotice({ draft }: { draft: EntryDraft }) {
+  if (draft.items.length < MAX_ENTRY_ITEMS) return null
   return (
     <Alert>
       <HugeiconsIcon icon={Alert02Icon} aria-hidden />
-      <AlertTitle>Nenhum produto com o código {miss.code}</AlertTitle>
-      <AlertDescription className="flex flex-col items-start gap-3">
-        {href
-          ? "Cadastre o produto e volte: esta entrada fica guardada aqui."
-          : "Peça a quem cadastra produtos para incluir este. A entrada fica guardada aqui."}
-        {href && (
-          <Link to={href} className={buttonVariants({ variant: "outline" })}>
-            Cadastrar produto
-          </Link>
-        )}
-      </AlertDescription>
+      <AlertTitle>Entrada cheia</AlertTitle>
+      <AlertDescription>{ENTRY_FULL_MESSAGE}</AlertDescription>
     </Alert>
   )
 }
 
 /**
- * The entry's lines and the ways to add one: scanning (first, it's the
- * fastest with the order in hand) or searching by name.
+ * The entry's lines, the codes read that aren't lines ("Sem cadastro",
+ * "Não deu para buscar") and the search by name. "Escanear" is pinned at
+ * the bottom with "Revisar entrada" (the screen's actions).
  *
  * @example <EntryItems draft={draft} change={change} checked={false} … />
  */
@@ -69,19 +43,20 @@ export function EntryItems(props: {
   change: (edit: (draft: EntryDraft) => EntryDraft) => void
   checked: boolean
   today: string
-  miss: ScanMiss | null
   catalog: CatalogLookup
-  onScan: () => void
+  retrying: ReadonlySet<string>
+  onRetry: (code: string) => void
   onSearch: () => void
   onDiscard: () => void
 }) {
   const { draft, change } = props
+  const empty = draft.items.length === 0 && draft.missedCodes.length === 0
   return (
     <section aria-labelledby="entry-items" className="flex flex-col gap-4">
       <h2 id="entry-items" className="text-lg font-medium">
         Itens
       </h2>
-      {props.miss && <MissNotice miss={props.miss} catalog={props.catalog} />}
+      <FullNotice draft={draft} />
       {draft.items.length === 0 && (
         <p className="rounded-2xl border border-dashed px-4 py-6 text-base text-muted-foreground">
           Escaneie o código de barras de cada produto, ou busque pelo nome. Um
@@ -101,25 +76,22 @@ export function EntryItems(props: {
           }
         />
       ))}
-      <div className="grid grid-cols-2 gap-2">
-        <Button variant="outline" size="lg" onClick={props.onScan}>
-          <HugeiconsIcon
-            icon={BarcodeScanIcon}
-            data-icon="inline-start"
-            aria-hidden
-          />
-          Escanear
-        </Button>
-        <Button variant="outline" size="lg" onClick={props.onSearch}>
-          <HugeiconsIcon
-            icon={Search01Icon}
-            data-icon="inline-start"
-            aria-hidden
-          />
-          Buscar produto
-        </Button>
-      </div>
-      {draft.items.length > 0 && (
+      <MissedCodesSection
+        draft={draft}
+        catalog={props.catalog}
+        retrying={props.retrying}
+        onRetry={props.onRetry}
+        onForget={(code) => change((d) => forgetMissedCode(d, code))}
+      />
+      <Button variant="outline" size="lg" onClick={props.onSearch}>
+        <HugeiconsIcon
+          icon={Search01Icon}
+          data-icon="inline-start"
+          aria-hidden
+        />
+        Buscar produto
+      </Button>
+      {!empty && (
         <Button
           variant="ghost"
           className="self-start"

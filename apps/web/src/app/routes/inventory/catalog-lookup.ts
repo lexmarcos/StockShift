@@ -53,6 +53,7 @@ export function catalogLookup(canManageCatalog: boolean): CatalogLookup {
         .filter((variant) => !variant.archived)
         .map((variant) => variantRef(variant, product))
     },
+    canRegister: canManageCatalog,
     newProductHref: (code) =>
       canManageCatalog ? paths.catalog.newProduct.getHref(code) : null,
   }

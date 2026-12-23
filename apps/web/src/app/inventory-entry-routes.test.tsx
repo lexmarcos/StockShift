@@ -120,13 +120,17 @@ describe("Dar entrada", () => {
     const app = openInventory("/estoque/entrada", "phone", natalSession())
 
     await scan(app.user, BARCODE.kaiak25, BARCODE.unknown)
-
     expect(
-      await screen.findByText(`Nenhum produto com o código ${BARCODE.unknown}`)
+      await screen.findByText(
+        `Sem cadastro: ${BARCODE.unknown} — separe este item`
+      )
     ).toBeVisible()
-    expect(screen.queryByRole("dialog", { name: SCANNER })).toBeNull()
+    await closeScanner(app.user)
+
+    const missed = screen.getByRole("region", { name: "Sem cadastro (1)" })
+    expect(within(missed).getByText(BARCODE.unknown)).toBeVisible()
     expect(
-      screen.getByRole("link", { name: "Cadastrar produto" })
+      within(missed).getByRole("link", { name: "Cadastrar produto" })
     ).toHaveAttribute("href", `/produtos/novo?codigo=${BARCODE.unknown}`)
     expect(screen.getByRole("article", { name: "Kaiak · 25 ml" })).toBeVisible()
   })
@@ -139,10 +143,12 @@ describe("Dar entrada", () => {
     )
 
     await scan(app.user, BARCODE.unknown)
+    await screen.findByText(
+      `Sem cadastro: ${BARCODE.unknown} — separe este item`
+    )
+    await closeScanner(app.user)
 
-    expect(
-      await screen.findByText(/Peça a quem cadastra produtos/)
-    ).toBeVisible()
+    expect(screen.getByText(/Peça a quem cadastra produtos/)).toBeVisible()
     expect(screen.queryByRole("link", { name: "Cadastrar produto" })).toBeNull()
   })
 
