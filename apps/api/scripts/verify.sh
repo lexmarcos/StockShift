@@ -42,7 +42,7 @@ cargo build -q -p stockshift-server
 # says: a smoke test must never write to the real bucket, pay for a model
 # call or make a link in the real InfinitePay account.
 TRUST_X_FORWARDED_FOR=true MEDIA_DIR="$MEDIA_TMP" PHOTO_STORAGE=local OPENAI_API_KEY= \
-  INFINITEPAY_API_KEY= \
+  OPENROUTER_API_KEY= INFINITEPAY_API_KEY= \
   ./target/debug/stockshift-server serve >"$LOG_FILE" 2>&1 &
 SERVER_PID=$!
 
@@ -239,14 +239,16 @@ grep -qi '^cache-control: private, max-age=86400$' <<<"$PHOTO_HEADERS" || fail "
 cmp -s "$PHOTO_FILE" "$MEDIA_TMP/served.png" || fail "the served photo differs from the uploaded one"
 [[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL$PHOTO_URL")" == 401 ]] || fail "a photo was served without a session"
 echo "ok   GET $PHOTO_URL -> same bytes, image/png, private cache; 401 without a session"
-# The server runs without OPENAI_API_KEY (forced blank at startup): reading
+# The server runs without OPENAI_API_KEY and OPENROUTER_API_KEY (both forced
+# blank at startup): reading
 # is off, with the fixed detail the web hides the feature on. Never a paid call.
 READING="$(curl -s -w '\n%{http_code}' -X POST -b "$SIGNUP_JAR" -H "Origin: $ORIGIN" -H "X-Forwarded-For: $CLIENT_IP" \
   -F "photo=@$PHOTO_FILE;type=image/png" "$BASE_URL/catalog/photo-readings")"
 [[ "$(tail -n1 <<<"$READING")" == 503 ]] || fail "photo reading returned $(tail -n1 <<<"$READING"), expected 503"
 [[ "$(head -n1 <<<"$READING" | jq -r .detail)" == "photo reading is not configured" ]] \
   || fail "the 503 detail is not the one the web recognizes"
-grep -q '"photo reading off: OPENAI_API_KEY is not set"' "$LOG_FILE" || fail "startup did not log that photo reading is off"
+grep -q '"photo reading off: OPENAI_API_KEY and OPENROUTER_API_KEY are not set"' "$LOG_FILE" \
+  || fail "startup did not log that photo reading is off"
 echo "ok   POST /catalog/photo-readings -> 503 photo reading is not configured (no key)"
 FOUND="$(api GET 200 "/catalog/products?search=$EAN" "$SIGNUP_JAR")"
 [[ "$(jq -r '.items[0].id' <<<"$FOUND")" == "$PRODUCT_ID" && "$(jq -r '.items[0].cover_photo.url' <<<"$FOUND")" == "$PHOTO_URL" ]] \

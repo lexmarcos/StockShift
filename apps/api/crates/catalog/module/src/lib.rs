@@ -19,7 +19,9 @@ pub use app::refs::{
 };
 pub use app::views::{NamedRef, PhotoView, UserRef};
 pub use infra::local_storage::LocalPhotoStorage;
-pub use infra::openai_reader::{OPENAI_API_BASE, OpenAiPhotoReader, READING_TIMEOUT};
+pub use infra::openai_reader::{
+    OPENAI_API_BASE, OPENROUTER_API_BASE, OpenAiPhotoReader, READING_TIMEOUT,
+};
 pub use infra::openai_request::OpenAiModel;
 pub use infra::r2_storage::{R2_REGION, R2PhotoStorage, R2Settings};
 pub use platform::secret::SecretText;

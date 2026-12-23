@@ -1,9 +1,13 @@
 //! Configuration of the catalog's photo adapters: where photo files live
-//! (`PHOTO_STORAGE`, `R2_*`) and whether photos can be read by a model
-//! (`OPENAI_*`). A blank variable counts as unset, so a copied
-//! `.env.example` with empty values starts with the defaults.
+//! (`PHOTO_STORAGE`, `R2_*`) and whether photos can be read by a model, and
+//! through which API (`OPENAI_*` or `OPENROUTER_*`). A blank variable counts
+//! as unset, so a copied `.env.example` with empty values starts with the
+//! defaults.
 
-use catalog::{OpenAiModel, R2Settings, SecretText};
+use catalog::{
+    OPENAI_API_BASE, OPENROUTER_API_BASE, OpenAiModel, OpenAiPhotoReader, R2Settings, ReadingError,
+    SecretText,
+};
 
 use crate::config::ConfigError;
 
@@ -11,8 +15,14 @@ use crate::config::ConfigError;
 pub type Lookup<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 pub const DEFAULT_OPENAI_MODEL: &str = "gpt-5.4-mini";
+/// Z.ai's GLM 5.3 Flash: reads images, takes strict JSON schemas on 46 of
+/// its 47 OpenRouter endpoints (42 of them keep no data), about $0.0002 a
+/// reading (2026-12-23).
+pub const DEFAULT_OPENROUTER_MODEL: &str = "z-ai/glm-5.3-flash";
 pub const DEFAULT_REASONING_EFFORT: &str = "low";
-const REASONING_EFFORTS: [&str; 6] = ["none", "minimal", "low", "medium", "high", "xhigh"];
+/// OpenRouter keys start with this; OpenAI's never do (`sk-proj-`,
+/// `sk-svcacct-`, or `sk-` and letters and digits).
+const OPENROUTER_KEY_PREFIX: &str = "sk-or-";
 const R2_VARIABLES: [&str; 4] = [
     "R2_ACCOUNT_ID",
     "R2_BUCKET",
@@ -27,12 +37,71 @@ pub enum PhotoStorageChoice {
     R2(R2Settings),
 }
 
-/// Present only when `OPENAI_API_KEY` is set.
+/// Who serves the Responses API the photos are read through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadingService {
+    OpenAi,
+    /// Many providers behind one API; requests carry routing rules.
+    OpenRouter,
+}
+
+/// Present only when `OPENAI_API_KEY` or `OPENROUTER_API_KEY` is set.
 #[derive(Debug, Clone)]
 pub struct PhotoReadingConfig {
+    pub service: ReadingService,
     pub api_key: SecretText,
     pub model: OpenAiModel,
 }
+
+impl PhotoReadingConfig {
+    /// The reader for this service, at its production address.
+    ///
+    /// ```ignore
+    /// let reader = config.reader()?;
+    /// ```
+    pub fn reader(&self) -> Result<OpenAiPhotoReader, ReadingError> {
+        let (key, model) = (self.api_key.clone(), self.model.clone());
+        match self.service {
+            ReadingService::OpenAi => OpenAiPhotoReader::new(OPENAI_API_BASE, key, model),
+            ReadingService::OpenRouter => {
+                OpenAiPhotoReader::openrouter(OPENROUTER_API_BASE, key, model)
+            }
+        }
+    }
+}
+
+/// The variables of one service and the efforts its API accepts.
+struct ServiceVariables {
+    service: ReadingService,
+    key: &'static str,
+    model: &'static str,
+    effort: &'static str,
+    default_model: &'static str,
+    efforts: &'static [&'static str],
+    efforts_text: &'static str,
+}
+
+const OPENAI_VARIABLES: ServiceVariables = ServiceVariables {
+    service: ReadingService::OpenAi,
+    key: "OPENAI_API_KEY",
+    model: "OPENAI_MODEL",
+    effort: "OPENAI_REASONING_EFFORT",
+    default_model: DEFAULT_OPENAI_MODEL,
+    efforts: &["none", "minimal", "low", "medium", "high", "xhigh"],
+    efforts_text: "none, minimal, low, medium, high or xhigh",
+};
+
+/// OpenRouter also takes `max`; each model accepts a subset (GLM 5.3
+/// Flash: low, high, max; it always reasons, so never `none`).
+const OPENROUTER_VARIABLES: ServiceVariables = ServiceVariables {
+    service: ReadingService::OpenRouter,
+    key: "OPENROUTER_API_KEY",
+    model: "OPENROUTER_MODEL",
+    effort: "OPENROUTER_REASONING_EFFORT",
+    default_model: DEFAULT_OPENROUTER_MODEL,
+    efforts: &["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+    efforts_text: "none, minimal, low, medium, high, xhigh or max",
+};
 
 /// The variable trimmed, `None` when unset or blank.
 pub(crate) fn value(lookup: Lookup<'_>, name: &str) -> Option<String> {
@@ -101,29 +170,75 @@ fn bucket_name(raw: String) -> Result<String, ConfigError> {
     })
 }
 
-/// `OPENAI_API_KEY` unset or blank = no photo reading (the route answers
-/// 503). `OPENAI_MODEL` and `OPENAI_REASONING_EFFORT` have defaults.
+/// Photo reading through OpenAI (`OPENAI_API_KEY`) or OpenRouter
+/// (`OPENROUTER_API_KEY`); neither set or blank = no photo reading (the
+/// route answers 503). Both set, or a key in the other's variable, fails
+/// startup: the key would go to the wrong company. Each service's
+/// `*_MODEL` and `*_REASONING_EFFORT` have defaults.
+///
+/// ```ignore
+/// let reading = photo_reading(&|name| std::env::var(name).ok())?;
+/// ```
 pub fn photo_reading(lookup: Lookup<'_>) -> Result<Option<PhotoReadingConfig>, ConfigError> {
-    let Some(key) = value(lookup, "OPENAI_API_KEY") else {
-        return Ok(None);
+    let openai = value(lookup, OPENAI_VARIABLES.key);
+    let openrouter = value(lookup, OPENROUTER_VARIABLES.key);
+    let (variables, key) = match (openai, openrouter) {
+        (None, None) => return Ok(None),
+        (Some(_), Some(_)) => {
+            return Err(ConfigError::Conflicting(
+                OPENAI_VARIABLES.key,
+                OPENROUTER_VARIABLES.key,
+            ));
+        }
+        (Some(key), None) => (&OPENAI_VARIABLES, key),
+        (None, Some(key)) => (&OPENROUTER_VARIABLES, key),
     };
-    let name = value(lookup, "OPENAI_MODEL").unwrap_or_else(|| DEFAULT_OPENAI_MODEL.to_owned());
-    let effort = value(lookup, "OPENAI_REASONING_EFFORT")
-        .unwrap_or_else(|| DEFAULT_REASONING_EFFORT.to_owned());
-    if !REASONING_EFFORTS.contains(&effort.as_str()) {
+    check_key_owner(variables, &key)?;
+    Ok(Some(PhotoReadingConfig {
+        service: variables.service,
+        api_key: SecretText::new(key),
+        model: model_settings(lookup, variables)?,
+    }))
+}
+
+/// An OpenRouter key in `OPENAI_API_KEY` (or the reverse) would be sent to
+/// the other company. Only the length is shown: it is a secret.
+fn check_key_owner(variables: &ServiceVariables, key: &str) -> Result<(), ConfigError> {
+    let is_openrouter_key = key.starts_with(OPENROUTER_KEY_PREFIX);
+    let expected = match variables.service {
+        ReadingService::OpenAi if is_openrouter_key => {
+            "an OpenAI key; an OpenRouter key (sk-or-…) goes in OPENROUTER_API_KEY"
+        }
+        ReadingService::OpenRouter if !is_openrouter_key => {
+            "an OpenRouter key (sk-or-…); an OpenAI key goes in OPENAI_API_KEY"
+        }
+        _ => return Ok(()),
+    };
+    Err(ConfigError::Malformed {
+        name: variables.key,
+        length: key.chars().count(),
+        expected,
+    })
+}
+
+fn model_settings(
+    lookup: Lookup<'_>,
+    variables: &ServiceVariables,
+) -> Result<OpenAiModel, ConfigError> {
+    let name = value(lookup, variables.model).unwrap_or_else(|| variables.default_model.into());
+    let effort =
+        value(lookup, variables.effort).unwrap_or_else(|| DEFAULT_REASONING_EFFORT.to_owned());
+    if !variables.efforts.contains(&effort.as_str()) {
         return Err(ConfigError::Invalid {
-            name: "OPENAI_REASONING_EFFORT",
+            name: variables.effort,
             value: effort,
-            expected: "none, minimal, low, medium, high or xhigh",
+            expected: variables.efforts_text,
         });
     }
-    Ok(Some(PhotoReadingConfig {
-        api_key: SecretText::new(key),
-        model: OpenAiModel {
-            name,
-            reasoning_effort: effort,
-        },
-    }))
+    Ok(OpenAiModel {
+        name,
+        reasoning_effort: effort,
+    })
 }
 
 #[cfg(test)]
@@ -232,6 +347,99 @@ mod tests {
                 .model
                 .reasoning_effort,
             "high"
+        );
+    }
+
+    const OPENROUTER_KEY: &str = "sk-or-v1-test";
+
+    #[test]
+    fn an_openrouter_key_reads_through_openrouter_with_its_defaults() {
+        let config = photo_reading(&env(&[("OPENROUTER_API_KEY", OPENROUTER_KEY)]))
+            .unwrap()
+            .unwrap();
+        assert_eq!(config.service, ReadingService::OpenRouter);
+        assert_eq!(config.model.name, "z-ai/glm-5.3-flash");
+        assert_eq!(config.model.reasoning_effort, "low");
+        assert!(!format!("{config:?}").contains(OPENROUTER_KEY));
+        let blank_openai = env(&[
+            ("OPENAI_API_KEY", " "),
+            ("OPENROUTER_API_KEY", OPENROUTER_KEY),
+            ("OPENROUTER_MODEL", "z-ai/glm-5.3-flashx"),
+            ("OPENROUTER_REASONING_EFFORT", "max"),
+        ]);
+        let config = photo_reading(&blank_openai).unwrap().unwrap();
+        assert_eq!(config.service, ReadingService::OpenRouter);
+        assert_eq!(config.model.name, "z-ai/glm-5.3-flashx");
+        assert_eq!(config.model.reasoning_effort, "max");
+    }
+
+    #[test]
+    fn each_service_reads_only_its_own_model_variables() {
+        let crossed = env(&[
+            ("OPENAI_API_KEY", "sk-test"),
+            ("OPENROUTER_MODEL", "z-ai/glm-5.3-flash"),
+            ("OPENROUTER_REASONING_EFFORT", "max"),
+        ]);
+        let config = photo_reading(&crossed).unwrap().unwrap();
+        assert_eq!(config.service, ReadingService::OpenAi);
+        assert_eq!(config.model.name, "gpt-5.4-mini");
+        let openai_max = env(&[
+            ("OPENAI_API_KEY", "sk-test"),
+            ("OPENAI_REASONING_EFFORT", "max"),
+        ]);
+        let error = photo_reading(&openai_max).unwrap_err().to_string();
+        assert!(error.contains("OPENAI_REASONING_EFFORT"), "{error}");
+        let wrong = env(&[
+            ("OPENROUTER_API_KEY", OPENROUTER_KEY),
+            ("OPENROUTER_REASONING_EFFORT", "max-ish"),
+        ]);
+        let error = photo_reading(&wrong).unwrap_err().to_string();
+        assert!(error.contains("OPENROUTER_REASONING_EFFORT"), "{error}");
+    }
+
+    #[test]
+    fn both_keys_fail_naming_both() {
+        let both = env(&[
+            ("OPENAI_API_KEY", "sk-test"),
+            ("OPENROUTER_API_KEY", OPENROUTER_KEY),
+        ]);
+        let error = photo_reading(&both).unwrap_err().to_string();
+        assert_eq!(error, "set OPENAI_API_KEY or OPENROUTER_API_KEY, not both");
+    }
+
+    /// The key would be sent to the other company; the error never shows it.
+    #[test]
+    fn a_key_in_the_other_services_variable_fails_without_showing_it() {
+        let in_openai = env(&[("OPENAI_API_KEY", OPENROUTER_KEY)]);
+        let error = photo_reading(&in_openai).unwrap_err().to_string();
+        assert!(
+            error.contains("OPENAI_API_KEY") && error.contains("OPENROUTER_API_KEY"),
+            "{error}"
+        );
+        assert!(!error.contains(OPENROUTER_KEY), "{error}");
+        let in_openrouter = env(&[("OPENROUTER_API_KEY", "sk-proj-secret")]);
+        let error = photo_reading(&in_openrouter).unwrap_err().to_string();
+        assert!(error.contains("OPENROUTER_API_KEY"), "{error}");
+        assert!(!error.contains("sk-proj-secret"), "{error}");
+    }
+
+    #[test]
+    fn each_service_gets_its_own_reader() {
+        let reader = |pairs: &[(&str, &str)]| {
+            let config = photo_reading(&env(pairs)).unwrap().unwrap();
+            format!("{:?}", config.reader().unwrap())
+        };
+        let openai = reader(&[("OPENAI_API_KEY", "sk-test")]);
+        assert!(
+            openai.contains("https://api.openai.com/v1/responses")
+                && openai.contains("routing: None"),
+            "{openai}"
+        );
+        let openrouter = reader(&[("OPENROUTER_API_KEY", OPENROUTER_KEY)]);
+        assert!(
+            openrouter.contains("https://openrouter.ai/api/v1/responses")
+                && openrouter.contains("require_parameters: true"),
+            "{openrouter}"
         );
     }
 }

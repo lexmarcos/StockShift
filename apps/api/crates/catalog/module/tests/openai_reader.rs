@@ -1,7 +1,8 @@
 //! `OpenAiPhotoReader` against a fake Responses API on a local port: the
 //! request it sends (model, schema with the company's lists, image part,
 //! key in the header only) and how it reads answers shaped like the API's
-//! docs, including refusals, cut-short answers and errors.
+//! docs, including refusals, cut-short answers and errors. The same for
+//! OpenRouter's copy of the API, whose requests carry provider routing.
 
 #![allow(
     clippy::unwrap_used,
@@ -23,6 +24,10 @@ use catalog::{
 use serde_json::{Value, json};
 
 const COMPLETED: &str = include_str!("fixtures/openai_reading_completed.json");
+/// A real GLM 5.3 Flash answer through OpenRouter (2026-12-23, synthetic
+/// photo), trimmed: the reasoning item comes before the message.
+const OPENROUTER_COMPLETED: &str = include_str!("fixtures/openrouter_reading_completed.json");
+const OPENROUTER_KEY: &str = "sk-or-v1-test-key-456";
 const KEY: &str = "sk-test-key-123";
 
 /// Named fake of the Responses API: answers every POST with the scripted
@@ -43,17 +48,42 @@ async fn respond(
     (StatusCode::from_u16(status).unwrap(), body)
 }
 
-/// Starts the fake on a free port; returns it and a reader pointed at it.
-async fn fake_api(status: u16, body: &str) -> (Arc<FakeResponsesApi>, OpenAiPhotoReader) {
+/// Starts the fake on a free port, answering at `{prefix}/responses`;
+/// returns it and its API base.
+async fn serve_fake(prefix: &str, status: u16, body: &str) -> (Arc<FakeResponsesApi>, String) {
     let api = Arc::new(FakeResponsesApi::default());
     *api.answer.lock().unwrap() = (status, body.to_owned());
     let app = Router::new()
-        .route("/v1/responses", post(respond))
+        .route(&format!("{prefix}/responses"), post(respond))
         .with_state(api.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}/v1", listener.local_addr().unwrap());
+    let base = format!("http://{}{prefix}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (api, base)
+}
+
+/// The fake as OpenAI; returns it and a reader pointed at it.
+async fn fake_api(status: u16, body: &str) -> (Arc<FakeResponsesApi>, OpenAiPhotoReader) {
+    let (api, base) = serve_fake("/v1", status, body).await;
     (api, reader_at(&base))
+}
+
+/// The fake as OpenRouter (`/api/v1`), with an OpenRouter reader.
+async fn fake_openrouter(status: u16, body: &str) -> (Arc<FakeResponsesApi>, OpenAiPhotoReader) {
+    let (api, base) = serve_fake("/api/v1", status, body).await;
+    let model = OpenAiModel {
+        name: "z-ai/glm-5.3-flash".into(),
+        reasoning_effort: "low".into(),
+    };
+    let key = SecretText::new(OPENROUTER_KEY.into());
+    (
+        api,
+        OpenAiPhotoReader::openrouter(&base, key, model).unwrap(),
+    )
+}
+
+fn sent_body(api: &FakeResponsesApi) -> Value {
+    serde_json::from_slice(&api.seen.lock().unwrap()[0].1).unwrap()
 }
 
 fn reader_at(base: &str) -> OpenAiPhotoReader {
@@ -267,4 +297,78 @@ async fn no_server_is_an_upstream_error() {
     let error = reader_at(&base).read(&request()).await.unwrap_err();
 
     assert!(matches!(error, ReadingError::Upstream(_)), "{error:?}");
+}
+
+/// OpenAI doesn't know OpenRouter's routing field.
+#[tokio::test]
+async fn openai_requests_carry_no_provider_routing() {
+    let (api, reader) = fake_api(200, COMPLETED).await;
+
+    reader.read(&request()).await.unwrap();
+
+    let body = sent_body(&api);
+    assert!(body.get("provider").is_none(), "{body}");
+}
+
+/// Only providers that honour the schema and keep no data may get it.
+#[tokio::test]
+async fn openrouter_requests_go_only_to_strict_providers_that_keep_nothing() {
+    let (api, reader) = fake_openrouter(200, OPENROUTER_COMPLETED).await;
+
+    reader.read(&request()).await.unwrap();
+
+    let seen = api.seen.lock().unwrap();
+    assert_eq!(
+        seen[0].0["authorization"],
+        format!("Bearer {OPENROUTER_KEY}")
+    );
+    let body: Value = serde_json::from_slice(&seen[0].1).unwrap();
+    assert_eq!(
+        body["provider"],
+        json!({ "require_parameters": true, "zdr": true, "data_collection": "deny" })
+    );
+    assert_eq!(body["model"], "z-ai/glm-5.3-flash");
+    assert_eq!(body["reasoning"], json!({ "effort": "low" }));
+    assert_eq!(body["store"], false);
+    let format = &body["text"]["format"];
+    assert_eq!(
+        (format["type"].as_str(), format["strict"].as_bool()),
+        (Some("json_schema"), Some(true))
+    );
+    let image = &body["input"][0]["content"][1];
+    assert_eq!(
+        (image["type"].as_str(), image["detail"].as_str()),
+        (Some("input_image"), Some("high"))
+    );
+}
+
+#[tokio::test]
+async fn an_openrouter_answer_is_parsed_past_its_reasoning() {
+    let (_api, reader) = fake_openrouter(200, OPENROUTER_COMPLETED).await;
+
+    let reading = reader.read(&request()).await.unwrap();
+
+    assert_eq!(reading.name.as_deref(), Some("Kaiak Aventura"));
+    assert_eq!(reading.brand.as_deref(), Some("Natura"));
+    assert_eq!(reading.category.as_deref(), Some("Perfumes > Masculino"));
+    assert_eq!(reading.barcode.as_deref(), Some("2001234567893"));
+    assert_eq!(reading.visible_text.len(), 7);
+    assert!(reading.is_product);
+}
+
+/// OpenRouter's `code` is a number: only the message is read, never the key.
+#[tokio::test]
+async fn an_openrouter_error_keeps_its_message_without_the_key() {
+    let body =
+        json!({ "error": { "code": 402, "message": "Insufficient credits" }, "metadata": null });
+    let (_api, reader) = fake_openrouter(402, &body.to_string()).await;
+
+    let error = reader.read(&request()).await.unwrap_err().to_string();
+
+    assert!(
+        error.contains("402") && error.contains("Insufficient credits"),
+        "{error}"
+    );
+    assert!(!error.contains(OPENROUTER_KEY));
+    assert!(!format!("{reader:?}").contains(OPENROUTER_KEY));
 }

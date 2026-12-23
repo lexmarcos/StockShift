@@ -2,7 +2,8 @@
 //! (`photo_reading_prompt.md`, verbatim), the company's lists as text, the
 //! image as a base64 data URL at `detail: "high"`, and a strict JSON schema
 //! built per request so `brand`, `category` and `tags` can only be names
-//! the company has.
+//! the company has. OpenRouter serves the same API in front of many
+//! providers, so its requests also carry [`ProviderRouting`].
 //!
 //! Pure: no I/O, so tests check the exact body from fixed input.
 
@@ -32,19 +33,46 @@ const AUDIENCES: [&str; 4] = ["masculino", "feminino", "infantil", "unissex"];
 /// Model and reasoning effort, from the server's configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenAiModel {
-    /// e.g. `gpt-5.4-mini`.
+    /// e.g. `gpt-5.4-mini`, or `z-ai/glm-5.3-flash` on OpenRouter.
     pub name: String,
-    /// `none`, `minimal`, `low`, `medium`, `high` or `xhigh`.
+    /// `none`, `minimal`, `low`, `medium`, `high` or `xhigh` (OpenRouter
+    /// also takes `max`; each model accepts its own subset).
     pub reasoning_effort: String,
 }
 
+/// OpenRouter's `provider` preferences (openrouter.ai/docs, "Provider
+/// Routing"). Without `require_parameters` a provider that can't do
+/// structured outputs may get the request and ignore the schema; `zdr` and
+/// `data_collection: "deny"` keep her product photos off providers that
+/// store prompts or train on them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub(crate) struct ProviderRouting {
+    require_parameters: bool,
+    zdr: bool,
+    data_collection: &'static str,
+}
+
+impl ProviderRouting {
+    /// The only routing photo readings use.
+    pub(crate) const STRICT_AND_PRIVATE: Self = Self {
+        require_parameters: true,
+        zdr: true,
+        data_collection: "deny",
+    };
+}
+
 /// The request body, serialized exactly as sent. Bytes, not a `Value`:
-/// a `serde_json::Map` would sort the schema's properties.
+/// a `serde_json::Map` would sort the schema's properties. `routing` is
+/// `Some` for OpenRouter only: OpenAI doesn't know the field.
 ///
 /// ```ignore
-/// let body: Vec<u8> = build_request(&model, &request);
+/// let body: Vec<u8> = build_request(&model, None, &request);
 /// ```
-pub(crate) fn build_request(model: &OpenAiModel, request: &PhotoReadingRequest) -> Vec<u8> {
+pub(crate) fn build_request(
+    model: &OpenAiModel,
+    routing: Option<ProviderRouting>,
+    request: &PhotoReadingRequest,
+) -> Vec<u8> {
     let body = RequestBody {
         model: &model.name,
         instructions: PHOTO_READING_PROMPT,
@@ -66,7 +94,9 @@ pub(crate) fn build_request(model: &OpenAiModel, request: &PhotoReadingRequest) 
         },
         max_output_tokens: MAX_OUTPUT_TOKENS,
         // Nothing of hers is kept on OpenAI's side for later retrieval.
+        // OpenRouter keeps nothing either way, and accepts `false`.
         store: false,
+        provider: routing,
     };
     serde_json::to_vec(&body).unwrap_or_default()
 }
@@ -80,6 +110,8 @@ struct RequestBody<'a> {
     text: TextOptions,
     max_output_tokens: u32,
     store: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    provider: Option<ProviderRouting>,
 }
 
 #[derive(Serialize)]

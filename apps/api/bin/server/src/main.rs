@@ -8,10 +8,7 @@ use std::process::ExitCode;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use catalog::{
-    LocalPhotoStorage, OPENAI_API_BASE, OpenAiPhotoReader, PhotoStorage, ProductPhotoReader,
-    R2PhotoStorage,
-};
+use catalog::{LocalPhotoStorage, PhotoStorage, ProductPhotoReader, R2PhotoStorage};
 
 use platform::auth::cookie::SessionCookie;
 use platform::auth::password::{PasswordError, PasswordHasher};
@@ -112,15 +109,11 @@ fn photo_storage(config: &Config) -> Result<Arc<dyn PhotoStorage>, StartupError>
 
 fn photo_reader(config: &Config) -> Result<Option<Arc<dyn ProductPhotoReader>>, StartupError> {
     let Some(reading) = &config.photo_reading else {
-        tracing::info!("photo reading off: OPENAI_API_KEY is not set");
+        tracing::info!("photo reading off: OPENAI_API_KEY and OPENROUTER_API_KEY are not set");
         return Ok(None);
     };
-    let reader = OpenAiPhotoReader::new(
-        OPENAI_API_BASE,
-        reading.api_key.clone(),
-        reading.model.clone(),
-    )?;
-    tracing::info!(model = %reading.model.name, effort = %reading.model.reasoning_effort, "photo reading on");
+    let reader = reading.reader()?;
+    tracing::info!(service = ?reading.service, model = %reading.model.name, effort = %reading.model.reasoning_effort, "photo reading on");
     Ok(Some(Arc::new(reader)))
 }
 

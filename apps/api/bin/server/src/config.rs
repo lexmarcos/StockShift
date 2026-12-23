@@ -21,6 +21,9 @@ pub enum ConfigError {
     MissingForR2(String),
     #[error("INFINITEPAY_API_KEY needs {0}")]
     MissingForInfinitePay(String),
+    /// Two variables that each pick the same thing (who reads photos).
+    #[error("set {0} or {1}, not both")]
+    Conflicting(&'static str, &'static str),
     /// Like `Invalid`, for a variable a secret could have been pasted into:
     /// only its length is shown.
     #[error("env var {name} ({length} characters) is invalid, expected {expected}")]
@@ -46,7 +49,7 @@ pub struct Config {
     pub media_dir: PathBuf,
     /// `PHOTO_STORAGE` (+ `R2_*`): where photo files live.
     pub photo_storage: PhotoStorageChoice,
-    /// `OPENAI_*`: reading product photos; `None` without a key.
+    /// `OPENAI_*` or `OPENROUTER_*`: reading product photos; `None` without a key.
     pub photo_reading: Option<PhotoReadingConfig>,
     /// `INFINITEPAY_*`: charging by link; `None` without a key.
     pub payment_links: Option<PaymentLinkConfig>,

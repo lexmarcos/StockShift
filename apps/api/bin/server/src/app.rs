@@ -57,8 +57,9 @@ impl AppState {
             db: db.clone(),
             clock: Arc::new(SystemClock),
         };
-        // No reader until `serve` configures one (OPENAI_API_KEY): readings
-        // answer 503. Tests set a fake on `state.catalog.photo_reader`.
+        // No reader until `serve` configures one (OPENAI_API_KEY or
+        // OPENROUTER_API_KEY): readings answer 503. Tests set a fake on
+        // `state.catalog.photo_reader`.
         let catalog = CatalogDeps {
             db: db.clone(),
             photos,

@@ -1,6 +1,8 @@
-//! [`ProductPhotoReader`] on OpenAI's Responses API (`POST /v1/responses`).
+//! [`ProductPhotoReader`] on OpenAI's Responses API (`POST /v1/responses`),
+//! or on OpenRouter's copy of it (`POST /api/v1/responses`: same request,
+//! answer and error shapes, plus provider routing).
 //! The key and the image never reach a log line: errors carry the HTTP
-//! status and OpenAI's own message, at most [`MAX_LOGGED_CHARS`].
+//! status and the API's own message, at most [`MAX_LOGGED_CHARS`].
 
 use std::fmt;
 use std::time::Duration;
@@ -8,7 +10,7 @@ use std::time::Duration;
 use reqwest::header::CONTENT_TYPE;
 use serde::Deserialize;
 
-use super::openai_request::{OpenAiModel, build_request};
+use super::openai_request::{OpenAiModel, ProviderRouting, build_request};
 use crate::reading::{
     ModelReading, PhotoReadingRequest, ProductPhotoReader, ReadingError, ReadingFuture,
 };
@@ -17,15 +19,17 @@ use platform::secret::SecretText;
 /// The whole reading, upload included. A phone waits on it.
 pub const READING_TIMEOUT: Duration = Duration::from_secs(30);
 pub const OPENAI_API_BASE: &str = "https://api.openai.com/v1";
+pub const OPENROUTER_API_BASE: &str = "https://openrouter.ai/api/v1";
 const MAX_LOGGED_CHARS: usize = 300;
 
-/// Reads photos with an OpenAI vision model.
+/// Reads photos with a vision model behind a Responses API.
 #[derive(Clone)]
 pub struct OpenAiPhotoReader {
     client: reqwest::Client,
     url: String,
     key: SecretText,
     model: OpenAiModel,
+    routing: Option<ProviderRouting>,
 }
 
 impl fmt::Debug for OpenAiPhotoReader {
@@ -33,6 +37,7 @@ impl fmt::Debug for OpenAiPhotoReader {
         f.debug_struct("OpenAiPhotoReader")
             .field("url", &self.url)
             .field("model", &self.model)
+            .field("routing", &self.routing)
             .finish_non_exhaustive()
     }
 }
@@ -44,6 +49,36 @@ impl OpenAiPhotoReader {
     /// let reader = OpenAiPhotoReader::new(OPENAI_API_BASE, key, model)?;
     /// ```
     pub fn new(api_base: &str, key: SecretText, model: OpenAiModel) -> Result<Self, ReadingError> {
+        Self::build(api_base, key, model, None)
+    }
+
+    /// The same reader on OpenRouter: every request only goes to providers
+    /// that honour the JSON schema and keep no data
+    /// ([`ProviderRouting::STRICT_AND_PRIVATE`]). `api_base` is
+    /// [`OPENROUTER_API_BASE`] in production, a local fake in tests.
+    ///
+    /// ```ignore
+    /// let reader = OpenAiPhotoReader::openrouter(OPENROUTER_API_BASE, key, model)?;
+    /// ```
+    pub fn openrouter(
+        api_base: &str,
+        key: SecretText,
+        model: OpenAiModel,
+    ) -> Result<Self, ReadingError> {
+        Self::build(
+            api_base,
+            key,
+            model,
+            Some(ProviderRouting::STRICT_AND_PRIVATE),
+        )
+    }
+
+    fn build(
+        api_base: &str,
+        key: SecretText,
+        model: OpenAiModel,
+        routing: Option<ProviderRouting>,
+    ) -> Result<Self, ReadingError> {
         let client = reqwest::Client::builder()
             .timeout(READING_TIMEOUT)
             .build()
@@ -53,6 +88,7 @@ impl OpenAiPhotoReader {
             url: format!("{}/responses", api_base.trim_end_matches('/')),
             key,
             model,
+            routing,
         })
     }
 
@@ -62,7 +98,7 @@ impl OpenAiPhotoReader {
             .post(&self.url)
             .bearer_auth(self.key.expose())
             .header(CONTENT_TYPE, "application/json")
-            .body(build_request(&self.model, request))
+            .body(build_request(&self.model, self.routing, request))
             .send()
             .await
             .map_err(transport_error)?;
@@ -91,8 +127,9 @@ fn transport_error(error: reqwest::Error) -> ReadingError {
     ReadingError::Upstream(error.without_url().to_string())
 }
 
-/// `{"error": {"message": …}}`, OpenAI's error shape; anything else is
-/// reported by its length only (it could echo the request).
+/// `{"error": {"message": …}}`, OpenAI's and OpenRouter's error shape (only
+/// `message` is read: OpenRouter's `code` is a number or a string); anything
+/// else is reported by its length only (it could echo the request).
 fn api_error_message(body: &[u8]) -> String {
     #[derive(Deserialize)]
     struct Envelope {
