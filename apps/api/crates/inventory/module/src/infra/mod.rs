@@ -5,6 +5,7 @@
 pub(crate) mod counts;
 pub(crate) mod directory;
 pub(crate) mod entries;
+pub(crate) mod last_costs;
 pub mod os_codes;
 pub(crate) mod prices;
 pub(crate) mod selling;

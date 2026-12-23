@@ -292,7 +292,10 @@ api GET 200 "/stock/variants/$VARIANT_ID" "$SIGNUP_JAR" \
 api GET 200 "/stock/products?product_ids=$PRODUCT_ID" "$SIGNUP_JAR" \
   | jq -e --arg id "$PRODUCT_ID" '. == [{"product_id": $id, "in_stock": 1, "lots": 1}]' >/dev/null \
   || fail "the product list's stock does not count 1 unit in 1 lot"
-echo "ok   unit lookup by SS1: code, typo -> 422, write-off once (then 409), stock view counts 1, product stock 1 un. / 1 lot"
+api GET 200 "/stock/last-costs?variant_ids=$VARIANT_ID" "$SIGNUP_JAR" \
+  | jq -e --arg id "$VARIANT_ID" '. == [{"variant_id": $id, "unit_cost_cents": 7990}]' >/dev/null \
+  || fail "the variant's last recorded cost is not the entry's 7990"
+echo "ok   unit lookup by SS1: code, typo -> 422, write-off once (then 409), stock view counts 1, product stock 1 un. / 1 lot, last cost 7990"
 
 # --- transfer: 2 units to a second store, 1 received, the other returned on completion ---
 JANDUIS_ID="$(api POST 201 /stores "$SIGNUP_JAR" "{\"name\":\"Janduís $RUN_ID\"}" | jq -r .id)"

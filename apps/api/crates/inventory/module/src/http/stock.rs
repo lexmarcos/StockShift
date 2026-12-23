@@ -14,11 +14,13 @@ use uuid::Uuid;
 use crate::app::entries::{NewEntry, Outcome, StockProof};
 use crate::app::stock::OverviewQuery;
 use crate::app::views::{
-    Entry, EntryPage, OverviewPage, ProductStock, UnitDetail, VariantStock, WriteOff,
+    Entry, EntryPage, LastCost, OverviewPage, ProductStock, UnitDetail, VariantStock, WriteOff,
     WriteOffReason,
 };
 use crate::app::write_offs::NewWriteOff;
-use crate::app::{InventoryDeps, entries, product_stock, stock, units, write_offs};
+use crate::app::{
+    InventoryDeps, entries, last_costs, prices, product_stock, stock, units, write_offs,
+};
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct EntryItemRequest {
@@ -74,6 +76,13 @@ pub struct ProductStockQuery {
     /// caller can't access counts nothing (zeros), never a 404: the store
     /// policy hides its units like any other.
     pub store_id: Option<Uuid>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct LastCostQuery {
+    /// Comma-separated variant ids (1..200).
+    pub variant_ids: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -263,4 +272,23 @@ pub async fn product_stock(
     Ok(Json(
         product_stock::product_stock(&deps, &auth, &ids, query.store_id).await?,
     ))
+}
+
+/// The newest unit cost any entry of the company recorded for each variant
+/// (every store, whatever the caller can access), to prefill the next
+/// entry's lines: in the order asked, variants never received absent;
+/// `unit_cost_cents` is null without `costs.view`.
+#[utoipa::path(get, path = "/stock/last-costs", tag = "inventory", params(LastCostQuery),
+    responses(
+        (status = 200, body = Vec<LastCost>),
+        (status = 401, body = ProblemDetails),
+        (status = 403, body = ProblemDetails, description = "Missing stock.manage"),
+        (status = 422, body = ProblemDetails, description = "Malformed id, or more than 200")))]
+pub async fn last_costs(
+    proof: StockProof,
+    State(deps): State<InventoryDeps>,
+    Query(query): Query<LastCostQuery>,
+) -> Result<Json<Vec<LastCost>>, AppError> {
+    let ids = prices::parse_variant_ids(&query.variant_ids)?;
+    Ok(Json(last_costs::last_costs(&deps, &proof, &ids).await?))
 }

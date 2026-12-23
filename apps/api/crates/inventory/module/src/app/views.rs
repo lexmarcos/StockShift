@@ -53,6 +53,15 @@ pub struct StorePrice {
     pub overridden: bool,
 }
 
+/// The newest cost recorded for a variant by any entry of the company
+/// (the next entry's prefill).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct LastCost {
+    pub variant_id: Uuid,
+    /// What one unit cost in that entry; `null` without `costs.view`.
+    pub unit_cost_cents: ShownCost,
+}
+
 /// One product's stock in the caller's stores (the product list).
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ProductStock {

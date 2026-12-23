@@ -187,7 +187,8 @@ async fn a_payment_link_never_carries_costs(pool: PgPool) {
 
 /// Typing costs (stock.manage) doesn't mean seeing them: a custom role with
 /// stock.manage but not costs.view gets its own entry back without costs,
-/// created (201) and replayed (200).
+/// created (201) and replayed (200), and no last cost to prefill the next
+/// one (`/stock/last-costs`), which the stock operator does get.
 #[sqlx::test(migrations = "../../migrations")]
 async fn an_entry_returns_no_costs_to_a_receiver_without_costs_view(pool: PgPool) {
     let app = support::app(pool);
@@ -221,4 +222,13 @@ async fn an_entry_returns_no_costs_to_a_receiver_without_costs_view(pool: PgPool
     assert_eq!(costs_in(&created), Vec::<String>::new());
     assert_eq!(costs_in(&replayed), Vec::<String>::new());
     assert_eq!(created["items"][0]["unit_cost_cents"], Value::Null);
+
+    let last_costs = format!("/stock/last-costs?variant_ids={}", shop.variant);
+    let hidden = read(&app, &receiver, &last_costs).await;
+    assert_eq!(
+        hidden,
+        json!([{ "variant_id": shop.variant, "unit_cost_cents": null }])
+    );
+    let shown = read(&app, &s.shop.operator, &last_costs).await;
+    assert_eq!(shown[0]["unit_cost_cents"], 4990);
 }

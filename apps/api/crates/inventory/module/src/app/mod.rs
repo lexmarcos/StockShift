@@ -11,6 +11,7 @@ pub(crate) mod cursor;
 pub(crate) mod entries;
 pub(crate) mod error;
 pub(crate) mod id_list;
+pub(crate) mod last_costs;
 pub(crate) mod prices;
 pub(crate) mod product_stock;
 pub(crate) mod refs;

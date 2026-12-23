@@ -5314,6 +5314,69 @@
         }
       }
     },
+    "/stock/last-costs": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "The newest unit cost any entry of the company recorded for each variant\n(every store, whatever the caller can access), to prefill the next\nentry's lines: in the order asked, variants never received absent;\n`unit_cost_cents` is null without `costs.view`.",
+        "operationId": "last_costs",
+        "parameters": [
+          {
+            "name": "variant_ids",
+            "in": "query",
+            "description": "Comma-separated variant ids (1..200).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LastCost"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing stock.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Malformed id, or more than 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/stock/overview": {
       "get": {
         "tags": [
@@ -8851,6 +8914,24 @@
             "type": "string",
             "format": "date",
             "example": "2027-01-10"
+          }
+        }
+      },
+      "LastCost": {
+        "type": "object",
+        "description": "The newest cost recorded for a variant by any entry of the company\n(the next entry's prefill).",
+        "required": [
+          "variant_id",
+          "unit_cost_cents"
+        ],
+        "properties": {
+          "unit_cost_cents": {
+            "$ref": "#/components/schemas/ShownCost",
+            "description": "What one unit cost in that entry; `null` without `costs.view`."
+          },
+          "variant_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
