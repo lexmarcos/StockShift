@@ -218,6 +218,7 @@ export function EntryScreen({
       <EntryScanner
         open={scanning}
         draft={draft}
+        catalog={catalog}
         last={scans.last}
         onRead={scans.read}
         onClose={() => setScanning(false)}

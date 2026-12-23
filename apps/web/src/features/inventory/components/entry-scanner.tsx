@@ -1,9 +1,13 @@
+import { Link } from "react-router"
+
 import { BarcodeScanner } from "@/components/scanner/barcode-scanner"
 import { ScanTally } from "@/components/scanner/scan-tally"
+import { buttonVariants } from "@/components/ui/button"
 import { apiErrorMessage } from "@/lib/api-error-message"
 import type { ScanFormat } from "@/lib/barcode-decoder"
 import { unitCount, variantTitle } from "@/utils/variant-words"
 
+import type { CatalogLookup } from "../catalog-lookup"
 import type { LastEntryRead } from "../hooks/use-entry-scans"
 import {
   draftUnitCount,
@@ -12,6 +16,7 @@ import {
   variantUnits,
   type EntryDraft,
 } from "../utils/entry-draft"
+import { RESUME_SCANNING_STATE } from "../utils/entry-scan-state"
 
 /** Manufacturer barcodes only: QR codes are our own labels, not products. */
 export const PRODUCT_BARCODE_FORMATS: readonly ScanFormat[] = [
@@ -44,6 +49,25 @@ function lastReadWords(
   return { verdict: `${variantTitle(last.variant)}: ${units} un.${limit}` }
 }
 
+/**
+ * "Cadastrar agora" under the camera for a code no product has: she holds
+ * the product right then. Saving comes back to the entry with the scanner
+ * open again (`RESUME_SCANNING_STATE`). Nothing without `catalog.manage`.
+ */
+function RegisterNow(props: { catalog: CatalogLookup; code: string }) {
+  const href = props.catalog.newProductHref(props.code)
+  if (!href) return null
+  return (
+    <Link
+      to={href}
+      state={RESUME_SCANNING_STATE}
+      className={buttonVariants({ variant: "outline" })}
+    >
+      Cadastrar agora
+    </Link>
+  )
+}
+
 /** "14 unidades na entrada · 2 sem cadastro". */
 function entryTally(draft: EntryDraft): string {
   const missed = draft.missedCodes.filter((m) => !m.lookupFailed).length
@@ -56,13 +80,14 @@ function entryTally(draft: EntryDraft): string {
  * (the scanner reports a code again after it left the view for 2 s, so
  * scanning each item of a box counts the box). Under the camera: the
  * running tally and what the last read did (a code no product has says
- * to set the item aside, and scanning goes on).
+ * to set the item aside and offers "Cadastrar agora"; scanning goes on).
  *
- * @example <EntryScanner open={open} draft={draft} last={scans.last} onRead={scans.read} onClose={close} />
+ * @example <EntryScanner open={open} draft={draft} catalog={catalog} last={scans.last} onRead={scans.read} onClose={close} />
  */
 export function EntryScanner(props: {
   open: boolean
   draft: EntryDraft
+  catalog: CatalogLookup
   last: LastEntryRead | null
   onRead: (code: string) => void
   onClose: () => void
@@ -76,7 +101,15 @@ export function EntryScanner(props: {
       onClose={props.onClose}
       onDetected={({ value }) => props.onRead(value)}
       feedback={
-        <ScanTally verdict={words.verdict} notice={words.notice}>
+        <ScanTally
+          verdict={words.verdict}
+          notice={words.notice}
+          action={
+            props.last?.kind === "unknown" && (
+              <RegisterNow catalog={props.catalog} code={props.last.code} />
+            )
+          }
+        >
           {entryTally(props.draft)}
         </ScanTally>
       }

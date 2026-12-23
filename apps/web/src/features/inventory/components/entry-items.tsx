@@ -32,8 +32,9 @@ function FullNotice({ draft }: { draft: EntryDraft }) {
 }
 
 /**
- * The entry's lines, the codes read that aren't lines ("Sem cadastro",
- * "Não deu para buscar") and the search by name. "Escanear" is pinned at
+ * The codes read that aren't lines ("Sem cadastro", "Não deu para
+ * buscar"), first: they are the products still on the table, matched by
+ * their last digits; then the entry's lines and the search by name. "Escanear" is pinned at
  * the bottom with "Revisar entrada" (the screen's actions).
  *
  * @example <EntryItems draft={draft} change={change} checked={false} … />
@@ -57,6 +58,13 @@ export function EntryItems(props: {
         Itens
       </h2>
       <FullNotice draft={draft} />
+      <MissedCodesSection
+        draft={draft}
+        catalog={props.catalog}
+        retrying={props.retrying}
+        onRetry={props.onRetry}
+        onForget={(code) => change((d) => forgetMissedCode(d, code))}
+      />
       {draft.items.length === 0 && (
         <p className="rounded-2xl border border-dashed px-4 py-6 text-base text-muted-foreground">
           Escaneie o código de barras de cada produto, ou busque pelo nome. Um
@@ -76,13 +84,6 @@ export function EntryItems(props: {
           }
         />
       ))}
-      <MissedCodesSection
-        draft={draft}
-        catalog={props.catalog}
-        retrying={props.retrying}
-        onRetry={props.onRetry}
-        onForget={(code) => change((d) => forgetMissedCode(d, code))}
-      />
       <Button variant="outline" size="lg" onClick={props.onSearch}>
         <HugeiconsIcon
           icon={Search01Icon}

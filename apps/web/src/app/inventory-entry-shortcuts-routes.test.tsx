@@ -171,6 +171,7 @@ describe("Dar entrada opens the scanner on an empty entry", () => {
     expect(
       screen.getByRole("heading", { name: "Dar entrada", level: 1 })
     ).toBeVisible()
+    expect(app.router.state.location.state).toBeNull()
 
     cleanup()
     openInventory("/estoque/entrada", "phone", app.session)

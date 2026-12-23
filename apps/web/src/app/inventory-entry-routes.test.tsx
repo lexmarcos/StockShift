@@ -128,7 +128,7 @@ describe("Dar entrada", () => {
     await closeScanner(app.user)
 
     const missed = screen.getByRole("region", { name: "Sem cadastro (1)" })
-    expect(within(missed).getByText(BARCODE.unknown)).toBeVisible()
+    expect(missed).toHaveTextContent(BARCODE.unknown)
     expect(
       within(missed).getByRole("link", { name: "Cadastrar produto" })
     ).toHaveAttribute(
