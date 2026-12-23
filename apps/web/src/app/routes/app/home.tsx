@@ -1,25 +1,96 @@
+import {
+  PackageReceiveIcon,
+  ShoppingBag01Icon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
+import { Link } from "react-router"
+
 import { Page } from "@/components/layouts/page"
+import { useReachesStore } from "@/components/layouts/use-reaches-store"
+import { buttonVariants } from "@/components/ui/button"
+import { paths } from "@/config/paths"
+import { START_SCANNING_STATE } from "@/features/inventory/utils/entry-scan-state"
 import { ChargeReminder } from "@/features/sales/components/charge-reminder"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
+import { useCurrentStore } from "@/lib/current-store"
+import { cn } from "@/lib/utils"
 
-// Placeholder "Início" until the stock screens exist: says whose company
-// this is; the account and its administration live under "Conta". A card
+type HomeAction = {
+  label: string
+  to: string
+  icon: IconSvgElement
+  state?: unknown
+}
+
+/**
+ * The day's two jobs, by permission: "Dar entrada" (stock.manage, for who
+ * reaches a store, like the Estoque section) and "Nova venda" (sales.create
+ * in the current store). Selling is the accent; with one action, it is.
+ */
+function useHomeActions(): HomeAction[] {
+  const user = useUser()
+  const { store } = useCurrentStore()
+  const reachesStore = useReachesStore(user)
+  const actions: HomeAction[] = []
+  if (hasPermission(user, PERMISSIONS.stockManage) && reachesStore)
+    actions.push({
+      label: "Dar entrada",
+      to: paths.stock.newEntry.getHref(),
+      icon: PackageReceiveIcon,
+      state: START_SCANNING_STATE,
+    })
+  if (hasPermission(user, PERMISSIONS.salesCreate) && store !== null)
+    actions.push({
+      label: "Nova venda",
+      to: paths.sales.newSale.getHref(),
+      icon: ShoppingBag01Icon,
+    })
+  return actions
+}
+
+/** Big buttons, the last one (closest to the thumb's side) the primary. */
+function HomeActions({ actions }: { actions: readonly HomeAction[] }) {
+  return (
+    <div className={cn("grid gap-2", actions.length > 1 && "grid-cols-2")}>
+      {actions.map((action, index) => (
+        <Link
+          key={action.to}
+          to={action.to}
+          state={action.state}
+          className={buttonVariants({
+            size: "lg",
+            variant: index === actions.length - 1 ? "default" : "outline",
+          })}
+        >
+          <HugeiconsIcon
+            icon={action.icon}
+            data-icon="inline-start"
+            aria-hidden
+          />
+          {action.label}
+        </Link>
+      ))}
+    </div>
+  )
+}
+
+// "Início": whose company this is and the day's two jobs, at the bottom on
+// phones (the account and its administration live under "Conta"). A card
 // charge without an answer comes first: the installed app reopens here.
 export default function HomeRoute() {
   const user = useUser()
+  const actions = useHomeActions()
   return (
     <Page
       title={user.company_name}
       tabTitle="Início"
       description={`Você entrou como ${user.display_name} (${user.email}).`}
+      primaryAction={actions.length > 0 && <HomeActions actions={actions} />}
     >
       {hasPermission(user, PERMISSIONS.salesCreate) && (
         <ChargeReminder userId={user.user_id} />
       )}
-      <p className="rounded-2xl border border-dashed px-4 py-6 text-base text-muted-foreground">
-        Produtos, lotes e lojas vão aparecer aqui.
-      </p>
     </Page>
   )
 }

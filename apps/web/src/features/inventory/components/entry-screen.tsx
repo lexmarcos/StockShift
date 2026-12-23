@@ -25,6 +25,10 @@ import {
   type EntryDraft,
 } from "../utils/entry-draft"
 import { draftIsReady } from "../utils/entry-request"
+import {
+  opensScannerOnOpen,
+  type EntryScanOnOpen,
+} from "../utils/entry-scan-state"
 import { lastCost } from "../utils/last-costs"
 import { DiscardEntryOverlay } from "./discard-entry-overlay"
 import { EntryItems } from "./entry-items"
@@ -101,11 +105,19 @@ function EditActions(props: {
  * expiry, quantity and unit cost. Then a review, and "Registrar entrada"
  * (idempotent, see `useSubmitEntry`). The draft survives reloads and the
  * trip to register a product; one without lines starts on the current
- * store (the route remounts the screen when it switches).
+ * store (the route remounts the screen when it switches). `scanOnOpen`
+ * opens the scanner with the page (`opensScannerOnOpen`); closing it
+ * leaves her here.
  *
- * @example <EntryScreen catalog={catalogLookup} />
+ * @example <EntryScreen catalog={catalogLookup} scanOnOpen="start" />
  */
-export function EntryScreen({ catalog }: { catalog: CatalogLookup }) {
+export function EntryScreen({
+  catalog,
+  scanOnOpen = null,
+}: {
+  catalog: CatalogLookup
+  scanOnOpen?: EntryScanOnOpen | null
+}) {
   const user = useUser()
   const { store: current, stores } = useCurrentStore()
   const currentId = current?.id ?? null
@@ -115,7 +127,9 @@ export function EntryScreen({ catalog }: { catalog: CatalogLookup }) {
   )
   const [reviewing, setReviewing] = useState(draft.uncertain)
   const [attempt, setAttempt] = useState(0)
-  const [scanning, setScanning] = useState(false)
+  const [scanning, setScanning] = useState(() =>
+    opensScannerOnOpen(scanOnOpen, draft)
+  )
   const { task, key, start, overlay } = useOverlayTask<EntryTask>()
   const form = useFocusFirstProblem(attempt)
   const today = companyToday()

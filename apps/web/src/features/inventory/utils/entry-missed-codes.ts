@@ -7,8 +7,11 @@ import {
   addUnits,
   entryIsFullFor,
   loadEntryDraft,
+  MAX_ENTRY_ITEMS,
+  MAX_ITEM_QUANTITY,
   MAX_MISSED_CODES,
   saveEntryDraft,
+  type DraftItem,
   type EntryDraft,
   type MissedCode,
 } from "./entry-draft"
@@ -96,43 +99,106 @@ export function addFoundCode(
 }
 
 /**
- * A product registered from the entry comes back as a line. With `code`
- * still missed, it brings that code's reads; otherwise (registered from
- * the search, or the code was dealt with already) one unit, only when the
- * variant has no line yet. So applying it twice changes nothing the second
- * time, and a draft awaiting "Tentar de novo" is never touched.
+ * A registered line's own values, asked on "Produto novo" (the quantity
+ * starts at the code's reads there).
+ */
+export type RegisteredLineValues = Pick<
+  DraftItem,
+  "quantity" | "cost" | "expiry" | "lotCode"
+>
+
+/** What bringing a registered product into the entry did. */
+export type RegisteredOutcome = "added" | "present" | "full" | "locked"
+
+/**
+ * The line "Produto novo" asked for, with its own values; the code (if
+ * any) leaves "Sem cadastro". A variant that already has a line keeps it
+ * as it is, so a second run (a reload, "Usar este produto" twice) changes
+ * nothing.
+ */
+function addRegisteredLine(
+  draft: EntryDraft,
+  variant: VariantRef,
+  code: string | null,
+  line: { id: string; values: RegisteredLineValues }
+): EntryDraft {
+  const settled = code === null ? draft : forgetMissedCode(draft, code)
+  if (draft.items.some((item) => item.variant.id === variant.id)) return settled
+  if (draft.items.length >= MAX_ENTRY_ITEMS) return draft
+  const item: DraftItem = {
+    ...line.values,
+    id: line.id,
+    variant,
+    quantity: Math.min(Math.max(line.values.quantity, 1), MAX_ITEM_QUANTITY),
+  }
+  return { ...settled, items: [...settled.items, item] }
+}
+
+/**
+ * A product registered from the entry comes back as a line. With `values`
+ * (from "Produto novo") the line takes them. Otherwise, with `code` still
+ * missed, it brings that code's reads; without (registered from the
+ * search, the Produtos tab, or the code was dealt with already) one unit,
+ * only when the variant has no line yet. So applying it twice changes
+ * nothing the second time, and a draft awaiting "Tentar de novo" is never
+ * touched.
  *
  * @example addRegisteredVariant(draft, kaiak, "7891000315507", { id: "l4" })
+ * @example addRegisteredVariant(draft, batom, code, { id: "l5", values: { quantity: 2, cost: "24,90", expiry: "03/28", lotCode: "" } })
  */
 export function addRegisteredVariant(
   draft: EntryDraft,
   variant: VariantRef,
   code: string | null,
-  line: { id: string; cost?: string }
+  line: { id: string; cost?: string; values?: RegisteredLineValues }
 ): EntryDraft {
   if (draft.uncertain) return draft
+  if (line.values)
+    return addRegisteredLine(draft, variant, code, {
+      id: line.id,
+      values: line.values,
+    })
   if (code !== null && missedReads(draft, code) > 0)
     return addFoundCode(draft, variant, code, 0, line)
   if (draft.items.some((item) => item.variant.id === variant.id)) return draft
   return addUnits(draft, variant, 1, line)
 }
 
+function registeredOutcome(
+  before: EntryDraft,
+  after: EntryDraft,
+  variantId: string
+): RegisteredOutcome {
+  if (before.uncertain) return "locked"
+  if (before.items.some((item) => item.variant.id === variantId))
+    return "present"
+  return after.items.some((item) => item.variant.id === variantId)
+    ? "added"
+    : "full"
+}
+
 /**
- * Brings a product registered from the entry into the entry saved on this
- * device (`addRegisteredVariant`): the entry screen isn't open while the
- * product form is, and reads the draft back when it opens. Run before
- * going back to it; running it twice changes nothing the second time.
+ * Brings a registered product into the entry saved on this device
+ * (`addRegisteredVariant`): the entry screen isn't open meanwhile, and
+ * reads the draft back when it opens. Run before going back to it;
+ * running it twice changes nothing the second time. Says what it did.
  *
- * @example addRegisteredToSavedEntry(deviceStorage(), user.user_id, kaiak, "7891000315507")
+ * @example addRegisteredToSavedEntry(deviceStorage(), user.user_id, kaiak, "7891000315507") // "added"
  */
 export function addRegisteredToSavedEntry(
   storage: KeyValueStorage,
   userId: string,
   variant: VariantRef,
-  code: string | null
-): void {
+  code: string | null,
+  values?: RegisteredLineValues
+): RegisteredOutcome {
   const draft = loadEntryDraft(storage, userId)
-  const line = { id: randomUuid(), cost: lastCost(storage, userId, variant.id) }
+  const line = {
+    id: randomUuid(),
+    cost: lastCost(storage, userId, variant.id),
+    values,
+  }
   const next = addRegisteredVariant(draft, variant, code, line)
   if (next !== draft) saveEntryDraft(storage, userId, next)
+  return registeredOutcome(draft, next, variant.id)
 }

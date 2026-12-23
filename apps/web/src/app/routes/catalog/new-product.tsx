@@ -5,7 +5,7 @@ import { ProductFormScreen } from "@/features/catalog/components/product-form-sc
 import { PERMISSIONS, RequirePermission } from "@/lib/authorization"
 import { isValidGtin } from "@/utils/gtin"
 
-import { useReturnToEntry } from "./return-to-entry"
+import { useEntryToastAction, useReturnToEntry } from "./return-to-entry"
 
 const ENTRY_BACK = { to: paths.stock.newEntry.getHref(), label: "Dar entrada" }
 
@@ -20,9 +20,20 @@ function NewProductForEntry({ code }: { code: string | null }) {
   )
 }
 
+/** From the Produtos tab: the saved toast offers "Dar entrada". */
+function NewProductFromCatalog({ code }: { code: string | null }) {
+  return (
+    <ProductFormScreen
+      barcode={code ?? undefined}
+      savedAction={useEntryToastAction()}
+    />
+  )
+}
+
 // `?codigo=` comes from scanning a code no product has yet ("Cadastrar
 // produto" on the list or the entry): it prefills the barcode when it's a
-// valid GTIN. `?voltar=entrada`: started from "Dar entrada".
+// valid GTIN. `?voltar=entrada`: started from "Dar entrada" (the full form,
+// "Abrir cadastro completo" on "Produto novo").
 export default function NewProductRoute() {
   const [params] = useSearchParams()
   const raw = params.get("codigo") ?? ""
@@ -33,7 +44,7 @@ export default function NewProductRoute() {
       {forEntry ? (
         <NewProductForEntry code={code} />
       ) : (
-        <ProductFormScreen barcode={code ?? undefined} />
+        <NewProductFromCatalog code={code} />
       )}
     </RequirePermission>
   )

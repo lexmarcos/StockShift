@@ -9,7 +9,7 @@ import { PendingButton } from "@/components/overlay-task/overlay-buttons"
 import { FieldGroup } from "@/components/ui/field"
 import { useUnsavedChanges } from "@/components/unsaved-changes/use-unsaved-changes"
 import { paths } from "@/config/paths"
-import { useShowToast } from "@/lib/toasts"
+import { useShowToast, type NoticeAction } from "@/lib/toasts"
 import type { Product } from "@/types/api"
 
 import { usePhotoReading } from "../hooks/use-photo-reading"
@@ -40,6 +40,11 @@ type ProductFormScreenProps = {
   onSaved?: (productId: string) => Promise<void> | void
   /** The way back, when another screen started the registration. */
   back?: { to: string; label: string }
+  /**
+   * A button for the "Produto cadastrado" toast (a new product only), e.g.
+   * "Dar entrada", composed in by the route; undefined = none.
+   */
+  savedAction?: (productId: string) => NoticeAction | undefined
 }
 
 /** The photos, and whether she added, removed or moved any. */
@@ -91,6 +96,7 @@ export function ProductFormScreen({
   barcode,
   onSaved,
   back,
+  savedAction,
 }: ProductFormScreenProps) {
   const formId = useId()
   const navigate = useNavigate()
@@ -118,9 +124,11 @@ export function ProductFormScreen({
     const id = await save()
     if (!id) return
     allowLeaving()
+    const action = product ? undefined : savedAction?.(id)
     notify({
       tone: "success",
       title: product ? "Alterações salvas" : "Produto cadastrado",
+      ...(action && { action }),
     })
     if (onSaved) return onSaved(id)
     void navigate(paths.catalog.product.getHref(id))

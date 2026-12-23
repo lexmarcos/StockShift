@@ -28,6 +28,7 @@ import { useCurrentStore } from "@/lib/current-store"
 import { EXPIRING_SOON_DAYS } from "@/utils/expiry"
 
 import type { CatalogLookup } from "../catalog-lookup"
+import { START_SCANNING_STATE } from "../utils/entry-scan-state"
 import { NoStores } from "./no-stores"
 import { ReadLabelButton } from "./read-label-button"
 import { StockList } from "./stock-list"
@@ -104,10 +105,12 @@ function SearchBox(props: { value: string; onSearch: (text: string) => void }) {
   )
 }
 
+/** Opens the entry with its scanner when the entry is empty. */
 function NewEntryLink() {
   return (
     <Link
       to={paths.stock.newEntry.getHref()}
+      state={START_SCANNING_STATE}
       className={buttonVariants({ size: "lg" })}
     >
       <HugeiconsIcon

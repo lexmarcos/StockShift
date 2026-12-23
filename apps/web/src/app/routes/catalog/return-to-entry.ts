@@ -3,9 +3,14 @@ import { useNavigate } from "react-router"
 
 import { paths } from "@/config/paths"
 import { getProductQueryOptions } from "@/features/catalog/api/get-product"
+import {
+  useCanReceiveStock,
+  useOpenEntryWith,
+} from "@/features/inventory/hooks/use-open-entry"
 import { addRegisteredToSavedEntry } from "@/features/inventory/utils/entry-missed-codes"
 import { useUser } from "@/lib/auth"
 import { deviceStorage } from "@/lib/device-storage"
+import type { NoticeAction } from "@/lib/toasts"
 import type { Product, Variant } from "@/types/api"
 import { gtin14, normalizeBarcode } from "@/utils/gtin"
 
@@ -70,4 +75,33 @@ export function useReturnToEntry(
     }
     await navigate(paths.stock.newEntry.getHref(), { replace: true })
   }
+}
+
+/**
+ * "Dar entrada" on the "Produto cadastrado" toast of the Produtos tab, for
+ * who receives stock (`useCanReceiveStock`), else undefined: the new
+ * product's only active variation goes into the entry (one unit, once);
+ * with several, the entry opens as it is and she picks there. A product
+ * that can't be read opens the entry as it is too.
+ *
+ * @example <ProductFormScreen savedAction={useEntryToastAction()} />
+ */
+export function useEntryToastAction():
+  | ((productId: string) => NoticeAction)
+  | undefined {
+  const canReceive = useCanReceiveStock()
+  const openEntryWith = useOpenEntryWith()
+  const queryClient = useQueryClient()
+  if (!canReceive) return undefined
+  const open = async (productId: string) => {
+    const product = await queryClient
+      .fetchQuery(getProductQueryOptions(productId))
+      .catch(() => null)
+    const variant = product && registeredVariant(product, null)
+    openEntryWith(product && variant ? variantRef(variant, product) : null)
+  }
+  return (productId) => ({
+    label: "Dar entrada",
+    onAction: () => void open(productId),
+  })
 }
