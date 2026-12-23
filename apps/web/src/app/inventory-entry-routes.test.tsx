@@ -131,7 +131,10 @@ describe("Dar entrada", () => {
     expect(within(missed).getByText(BARCODE.unknown)).toBeVisible()
     expect(
       within(missed).getByRole("link", { name: "Cadastrar produto" })
-    ).toHaveAttribute("href", `/produtos/novo?codigo=${BARCODE.unknown}`)
+    ).toHaveAttribute(
+      "href",
+      `/produtos/novo?codigo=${BARCODE.unknown}&voltar=entrada`
+    )
     expect(screen.getByRole("article", { name: "Kaiak · 25 ml" })).toBeVisible()
   })
 

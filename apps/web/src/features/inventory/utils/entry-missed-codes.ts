@@ -1,13 +1,18 @@
+import type { KeyValueStorage } from "@/lib/device-storage"
 import type { VariantRef } from "@/types/api"
 import { gtin14 } from "@/utils/gtin"
+import { randomUuid } from "@/utils/random-uuid"
 
 import {
   addUnits,
   entryIsFullFor,
+  loadEntryDraft,
   MAX_MISSED_CODES,
+  saveEntryDraft,
   type EntryDraft,
   type MissedCode,
 } from "./entry-draft"
+import { lastCost } from "./last-costs"
 
 // Codes the entry's scanner read that didn't become lines: kept in the
 // draft (so a reload, or the trip to register the product, keeps them)
@@ -110,4 +115,24 @@ export function addRegisteredVariant(
     return addFoundCode(draft, variant, code, 0, line)
   if (draft.items.some((item) => item.variant.id === variant.id)) return draft
   return addUnits(draft, variant, 1, line)
+}
+
+/**
+ * Brings a product registered from the entry into the entry saved on this
+ * device (`addRegisteredVariant`): the entry screen isn't open while the
+ * product form is, and reads the draft back when it opens. Run before
+ * going back to it; running it twice changes nothing the second time.
+ *
+ * @example addRegisteredToSavedEntry(deviceStorage(), user.user_id, kaiak, "7891000315507")
+ */
+export function addRegisteredToSavedEntry(
+  storage: KeyValueStorage,
+  userId: string,
+  variant: VariantRef,
+  code: string | null
+): void {
+  const draft = loadEntryDraft(storage, userId)
+  const line = { id: randomUuid(), cost: lastCost(storage, userId, variant.id) }
+  const next = addRegisteredVariant(draft, variant, code, line)
+  if (next !== draft) saveEntryDraft(storage, userId, next)
 }

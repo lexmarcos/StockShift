@@ -12,7 +12,12 @@ import type { NamedRef, Variant } from "@/types/api"
 
 const SEARCH_RESULTS = 20
 
-function variantRef(
+/**
+ * A catalog variant as the inventory screens name it.
+ *
+ * @example variantRef(product.variants[0], product) // { id, label, product: { id, name, brand } }
+ */
+export function variantRef(
   variant: Variant,
   product: { id: string; name: string; brand?: NamedRef | null }
 ): VariantRef {
@@ -29,7 +34,8 @@ function variantRef(
 
 /**
  * The catalog as the inventory screens need it; `canManageCatalog` decides
- * whether an unknown barcode offers "Cadastrar produto".
+ * whether an unknown barcode offers "Cadastrar produto" (which comes back
+ * to the entry once saved, see `return-to-entry.ts`).
  *
  * @example <EntryScreen catalog={catalogLookup(canManage)} />
  */
@@ -55,6 +61,10 @@ export function catalogLookup(canManageCatalog: boolean): CatalogLookup {
     },
     canRegister: canManageCatalog,
     newProductHref: (code) =>
-      canManageCatalog ? paths.catalog.newProduct.getHref(code) : null,
+      canManageCatalog
+        ? paths.catalog.newProduct.getHref(code ?? undefined, {
+            forEntry: true,
+          })
+        : null,
   }
 }

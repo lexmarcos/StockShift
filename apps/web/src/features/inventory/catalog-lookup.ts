@@ -23,6 +23,10 @@ export type CatalogLookup = {
   productVariants: (productId: string) => Promise<VariantRef[]>
   /** Whether she can register products (`catalog.manage`). */
   canRegister: boolean
-  /** Where to register a product with `code`; null without `catalog.manage`. */
-  newProductHref: (code: string) => string | null
+  /**
+   * Where to register a product (with `code` as its barcode, when there is
+   * one); saving comes back to the entry with it as a line. Null without
+   * `catalog.manage`.
+   */
+  newProductHref: (code: string | null) => string | null
 }

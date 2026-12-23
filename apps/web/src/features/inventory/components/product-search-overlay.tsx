@@ -2,11 +2,12 @@ import { Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQuery } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
+import { Link } from "react-router"
 
 import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
 import type { OverlayTaskProps } from "@/components/overlay-task/overlay-task"
 import { ResponsiveOverlay } from "@/components/responsive-overlay/responsive-overlay"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   InputGroup,
   InputGroupAddon,
@@ -14,11 +15,28 @@ import {
 } from "@/components/ui/input-group"
 import { useDebounced } from "@/hooks/use-debounced"
 import type { VariantRef } from "@/types/api"
+import { isValidGtin, normalizeBarcode } from "@/utils/gtin"
 
 import type { CatalogLookup, ProductChoice } from "../catalog-lookup"
 
 const rowClass =
   "flex min-h-14 w-full flex-col items-start justify-center gap-0.5 px-4 py-3 text-left transition-colors duration-200 ease-fluid outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset active:bg-muted motion-reduce:transition-none"
+
+/** Nothing found: register it (a typed barcode goes along), then back here. */
+function NoProductFound(props: { catalog: CatalogLookup; search: string }) {
+  const code = normalizeBarcode(props.search)
+  const href = props.catalog.newProductHref(isValidGtin(code) ? code : null)
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <p className="text-base">Nenhum produto encontrado.</p>
+      {href && (
+        <Link to={href} className={buttonVariants({ variant: "outline" })}>
+          Cadastrar produto
+        </Link>
+      )}
+    </div>
+  )
+}
 
 function ProductResults(props: {
   catalog: CatalogLookup
@@ -46,7 +64,7 @@ function ProductResults(props: {
       />
     )
   if (results.data.length === 0)
-    return <p className="text-base">Nenhum produto encontrado.</p>
+    return <NoProductFound catalog={props.catalog} search={search} />
   return (
     <ul
       aria-label="Produtos encontrados"

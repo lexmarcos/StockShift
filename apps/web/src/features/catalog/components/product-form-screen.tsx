@@ -32,6 +32,14 @@ type ProductFormScreenProps = {
   product?: Product
   /** A new product's first barcode (a scanned code no product has yet). */
   barcode?: string
+  /**
+   * Where she goes after saving, instead of the product's page (another
+   * screen started the registration and takes her back). Runs after the
+   * unsaved-changes guard let go, so it may navigate.
+   */
+  onSaved?: (productId: string) => Promise<void> | void
+  /** The way back, when another screen started the registration. */
+  back?: { to: string; label: string }
 }
 
 /** The photos, and whether she added, removed or moved any. */
@@ -55,6 +63,12 @@ function usePhotoList(product?: Product): PhotoList & { changed: boolean } {
   }
 }
 
+function formBack(product?: Product): { to: string; label: string } {
+  return product
+    ? { to: paths.catalog.product.getHref(product.id), label: product.name }
+    : { to: paths.catalog.products.getHref(), label: "Produtos" }
+}
+
 function Section(props: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-6">
@@ -75,6 +89,8 @@ function Section(props: { title: string; children: React.ReactNode }) {
 export function ProductFormScreen({
   product,
   barcode,
+  onSaved,
+  back,
 }: ProductFormScreenProps) {
   const formId = useId()
   const navigate = useNavigate()
@@ -106,24 +122,18 @@ export function ProductFormScreen({
       tone: "success",
       title: product ? "Alterações salvas" : "Produto cadastrado",
     })
+    if (onSaved) return onSaved(id)
     void navigate(paths.catalog.product.getHref(id))
   }
   const rootError = form.formState.errors.root?.message
   return (
     <Page
       title={product ? "Editar produto" : "Novo produto"}
-      back={
-        product
-          ? {
-              to: paths.catalog.product.getHref(product.id),
-              label: product.name,
-            }
-          : { to: paths.catalog.products.getHref(), label: "Produtos" }
-      }
+      back={back ?? formBack(product)}
       primaryAction={
         <PendingButton
           form={formId}
-          pending={saving}
+          pending={saving || form.formState.isSubmitting}
           label="Salvar produto"
           pendingLabel={progress ?? "Salvando produto"}
         />
