@@ -185,6 +185,7 @@ async fn renames_and_role_changes_apply_on_the_next_request(pool: PgPool) {
             "costs.view",
             "sales.cancel",
             "sales.create",
+            "settings.manage",
             "stock.manage",
             "stores.manage",
             "users.manage"
@@ -241,6 +242,7 @@ async fn managers_cannot_disable_demote_or_reset_themselves(pool: PgPool) {
             "roles.manage",
             "sales.cancel",
             "sales.create",
+            "settings.manage",
             "stock.manage",
             "stores.manage",
             "users.manage"

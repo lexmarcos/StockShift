@@ -57,4 +57,5 @@ permission_catalog! {
     SalesCreate => "sales.create",
     SalesCancel => "sales.cancel",
     CostsView => "costs.view",
+    SettingsManage => "settings.manage",
 }

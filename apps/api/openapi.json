@@ -2698,6 +2698,92 @@
         }
       }
     },
+    "/company/settings": {
+      "get": {
+        "tags": [
+          "company"
+        ],
+        "summary": "The company's settings; defaults for a company that never changed them.",
+        "operationId": "show_company_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanySettingsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "company"
+        ],
+        "summary": "Changes the company's settings for everyone in it.",
+        "operationId": "update_company_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCompanySettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanySettingsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing settings.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "units_per_roll_label other than 1 or 2",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/customers": {
       "get": {
         "tags": [
@@ -7789,6 +7875,22 @@
           }
         }
       },
+      "CompanySettingsView": {
+        "type": "object",
+        "required": [
+          "units_per_roll_label"
+        ],
+        "properties": {
+          "units_per_roll_label": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Units one label of the label printer's roll carries: 1 (code, product\nand expiry) or 2 (two halves, code and expiry each, cut apart).",
+            "example": 1,
+            "maximum": 2,
+            "minimum": 1
+          }
+        }
+      },
       "CompleteTransferRequest": {
         "type": "object",
         "properties": {
@@ -11398,6 +11500,22 @@
           "customer_archived",
           "refused"
         ]
+      },
+      "UpdateCompanySettingsRequest": {
+        "type": "object",
+        "properties": {
+          "units_per_roll_label": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "1 or 2; absent keeps the current value.",
+            "example": 2,
+            "maximum": 2,
+            "minimum": 1
+          }
+        }
       },
       "UpdateCustomerRequest": {
         "type": "object",

@@ -3,6 +3,7 @@
 mod change_password;
 pub(crate) mod manage;
 pub(crate) mod roles;
+pub(crate) mod settings;
 pub(crate) mod users;
 pub(crate) mod views;
 

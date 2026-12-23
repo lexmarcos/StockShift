@@ -5,6 +5,10 @@
 
 use std::fmt;
 
+mod settings;
+
+pub use settings::{SettingsRuleError, UnitsPerRollLabel};
+
 pub const MAX_EMAIL_CHARS: usize = 254;
 pub const MAX_NAME_CHARS: usize = 100;
 

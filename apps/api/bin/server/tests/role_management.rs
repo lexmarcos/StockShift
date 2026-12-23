@@ -73,6 +73,7 @@ async fn a_company_starts_with_four_default_roles(pool: PgPool) {
                     "roles.manage",
                     "sales.cancel",
                     "sales.create",
+                    "settings.manage",
                     "stock.manage",
                     "stores.manage",
                     "users.manage"
@@ -86,6 +87,7 @@ async fn a_company_starts_with_four_default_roles(pool: PgPool) {
                     "costs.view",
                     "sales.cancel",
                     "sales.create",
+                    "settings.manage",
                     "stock.manage",
                     "stores.manage",
                     "users.manage"
@@ -118,6 +120,7 @@ async fn the_catalog_lists_every_permission(pool: PgPool) {
             "roles.manage",
             "sales.cancel",
             "sales.create",
+            "settings.manage",
             "stock.manage",
             "stores.manage",
             "users.manage"

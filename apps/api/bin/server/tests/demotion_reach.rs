@@ -43,13 +43,15 @@ fn assert_status(reply: &Reply, expected: StatusCode, what: &str) {
 }
 
 /// The default manager role's permissions (catalog.manage joined in 0009,
-/// stock.manage and stores.manage in 0012, costs.view and sales.* in 0019).
+/// stock.manage and stores.manage in 0012, costs.view and sales.* in 0019,
+/// settings.manage in 0029).
 fn manager_permissions() -> Value {
     json!([
         "catalog.manage",
         "costs.view",
         "sales.cancel",
         "sales.create",
+        "settings.manage",
         "stock.manage",
         "stores.manage",
         "users.manage"
@@ -124,14 +126,15 @@ async fn users_strictly_below_are_still_demoted_promoted_and_reset(pool: PgPool)
     let seller = system_role(&app, &ana, "seller").await;
     // The whole catalog, so Admin stays strictly above the manager role
     // (catalog.manage + users.manage since 0009, + stock.manage and
-    // stores.manage since 0012, + costs.view and sales.* since 0019) and may
-    // edit it.
+    // stores.manage since 0012, + costs.view and sales.* since 0019,
+    // + settings.manage since 0029) and may edit it.
     let everything = json!([
         "catalog.manage",
         "costs.view",
         "roles.manage",
         "sales.cancel",
         "sales.create",
+        "settings.manage",
         "stock.manage",
         "stores.manage",
         "users.manage"

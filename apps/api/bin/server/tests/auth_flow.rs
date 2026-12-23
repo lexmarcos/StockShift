@@ -44,6 +44,7 @@ async fn signup_creates_the_company_and_logs_the_owner_in(pool: PgPool) {
             "roles.manage",
             "sales.cancel",
             "sales.create",
+            "settings.manage",
             "stock.manage",
             "stores.manage",
             "users.manage"

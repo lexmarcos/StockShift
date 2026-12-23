@@ -156,6 +156,15 @@ write 204 /auth/password "$MEMBER_JAR" \
 [[ "$(me_status "$MEMBER_JAR")" == 200 && "$(must_change "$MEMBER_JAR")" == false ]] \
   || fail "the member's session did not survive the forced change"
 echo "ok   member replaced the temporary password and kept the session"
+# --- company settings: everyone reads them, settings.manage changes them ---
+[[ "$(api GET 200 /company/settings "$MEMBER_JAR" | jq -r .units_per_roll_label)" == 1 ]] \
+  || fail "a new company does not print 1 unit per roll label"
+api PATCH 403 /company/settings "$MEMBER_JAR" '{"units_per_roll_label":2}' >/dev/null
+api PATCH 422 /company/settings "$SIGNUP_JAR" '{"units_per_roll_label":3}' >/dev/null
+api PATCH 200 /company/settings "$SIGNUP_JAR" '{"units_per_roll_label":2}' >/dev/null
+[[ "$(api GET 200 /company/settings "$MEMBER_JAR" | jq -r .units_per_roll_label)" == 2 ]] \
+  || fail "the owner's choice of 2 per roll label did not reach the seller"
+echo "ok   company settings: a seller reads them, only the owner changes them"
 api POST 204 "/users/$MEMBER_ID/disable" "$SIGNUP_JAR" >/dev/null
 [[ "$(me_status "$MEMBER_JAR")" == 401 ]] || fail "a disabled member's session still works"
 echo "ok   disabled member's session answers 401"
