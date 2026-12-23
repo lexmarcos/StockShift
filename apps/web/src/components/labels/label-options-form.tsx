@@ -1,6 +1,7 @@
 import { useId, useMemo } from "react"
 
 import { ResponsiveSelect } from "@/components/responsive-select/responsive-select"
+import { Button } from "@/components/ui/button"
 import {
   Field,
   FieldDescription,
@@ -17,7 +18,9 @@ import {
   pageCount,
 } from "./label-layouts"
 import { LabelPreview } from "./label-preview"
-import { firstSheetOnly, labelCount, planSheets } from "./sheet-plan"
+import { previewPage } from "./preview-page"
+import { rollLabels, unitsOnLabels } from "./roll-pairs"
+import { labelCount, type SheetRequest } from "./sheet-plan"
 import type { EncoderState, LabelOptions } from "./use-label-options"
 
 const LAYOUT_OPTIONS = offeredLayouts().map((layout) => ({
@@ -75,12 +78,53 @@ function LayoutField({ options }: { options: LabelOptions }) {
           if (value && isLabelLayoutId(value)) options.setLayoutId(value)
         }}
       />
-      <FieldDescription>
-        {options.layout.roll
-          ? "Uma etiqueta por unidade, direto no rolo da etiquetadora."
-          : "Imprima em tamanho real (100%), sem “Ajustar à página”."}
-      </FieldDescription>
+      <LayoutNote options={options} />
     </Field>
+  )
+}
+
+const WHERE_TO_CHANGE = "Alterar em Conta › Configurações."
+
+/** What the chosen layout prints, and for a roll with halves, in which format. */
+function LayoutNote({ options }: { options: LabelOptions }) {
+  const { layout, rollSetting } = options
+  if (!layout.roll) {
+    return (
+      <FieldDescription>
+        Imprima em tamanho real (100%), sem “Ajustar à página”.
+      </FieldDescription>
+    )
+  }
+  const one = "Uma etiqueta por unidade, direto no rolo da etiquetadora."
+  if (!layout.halves) return <FieldDescription>{one}</FieldDescription>
+  switch (rollSetting.status) {
+    case "loading":
+      return (
+        <FieldDescription>Carregando o formato das etiquetas…</FieldDescription>
+      )
+    case "failed":
+      return <SettingFailed retry={rollSetting.retry} />
+    default:
+      return (
+        <FieldDescription>
+          {options.twoPerLabel ? "2 por etiqueta · cortar ao meio." : one}
+          {rollSetting.canChange ? ` ${WHERE_TO_CHANGE}` : ""}
+        </FieldDescription>
+      )
+  }
+}
+
+function SettingFailed({ retry }: { retry: () => void }) {
+  return (
+    <>
+      <FieldError>
+        Não deu para saber o formato das etiquetas da empresa. Confira a
+        internet e tente de novo.
+      </FieldError>
+      <Button size="lg" variant="outline" onClick={retry}>
+        Tentar de novo
+      </Button>
+    </>
   )
 }
 
@@ -121,10 +165,7 @@ function FirstSheet({
   const { request } = options
   const encode = encoder.status === "ready" ? encoder.encode : null
   const page = useMemo(
-    () =>
-      request && encode
-        ? planSheets(firstSheetOnly(request), encode)[0]
-        : undefined,
+    () => (request && encode ? previewPage(request, encode) : undefined),
     [request, encode]
   )
   if (encoder.status === "failed") {
@@ -135,12 +176,8 @@ function FirstSheet({
     )
   }
   if (!request) return null
-  const total = labelCount(request)
-  const sheets = pageCount(request.layout, total, request.skip)
   const roll = request.layout.roll !== undefined
-  const summary = roll
-    ? `${plural(total, "etiqueta", "etiquetas")} no rolo`
-    : `${plural(total, "etiqueta", "etiquetas")} em ${plural(sheets, "folha", "folhas")}`
+  const summary = previewSummary(request, options.twoPerLabel)
   const first = roll ? "da primeira etiqueta" : "da primeira folha"
   return (
     <section className="flex flex-col gap-2" aria-label="Prévia">
@@ -159,4 +196,17 @@ function FirstSheet({
       )}
     </section>
   )
+}
+
+/** "6 etiquetas em 1 folha", "3 etiquetas no rolo", or with halves "3 etiquetas no rolo (5 unidades, 2 por etiqueta)". */
+function previewSummary(request: SheetRequest, twoPerLabel: boolean): string {
+  const units = labelCount(request)
+  if (!request.layout.roll) {
+    const sheets = pageCount(request.layout, units, request.skip)
+    return `${plural(units, "etiqueta", "etiquetas")} em ${plural(sheets, "folha", "folhas")}`
+  }
+  if (!twoPerLabel) return `${plural(units, "etiqueta", "etiquetas")} no rolo`
+  const labels = rollLabels(request)
+  const counted = unitsOnLabels(labels, labels.length)
+  return `${plural(labels.length, "etiqueta", "etiquetas")} no rolo (${plural(counted, "unidade", "unidades")}, 2 por etiqueta)`
 }

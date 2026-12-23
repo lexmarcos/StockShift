@@ -14,11 +14,16 @@ import {
   qrPlacement,
   type PrintableLabel,
 } from "@/components/labels/label-design"
+import { hasHalves } from "@/components/labels/label-halves"
 import {
   LABEL_LAYOUTS,
   type LabelLayout,
 } from "@/components/labels/label-layouts"
-import { rollLabelRenderer } from "@/components/labels/roll-labels"
+import {
+  rollLabelRenderer,
+  rollPairRenderer,
+} from "@/components/labels/roll-labels"
+import type { LabelBitmap } from "@/components/labels/roll-raster"
 import { planSheets } from "@/components/labels/sheet-plan"
 import { withCheckCharacter } from "@/components/labels/unit-code"
 import {
@@ -243,4 +248,63 @@ describe("Niimbot 12 × 40 mm roll bitmap read back", () => {
       expect(found.map((result) => result.value)).toEqual([`SS1:${code}`])
     }
   )
+})
+
+/** The codes zxing reads in a roll bitmap, sorted. */
+async function readBitmap(bitmap: LabelBitmap): Promise<string[]> {
+  const image = await bitmapPng(bitmap, 203)
+  const found = await decoder.detect(new Blob([image], { type: "image/png" }))
+  return found.map((result) => result.value).toSorted()
+}
+
+// "2 por etiqueta": she cuts each label in half with scissors, maybe 1 mm
+// off the guide, and sticks each half on a bottle that may be dark. Each
+// half must read its own code and nothing else; an uncut label reads both
+// (which is why the overlay says to cut first).
+describe("Niimbot 2 per label: each half read back after the cut", () => {
+  const layout = LABEL_LAYOUTS["niimbot-d110-12x40"]
+  if (!hasHalves(layout)) throw new Error("the Niimbot roll lost its halves")
+  const [left, right] = labels(2)
+  if (!left || !right) throw new Error("labels(2) is short")
+  const bitmap = rollPairRenderer(
+    layout,
+    203,
+    encodeQr,
+    new BoxTextInk().paint
+  )({ left, right })
+  /** Black around the piece: a dark bottle behind a half label. */
+  const PAD = 24
+
+  /** Columns `from`..`to` of the label on a black field. */
+  function piece(from: number, to: number): LabelBitmap {
+    const width = to - from + 2 * PAD
+    const height = bitmap.height + 2 * PAD
+    const bits = new Uint8Array(width * height).fill(1)
+    for (let y = 0; y < bitmap.height; y += 1) {
+      bits.set(
+        bitmap.bits.subarray(y * bitmap.width + from, y * bitmap.width + to),
+        (y + PAD) * width + PAD
+      )
+    }
+    return { width, height, bits }
+  }
+
+  // 8 dots per mm: the guide is at 160 (20 mm).
+  it.each([19, 20, 21])(
+    "cut at %i mm, each half reads only its own code",
+    async (mm) => {
+      const cut = mm * 8
+
+      expect(await readBitmap(piece(0, cut))).toEqual([`SS1:${left.code}`])
+      expect(await readBitmap(piece(cut, bitmap.width))).toEqual([
+        `SS1:${right.code}`,
+      ])
+    }
+  )
+
+  it("an uncut label reads both codes", async () => {
+    expect(await readBitmap(piece(0, bitmap.width))).toEqual(
+      [`SS1:${left.code}`, `SS1:${right.code}`].toSorted()
+    )
+  })
 })

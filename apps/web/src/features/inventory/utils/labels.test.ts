@@ -43,7 +43,7 @@ const ENTRY: Entry = {
 }
 
 describe("entryLabels", () => {
-  it("makes one label per unit, in the entry's order", () => {
+  it("makes one label per unit, in the entry's order, grouped by line", () => {
     expect(entryLabels(ENTRY)).toEqual([
       {
         code: "7K3QX9M",
@@ -51,6 +51,7 @@ describe("entryLabels", () => {
         variantLabel: "25 ml",
         lotCode: "KA77",
         expiresOn: "2027-03-31",
+        pairGroup: "line-0",
       },
       {
         code: "A2B3C4D",
@@ -58,6 +59,7 @@ describe("entryLabels", () => {
         variantLabel: "25 ml",
         lotCode: "KA77",
         expiresOn: "2027-03-31",
+        pairGroup: "line-0",
       },
       {
         code: "ZZZZZZZ",
@@ -65,6 +67,7 @@ describe("entryLabels", () => {
         variantLabel: null,
         lotCode: null,
         expiresOn: null,
+        pairGroup: "line-1",
       },
     ])
   })

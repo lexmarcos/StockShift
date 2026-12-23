@@ -17,6 +17,7 @@ import { formatBrl } from "@/utils/money"
 import { unitCount, variantTitle } from "@/utils/variant-words"
 
 import { useEntry } from "../api/get-entry"
+import { useRollLabelSetting } from "../hooks/use-roll-label-setting"
 import { inventoryErrorMessage } from "../utils/describe-inventory-error"
 import { draftUnitCount } from "../utils/entry-draft"
 import { entryLabels, labelsFileName } from "../utils/labels"
@@ -112,6 +113,7 @@ function EntryContent({
     printNow && all.labels.length > 0 ? all : null
   )
   const perLine = entry.items.length > 1
+  const rollSetting = useRollLabelSetting()
   return (
     <Page
       title="Entrada"
@@ -168,6 +170,7 @@ function EntryContent({
           {...overlay}
           labels={task.labels}
           fileName={task.fileName}
+          rollSetting={rollSetting}
         />
       )}
     </Page>

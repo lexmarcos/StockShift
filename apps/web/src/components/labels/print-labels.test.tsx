@@ -17,6 +17,7 @@ import {
 import { FakeMediaQueries } from "@/testing/fake-media-queries"
 import { FakePdfDelivery } from "@/testing/fake-pdf-delivery"
 import { preloadLabelChunks } from "@/testing/preload-label-chunks"
+import { ONE_PER_LABEL } from "@/testing/roll-label-settings"
 
 beforeAll(preloadLabelChunks)
 
@@ -60,6 +61,7 @@ function renderPrint(
       fileName="etiquetas-teste"
       delivery={delivery}
       engine={options.engine ?? LABEL_ENGINE}
+      rollSetting={ONE_PER_LABEL}
     />
   )
   return { user, delivery }

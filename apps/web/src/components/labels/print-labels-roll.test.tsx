@@ -20,6 +20,7 @@ import {
 import { FakeMediaQueries } from "@/testing/fake-media-queries"
 import { FakePdfDelivery } from "@/testing/fake-pdf-delivery"
 import { preloadLabelChunks } from "@/testing/preload-label-chunks"
+import { ONE_PER_LABEL } from "@/testing/roll-label-settings"
 
 beforeAll(preloadLabelChunks)
 
@@ -50,6 +51,7 @@ async function openOnRoll(roll: RollServices, copies = 1) {
       fileName="etiquetas-entrada-12"
       delivery={new FakePdfDelivery()}
       roll={roll}
+      rollSetting={ONE_PER_LABEL}
     />
   )
   await user.click(screen.getByRole("button", { name: "Imprimir etiquetas" }))

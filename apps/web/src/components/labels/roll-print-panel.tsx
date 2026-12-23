@@ -2,12 +2,14 @@ import { Button } from "@/components/ui/button"
 import { FieldError } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 
+import type { LabelPair } from "./label-halves"
 import {
   failureMessage,
   printerDetails,
   printerSummary,
   refusalMessage,
 } from "./printer-messages"
+import { pairUnitsOf } from "./roll-pairs"
 import { groupUnitCode } from "./unit-code"
 import type { RollPrinting, RollPrintState } from "./use-roll-printing"
 
@@ -17,9 +19,23 @@ import type { RollPrinting, RollPrintState } from "./use-roll-printing"
 
 const COUNT = new Intl.NumberFormat("pt-BR")
 
+/** Halves stuck on uncut would scan as two units at a sale. */
+export const CUT_HINT = "Corte cada etiqueta na linha tracejada antes de colar."
+
 /** "5ª": labels are counted from 1 for her. */
 function ordinal(index: number): string {
   return `${COUNT.format(index + 1)}ª`
+}
+
+function plural(count: number, one: string, many: string): string {
+  return `${COUNT.format(count)} ${count === 1 ? one : many}`
+}
+
+/** "9WE N5C2 + B6M XKD3": the codes on one label, left first. */
+function pairCodes(pair: LabelPair): string {
+  return pairUnitsOf(pair)
+    .map((label) => groupUnitCode(label.code).join(" "))
+    .join(" + ")
 }
 
 /** States that show the options form (with their note under it). */
@@ -77,24 +93,11 @@ function StatusLines({
       return (
         <>
           <p>Conectada: {printerSummary(state.identity)}.</p>
-          <Waiting
-            text={`Imprimindo ${COUNT.format(Math.min(state.done + 1, state.total))} de ${COUNT.format(state.total)}`}
-          />
+          <Waiting text={printingText(printing, state)} />
         </>
       )
     case "finished":
-      return (
-        <>
-          <p>
-            {state.total === 1
-              ? "1 etiqueta impressa."
-              : `${COUNT.format(state.total)} etiquetas impressas.`}
-          </p>
-          <p className="text-muted-foreground">
-            Teste uma etiqueta com o leitor antes de colar todas.
-          </p>
-        </>
-      )
+      return <Finished printing={printing} state={state} />
     case "stopped":
       return <Stopped printing={printing} state={state} />
     case "refused":
@@ -121,6 +124,61 @@ function Waiting({ text }: { text: string }) {
   )
 }
 
+/** "Imprimindo 3 de 6", with halves "Imprimindo 3 de 5 etiquetas (10 unidades)". */
+function printingText(
+  printing: RollPrinting,
+  state: Extract<RollPrintState, { step: "printing" }>
+): string {
+  const at = `${COUNT.format(Math.min(state.done + 1, state.total))} de ${COUNT.format(state.total)}`
+  if (!state.halves) return `Imprimindo ${at}`
+  return `Imprimindo ${at} etiquetas (${plural(printing.unitsOn(state.total), "unidade", "unidades")})`
+}
+
+function Finished({
+  printing,
+  state,
+}: {
+  printing: RollPrinting
+  state: Extract<RollPrintState, { step: "finished" }>
+}) {
+  const { total, halves } = state
+  const labels =
+    total === 1
+      ? "1 etiqueta impressa"
+      : `${COUNT.format(total)} etiquetas impressas`
+  const units = plural(printing.unitsOn(total), "unidade", "unidades")
+  return (
+    <>
+      <p>{halves ? `${labels} (${units}).` : `${labels}.`}</p>
+      {halves && <p className="font-medium">{CUT_HINT}</p>}
+      <p className="text-muted-foreground">
+        Teste uma etiqueta com o leitor antes de colar todas.
+      </p>
+    </>
+  )
+}
+
+/**
+ * "4 de 12 impressas. A próxima é a 5ª: ABC DEFX (Kaiak)." or, with halves,
+ * "3 de 5 etiquetas (6 de 10 unidades) impressas. A próxima é a 4ª: 9WE N5C2 + B6M XKD3."
+ */
+function stoppedText(
+  printing: RollPrinting,
+  state: Extract<RollPrintState, { step: "stopped" }>
+): string {
+  const next = printing.labelAt(state.done)
+  const which = `A próxima é a ${ordinal(state.done)}`
+  if (!state.halves) {
+    const named = next
+      ? `: ${groupUnitCode(next.left.code).join(" ")} (${next.left.productName})`
+      : ""
+    return `${COUNT.format(state.done)} de ${COUNT.format(state.total)} impressas. ${which}${named}.`
+  }
+  const units = `${COUNT.format(printing.unitsOn(state.done))} de ${plural(printing.unitsOn(state.total), "unidade", "unidades")}`
+  const named = next ? `: ${pairCodes(next)}` : ""
+  return `${COUNT.format(state.done)} de ${plural(state.total, "etiqueta", "etiquetas")} (${units}) impressas. ${which}${named}.`
+}
+
 function Stopped({
   printing,
   state,
@@ -128,18 +186,10 @@ function Stopped({
   printing: RollPrinting
   state: Extract<RollPrintState, { step: "stopped" }>
 }) {
-  const next = printing.labelAt(state.done)
   return (
     <>
       <FieldError>{failureMessage(state.failure)}</FieldError>
-      <p>
-        {COUNT.format(state.done)} de {COUNT.format(state.total)} impressas. A
-        próxima é a {ordinal(state.done)}
-        {next
-          ? `: ${groupUnitCode(next.code).join(" ")} (${next.productName})`
-          : ""}
-        .
-      </p>
+      <p>{stoppedText(printing, state)}</p>
       <p className="text-muted-foreground">
         Se a {ordinal(state.done)} saiu inteira, pule para a seguinte.
       </p>

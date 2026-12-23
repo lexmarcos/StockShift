@@ -22,6 +22,7 @@ import { formatBrl } from "@/utils/money"
 import { variantTitle } from "@/utils/variant-words"
 
 import { useUnit } from "../api/get-unit"
+import { useRollLabelSetting } from "../hooks/use-roll-label-setting"
 import { inventoryErrorMessage } from "../utils/describe-inventory-error"
 import { unitLabel } from "../utils/labels"
 import {
@@ -222,6 +223,7 @@ function UnitContent({ unit }: { unit: UnitDetail }) {
   const store = unit.store
   const inStock = unit.status === "in_stock" && store !== null
   const canWriteOff = hasPermission(user, PERMISSIONS.stockManage) && inStock
+  const rollSetting = useRollLabelSetting()
   const title = variantTitle(unit.variant)
   const transit = unitTransit(unit)
   return (
@@ -275,6 +277,7 @@ function UnitContent({ unit }: { unit: UnitDetail }) {
           {...overlay}
           labels={[unitLabel(unit)]}
           fileName={`etiqueta-${unit.code}`}
+          rollSetting={rollSetting}
         />
       )}
     </Page>

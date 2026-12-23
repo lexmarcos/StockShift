@@ -5,6 +5,7 @@ import { z } from "zod"
 import { saveCurrentStoreId } from "@/lib/current-store"
 import { FakeAuthApi } from "@/testing/fake-auth-api"
 import { FakeCatalogApi } from "@/testing/fake-catalog-api"
+import type { FakeCompanySettingsApi } from "@/testing/fake-company-settings-api"
 import { FakeInventoryApi } from "@/testing/fake-inventory-api"
 import { addDays } from "@/testing/fake-inventory-rules"
 import { renderApp, type Device } from "@/testing/render-app"
@@ -102,6 +103,7 @@ export type InventorySession = ReturnType<typeof inventorySession>
  * Ana already works in `currentStore` (Natal by default) on this device,
  * as after the store picker; `null` = nothing remembered (the picker shows
  * with two stores). A store the session lacks remembers nothing.
+ * `settings`: the company's settings (defaults when absent).
  *
  * @example const app = openInventory("/estoque/entrada", "phone", session, { currentStore: "Janduís" })
  */
@@ -109,7 +111,10 @@ export function openInventory(
   url: string,
   device: Device = "phone",
   session: InventorySession = inventorySession(),
-  { currentStore = "Natal" }: { currentStore?: string | null } = {}
+  {
+    currentStore = "Natal",
+    settings,
+  }: { currentStore?: string | null; settings?: FakeCompanySettingsApi } = {}
 ) {
   rememberCurrentStore(session, currentStore)
   return {
@@ -117,6 +122,7 @@ export function openInventory(
       api: session.auth,
       catalog: session.catalog,
       inventory: session.inventory,
+      settings,
       device,
     }),
     session,

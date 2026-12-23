@@ -13,6 +13,7 @@ import { LabelOptionsForm } from "./label-options-form"
 import type { PdfDelivery } from "./pdf-delivery"
 import { PdfReadyActions, PdfReadyNotes, type ReadyPdf } from "./pdf-ready"
 import { RollBody, RollFooter, useRollFlow } from "./roll-flow"
+import type { RollLabelSetting } from "./roll-label-setting"
 import type { RollServices } from "./roll-services"
 import {
   labelCount,
@@ -28,6 +29,7 @@ export type PrintLabelsOverlayProps = OverlayTaskProps & {
   delivery: PdfDelivery
   engine: LabelEngineLoaders
   roll: RollServices
+  rollSetting: RollLabelSetting
 }
 
 /**
@@ -36,7 +38,7 @@ export type PrintLabelsOverlayProps = OverlayTaskProps & {
  * (`roll-flow.tsx`). Lazy chunk of `PrintLabels`.
  */
 export function PrintLabelsOverlay(props: PrintLabelsOverlayProps) {
-  const options = useLabelOptions(props.labels)
+  const options = useLabelOptions(props.labels, props.rollSetting)
   const encoder = useQrEncoder(props.engine)
   const encode = encoder.status === "ready" ? encoder.encode : null
   const isRoll = options.layout.roll !== undefined
@@ -74,7 +76,7 @@ export function PrintLabelsOverlay(props: PrintLabelsOverlayProps) {
       }
     >
       {isRoll ? (
-        <RollBody flow={flow} form={form} />
+        <RollBody flow={flow} form={form} cutHint={options.twoPerLabel} />
       ) : ready ? (
         <PdfReadyNotes pdf={ready} shareError={generation.shareError} />
       ) : (

@@ -4,18 +4,20 @@ import { companyToday } from "@/utils/expiry"
 
 /**
  * Every unit of an entry as a label for `PrintLabels`, in the entry's order
- * (within a line, the API sorts the codes).
+ * (within a line, the API sorts the codes). `pairGroup` is the line: two
+ * per roll label pairs units of one line only.
  *
- * @example entryLabels(entry) // [{ code: "7K3QX9M", productName: "Kaiak", … }, …]
+ * @example entryLabels(entry) // [{ code: "7K3QX9M", productName: "Kaiak", …, pairGroup: "line-0" }, …]
  */
 export function entryLabels(entry: Pick<Entry, "items">): PrintableLabel[] {
-  return entry.items.flatMap((item) =>
+  return entry.items.flatMap((item, line) =>
     item.unit_codes.map((code) => ({
       code,
       productName: item.variant.product.name,
       variantLabel: item.variant.label ?? null,
       lotCode: item.lot.code ?? null,
       expiresOn: item.lot.expires_on ?? null,
+      pairGroup: `line-${line}`,
     }))
   )
 }

@@ -147,8 +147,8 @@ function inkText(bitmap: LabelBitmap, mask: Uint8Array, clip: MmRect): void {
 
 /**
  * A label's drawing (mm, from its top-left corner) as a 1-bit bitmap.
- * `textClip` (mm) is where text may ink: the text column, so a fallback
- * font's overhang never reaches the QR's quiet zone.
+ * `textClip` (mm) is where text may ink: the text column (or each half's),
+ * so a fallback font's overhang never reaches a QR's quiet zone.
  *
  * @example rasterizeLabel(drawLabel(label, design, size, symbol, { x: 0, y: 0 }), geometry, canvasTextInk, placement.textColumn)
  */
@@ -156,7 +156,7 @@ export function rasterizeLabel(
   ops: readonly DrawOp[],
   geometry: RollGeometry,
   ink: TextInk,
-  textClip: MmRect
+  textClip: MmRect | readonly MmRect[]
 ): LabelBitmap {
   const bitmap = blankBitmap(geometry.width, geometry.height)
   const scale = geometry.dotsPerMm
@@ -170,7 +170,8 @@ export function rasterizeLabel(
   }
   if (texts.length > 0) {
     const mask = ink(texts, { width: bitmap.width, height: bitmap.height })
-    inkText(bitmap, mask, scaled(textClip, scale))
+    const clips = "x" in textClip ? [textClip] : textClip
+    for (const clip of clips) inkText(bitmap, mask, scaled(clip, scale))
   }
   return bitmap
 }

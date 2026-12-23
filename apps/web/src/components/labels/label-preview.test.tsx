@@ -18,6 +18,7 @@ import { encodeQr } from "@/lib/qr-code"
 import { FakeMediaQueries } from "@/testing/fake-media-queries"
 import { FakePdfDelivery } from "@/testing/fake-pdf-delivery"
 import { preloadLabelChunks } from "@/testing/preload-label-chunks"
+import { ONE_PER_LABEL } from "@/testing/roll-label-settings"
 
 beforeAll(preloadLabelChunks)
 
@@ -99,7 +100,13 @@ describe("PrintLabels with labels it can't print", () => {
     ],
   ])("explains instead of crashing (%o)", async (label, message) => {
     const user = userEvent.setup()
-    render(<PrintLabels labels={[label]} delivery={new FakePdfDelivery()} />)
+    render(
+      <PrintLabels
+        labels={[label]}
+        delivery={new FakePdfDelivery()}
+        rollSetting={ONE_PER_LABEL}
+      />
+    )
     await user.click(screen.getByRole("button", { name: "Imprimir etiquetas" }))
     const dialog = await screen.findByRole("dialog", {
       name: "Imprimir etiquetas",

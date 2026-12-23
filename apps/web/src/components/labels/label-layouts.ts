@@ -43,6 +43,24 @@ export type RollPrinter = {
   printDirection: "left" | "top"
 }
 
+/**
+ * Two units on one label of a roll, cut apart with scissors: each half is
+ * [QR | text] on the left and [text | QR] on the right (mirrored, so the
+ * QR sits on the outside and the cut never lands near a quiet zone). The
+ * QR is the layout's own (module, quiet zone, `qrLeftMm` from each outer
+ * edge); each half's text is the code on two lines and the bare expiry.
+ */
+export type HalvesDesign = {
+  /** Text keeps this far from the cut in the middle (a scissors' slip). */
+  cutClearanceMm: number
+  /** The code, "7K3" over "QX9M". */
+  codeSizePt: number
+  /** "03/27", bold. */
+  expirySizePt: number
+  /** The dashed line she cuts along: width, dash and gap. */
+  cutGuide: { widthMm: number; dashMm: number; gapMm: number }
+}
+
 export type LabelGrid = {
   columns: number
   rows: number
@@ -68,6 +86,8 @@ export type LabelLayout = {
   design: LabelDesign
   /** Set for printers the app talks to (Bluetooth) or sends images for. */
   roll?: RollPrinter
+  /** Set for rolls that can print two units per label ("2 por etiqueta"). */
+  halves?: HalvesDesign
 }
 
 const A4 = { widthMm: 210, heightMm: 297 }
@@ -217,6 +237,19 @@ const NIIMBOT_D110_12X40: LabelLayout = {
     detailSizePt: 7,
   },
   roll: { dpi: 203, printDirection: "left" },
+  // Two halves of 20 × 12 mm (160 × 96 dots): the QR exactly as above, 2 mm
+  // from each outer edge (quiet zones 0.5–11.375 and 28.625–39.5 mm, ≥ 8.6
+  // mm from the cut); the text column between quiet zone and cut is 7.625
+  // mm wide (61 dots) once 1 mm is kept from the cut, where Courier-Bold
+  // 9 pt "QX9M" (7.62 mm) is the largest code that fits and "03/27" in bold
+  // 7 pt still does ("Val. 03/27" doesn't). No product, no lot: the bottle
+  // says what it is. The guide is 2 dots wide, 4 dots on and 4 off.
+  halves: {
+    cutClearanceMm: 1,
+    codeSizePt: 9,
+    expirySizePt: 7,
+    cutGuide: { widthMm: 0.25, dashMm: 0.5, gapMm: 0.5 },
+  },
 }
 
 export const LABEL_LAYOUTS: Record<LabelLayoutId, LabelLayout> = {

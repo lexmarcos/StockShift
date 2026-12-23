@@ -621,6 +621,24 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/company/settings": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** The company's settings; defaults for a company that never changed them. */
+    get: operations["show_company_settings"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /** Changes the company's settings for everyone in it. */
+    patch: operations["update_company_settings"]
+    trace?: never
+  }
   "/customers": {
     parameters: {
       query?: never
@@ -1809,6 +1827,15 @@ export interface components {
       bring_here: boolean
       /** @description Expected units not scanned: written off as lost, or kept. */
       missing: components["schemas"]["CountMissingView"]
+    }
+    CompanySettingsView: {
+      /**
+       * Format: int32
+       * @description Units one label of the label printer's roll carries: 1 (code, product
+       *     and expiry) or 2 (two halves, code and expiry each, cut apart).
+       * @example 1
+       */
+      units_per_roll_label: number
     }
     CompleteTransferRequest: {
       missing?: components["schemas"]["TransferMissingView"] | null
@@ -3107,6 +3134,14 @@ export interface components {
       | "unit_unavailable"
       | "customer_archived"
       | "refused"
+    UpdateCompanySettingsRequest: {
+      /**
+       * Format: int64
+       * @description 1 or 2; absent keeps the current value.
+       * @example 2
+       */
+      units_per_roll_label?: number | null
+    }
     UpdateCustomerRequest: {
       /** @description Absent = unchanged. */
       name?: string | null
@@ -5393,6 +5428,82 @@ export interface operations {
         }
       }
       /** @description It has no label and the product would have 2+ active variants */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  show_company_settings: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["CompanySettingsView"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  update_company_settings: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateCompanySettingsRequest"]
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["CompanySettingsView"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing settings.manage */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description units_per_roll_label other than 1 or 2 */
       422: {
         headers: {
           [name: string]: unknown

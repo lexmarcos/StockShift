@@ -173,3 +173,6 @@ export type CustomerAccount = Schemas["CustomerAccount"]
 export type CustomerPaymentRequest = Schemas["CustomerPaymentRequest"]
 export type LateCustomer = Schemas["LateCustomer"]
 export type LatePage = Schemas["LatePage"]
+export type CompanySettings = Schemas["CompanySettingsView"]
+export type UpdateCompanySettingsRequest =
+  Schemas["UpdateCompanySettingsRequest"]

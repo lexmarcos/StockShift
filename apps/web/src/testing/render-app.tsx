@@ -24,6 +24,7 @@ import { createToasts } from "@/lib/toasts"
 import type { FakeAccessApi } from "@/testing/fake-access-api"
 import { FakeAuthApi } from "@/testing/fake-auth-api"
 import type { FakeCatalogApi } from "@/testing/fake-catalog-api"
+import { FakeCompanySettingsApi } from "@/testing/fake-company-settings-api"
 import { FakeInventoryApi } from "@/testing/fake-inventory-api"
 import { FakeMediaQueries } from "@/testing/fake-media-queries"
 import { FakeSalesApi } from "@/testing/fake-sales-api"
@@ -75,7 +76,8 @@ function FakeServices(props: {
  * API (`access` adds user and role management, `catalog` the catalog,
  * `inventory` stores and stock — an empty one by default, so screens that
  * ask for stores get "none"; `sales` sales and customers on that stock,
- * empty by default; `loadShell` replaces the signed-in shell's chunk
+ * empty by default; `settings` the company settings, the defaults on the
+ * same session unless given; `loadShell` replaces the signed-in shell's chunk
  * loader; `delivery` the PDF share sheet and window opener receipts use,
  * e.g. `FakePdfDelivery` and `FakeWindowOpener`; `charging` the phone and
  * the polling a charge in InfinitePay's app uses: without it jsdom is no
@@ -91,6 +93,7 @@ export function renderApp(
     catalog?: FakeCatalogApi
     inventory?: FakeInventoryApi
     sales?: FakeSalesApi
+    settings?: FakeCompanySettingsApi
     device?: Device
     loadShell?: RouteOptions["loadShell"]
     delivery?: DeliveryServices
@@ -102,8 +105,10 @@ export function renderApp(
   const inventory =
     options.inventory ?? new FakeInventoryApi(api, options.catalog)
   const sales = options.sales ?? new FakeSalesApi(api, inventory)
+  const settings = options.settings ?? new FakeCompanySettingsApi(api)
   testServer.use(
     ...api.handlers(),
+    ...settings.handlers(),
     ...(options.access?.handlers() ?? []),
     ...(options.catalog?.handlers() ?? []),
     ...inventory.handlers(),
@@ -123,5 +128,14 @@ export function renderApp(
       </FakeServices>
     </AppProvider>
   )
-  return { api, router, user, queryClient, media, inventory, sales }
+  return {
+    api,
+    router,
+    user,
+    queryClient,
+    media,
+    inventory,
+    sales,
+    settings,
+  }
 }

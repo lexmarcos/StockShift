@@ -1,5 +1,6 @@
 import {
   BarcodeScanIcon,
+  Settings02Icon,
   SquareLock02Icon,
   Store01Icon,
   UserGroupIcon,
@@ -42,6 +43,14 @@ function adminItems(user: Pick<MeResponse, "permissions">) {
       description: "O que cada papel permite fazer",
       icon: UserShield01Icon,
       to: paths.account.roles.getHref(),
+    })
+  }
+  if (hasPermission(user, PERMISSIONS.settingsManage)) {
+    items.push({
+      label: "Configurações",
+      description: "Escolhas da empresa, como o formato das etiquetas",
+      icon: Settings02Icon,
+      to: paths.account.settings.getHref(),
     })
   }
   return items

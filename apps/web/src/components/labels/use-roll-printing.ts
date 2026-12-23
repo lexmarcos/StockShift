@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 
 import { calibrationBitmap } from "./calibration-label"
-import type { PrintableLabel } from "./label-design"
+import type { LabelPair } from "./label-halves"
 import {
   failureOf,
   printerRefusal,
@@ -10,19 +10,23 @@ import {
   type PrinterIdentity,
   type PrinterRefusal,
 } from "./label-printer"
-import { rollLabelRenderer } from "./roll-labels"
+import { runRenderer } from "./roll-labels"
+import { printsHalves, rollLabels, unitsOnLabels } from "./roll-pairs"
 import { rollOf, type LabelBitmap } from "./roll-raster"
 import { printRun } from "./roll-run"
 import type { RollServices } from "./roll-services"
-import { withCopies, type QrEncode, type SheetRequest } from "./sheet-plan"
+import type { QrEncode, SheetRequest } from "./sheet-plan"
 
 // "Imprimir na etiquetadora": connect from her tap, refuse a printer we
 // can't print on safely, print each label as its own job with progress,
 // and after a failure stop where it happened so she resumes from there.
 // The connection stays open between runs and closes with the overlay.
 
-/** A run's place: `done` labels came out of `total`. */
-export type RunProgress = { done: number; total: number }
+/**
+ * A run's place: `done` labels came out of `total` (labels, not units);
+ * `halves` when each label carries two units.
+ */
+export type RunProgress = { done: number; total: number; halves: boolean }
 
 export type RollPrintState =
   | { step: "ready" }
@@ -42,13 +46,20 @@ export type RollPrintState =
 
 type Connection = { printer: LabelPrinter; identity: PrinterIdentity }
 
-type Run = { labels: PrintableLabel[]; render: (index: number) => LabelBitmap }
+type Run = {
+  /** Each physical label: one unit, or two halves (`printsHalves`). */
+  labels: LabelPair[]
+  halves: boolean
+  render: (index: number) => LabelBitmap
+}
 
 export type RollPrinting = {
   state: RollPrintState
   busy: boolean
   /** The label a stopped run goes on with (0-based), for "a próxima é a 5ª". */
-  labelAt: (index: number) => PrintableLabel | undefined
+  labelAt: (index: number) => LabelPair | undefined
+  /** Units on the run's first `count` labels ("6 de 10 unidades"). */
+  unitsOn: (count: number) => number
   printAll: () => void
   resume: (from: number) => void
   printTest: () => void
@@ -56,10 +67,7 @@ export type RollPrinting = {
   reset: () => void
 }
 
-function labelOf(
-  labels: readonly PrintableLabel[],
-  index: number
-): PrintableLabel {
+function labelOf(labels: readonly LabelPair[], index: number): LabelPair {
   const label = labels[index]
   if (!label) throw new Error(`no label ${index} in a run of ${labels.length}`)
   return label
@@ -170,17 +178,19 @@ export function useRollPrinting(
     if (!open) return
     const { identity, printer } = open
     const total = current.labels.length
-    update({ step: "printing", identity, done: from, total })
+    const { halves } = current
+    update({ step: "printing", identity, done: from, total, halves })
     const outcome = await printRun({
       printer,
       total,
       from,
       render: current.render,
-      onPrinted: (done) => update({ step: "printing", identity, done, total }),
+      onPrinted: (done) =>
+        update({ step: "printing", identity, done, total, halves }),
       stillWanted: () => mounted.current,
     })
     if (outcome.status === "finished") {
-      update({ step: "finished", identity, done: total, total })
+      update({ step: "finished", identity, done: total, total, halves })
       return
     }
     if (outcome.failure.kind === "unknown")
@@ -191,20 +201,22 @@ export function useRollPrinting(
       failure: outcome.failure,
       done: outcome.next,
       total,
+      halves,
     })
   }
 
   function printAll() {
     if (!request || !encode) return
-    const labels = withCopies(request.labels, request.copies)
-    const render = rollLabelRenderer(
-      request.layout,
+    const labels = rollLabels(request)
+    const render = runRenderer(
+      request,
       rollOf(request.layout).dpi,
       encode,
       services.textInk
     )
     const current: Run = {
       labels,
+      halves: printsHalves(request),
       render: (index) => render(labelOf(labels, index)),
     }
     run.current = current
@@ -238,6 +250,7 @@ export function useRollPrinting(
     state,
     busy: BUSY.has(state.step),
     labelAt: (index) => run.current?.labels[index],
+    unitsOn: (count) => unitsOnLabels(run.current?.labels ?? [], count),
     printAll,
     resume,
     printTest: () => void test(),

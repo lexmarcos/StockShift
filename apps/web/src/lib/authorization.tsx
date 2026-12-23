@@ -23,6 +23,8 @@ export const PERMISSIONS = {
   salesCancel: "sales.cancel",
   /** See costs and profit: the API sends them as `null` without it. */
   costsView: "costs.view",
+  /** Change the company's settings (Conta › Configurações). */
+  settingsManage: "settings.manage",
 } as const
 
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]

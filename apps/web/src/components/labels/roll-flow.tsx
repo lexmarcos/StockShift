@@ -6,6 +6,7 @@ import {
   RollImagesNote,
 } from "./roll-image-actions"
 import {
+  CUT_HINT,
   RollOptionsNote,
   RollPrintActions,
   RollPrintStatus,
@@ -56,8 +57,19 @@ export function useRollFlow(
   return { bluetooth, printing, images, shareError, setShareError, services }
 }
 
-/** The overlay's body: the options (`form`) with notes, or a run's status. */
-export function RollBody({ flow, form }: { flow: RollFlow; form: ReactNode }) {
+/**
+ * The overlay's body: the options (`form`) with notes, or a run's status.
+ * `cutHint` (two per label) says to cut, right above the print buttons.
+ */
+export function RollBody({
+  flow,
+  form,
+  cutHint,
+}: {
+  flow: RollFlow
+  form: ReactNode
+  cutHint: boolean
+}) {
   if (flow.bluetooth && !showsOptions(flow.printing.state)) {
     return (
       <>
@@ -69,6 +81,7 @@ export function RollBody({ flow, form }: { flow: RollFlow; form: ReactNode }) {
   return (
     <div className="flex flex-col gap-3 pb-4">
       {form}
+      {cutHint && <p className="text-base font-medium">{CUT_HINT}</p>}
       {flow.bluetooth ? (
         <RollOptionsNote state={flow.printing.state} />
       ) : (

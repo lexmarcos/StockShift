@@ -90,6 +90,11 @@ export function createRoutes({
                   lazy: () => lazyRoute(() => import("./routes/account/roles")),
                 },
                 {
+                  path: paths.account.settings.path,
+                  lazy: () =>
+                    lazyRoute(() => import("./routes/account/settings")),
+                },
+                {
                   path: paths.account.scannerTest.path,
                   lazy: () =>
                     lazyRoute(() => import("./routes/account/scanner-test")),

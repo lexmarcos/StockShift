@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react"
 
 import { bitmapPng } from "./bitmap-png"
-import type { PrintableLabel } from "./label-design"
-import { rollLabelRenderer } from "./roll-labels"
+import type { LabelPair } from "./label-halves"
+import { runRenderer } from "./roll-labels"
+import { pairUnitsOf, rollLabels } from "./roll-pairs"
 import { rollOf } from "./roll-raster"
 import type { TextInk } from "./roll-raster"
-import { withCopies, type QrEncode, type SheetRequest } from "./sheet-plan"
+import type { QrEncode, SheetRequest } from "./sheet-plan"
 
-// One PNG per label at the printer's dots, for the Niimbot app (no Web
+// One PNG per physical label at the printer's dots, for the Niimbot app (no Web
 // Bluetooth here). Made as soon as the options settle, so "Enviar imagens"
 // shares in the same tap (iOS needs the tap's gesture for the share sheet).
 
@@ -18,18 +19,20 @@ export type RollImages =
   | { status: "failed" }
 
 /**
- * "etiquetas-entrada-12-03-7K3QX9M.png": the run's order, then the code.
+ * "etiquetas-entrada-12-03-7K3QX9M.png": the run's order, then the code
+ * (both codes, left first, on a label of two halves).
  *
- * @example imageName("etiquetas", 2, 12, label) // "etiquetas-03-7K3QX9M.png"
+ * @example imageName("etiquetas", 2, 12, { left: a, right: b }) // "etiquetas-03-9WEN5C2-B6MXKD3.png"
  */
 export function imageName(
   fileName: string,
   index: number,
   total: number,
-  label: PrintableLabel
+  pair: LabelPair
 ): string {
   const digits = String(total).length
-  return `${fileName}-${String(index + 1).padStart(Math.max(2, digits), "0")}-${label.code}.png`
+  const codes = pairUnitsOf(pair).map((label) => label.code)
+  return `${fileName}-${String(index + 1).padStart(Math.max(2, digits), "0")}-${codes.join("-")}.png`
 }
 
 async function makeImages(
@@ -39,13 +42,13 @@ async function makeImages(
   fileName: string
 ): Promise<File[]> {
   const { dpi } = rollOf(request.layout)
-  const render = rollLabelRenderer(request.layout, dpi, encode, ink)
-  const labels = withCopies(request.labels, request.copies)
+  const render = runRenderer(request, dpi, encode, ink)
+  const labels = rollLabels(request)
   const files: File[] = []
-  for (const [index, label] of labels.entries()) {
-    const png = await bitmapPng(render(label), dpi)
+  for (const [index, pair] of labels.entries()) {
+    const png = await bitmapPng(render(pair), dpi)
     files.push(
-      new File([png], imageName(fileName, index, labels.length, label), {
+      new File([png], imageName(fileName, index, labels.length, pair), {
         type: "image/png",
       })
     )

@@ -108,13 +108,22 @@ export function isExpiryDate(expiresOn: string): boolean {
  * @example expiryText("2027-03-31") // "Val. 03/27"
  */
 export function expiryText(expiresOn: string): string {
+  return `Val. ${shortExpiryText(expiresOn)}`
+}
+
+/**
+ * The bare month and year, for a half label where "Val. 03/27" doesn't fit.
+ *
+ * @example shortExpiryText("2027-03-31") // "03/27"
+ */
+export function shortExpiryText(expiresOn: string): string {
   const match = EXPIRY_SHAPE.exec(expiresOn)
   if (!match) {
     throw new Error(
       `expiry ${JSON.stringify(expiresOn)} is not a YYYY-MM-DD date`
     )
   }
-  return `Val. ${match[2]}/${match[1]}`
+  return `${match[2]}/${match[1]}`
 }
 
 type LabelDetails = { expiresOn?: string | null; lotCode?: string | null }

@@ -223,7 +223,7 @@ export const paths = {
     },
   },
   // "Conta": the user's profile and the company's administration (users,
-  // roles, password), reached from the "Conta" tab.
+  // roles, settings, password), reached from the "Conta" tab.
   account: {
     root: {
       path: "/conta",
@@ -246,6 +246,10 @@ export const paths = {
     stores: {
       path: "/conta/lojas",
       getHref: (): string => "/conta/lojas",
+    },
+    settings: {
+      path: "/conta/configuracoes",
+      getHref: (): string => "/conta/configuracoes",
     },
     // Temporary: tries the camera scanner until a real screen (inventory)
     // uses it. Remove with `app/routes/account/scanner-test.tsx`.

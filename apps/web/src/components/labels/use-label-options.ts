@@ -10,6 +10,7 @@ import {
 } from "./label-layouts"
 import { isExpiryDate } from "./label-text"
 import { rememberedLayoutId, rememberLayoutId } from "./layout-memory"
+import type { RollLabelSetting } from "./roll-label-setting"
 import type { QrEncode, SheetRequest } from "./sheet-plan"
 import { isUnitCode } from "./unit-code"
 
@@ -43,16 +44,24 @@ export type LabelOptions = {
   setSkipText: (text: string) => void
   copiesText: string
   setCopiesText: (text: string) => void
-  /** Null while a field is invalid, a label can't print or there are too many. */
+  /**
+   * Null while a field is invalid, a label can't print, there are too many,
+   * or a roll that prints halves waits for the company's setting.
+   */
   request: SheetRequest | null
+  /** The company's choice for the roll, as the screen passed it. */
+  rollSetting: RollLabelSetting
+  /** Whether the chosen layout prints two units per label. */
+  twoPerLabel: boolean
   skipError: string | null
   copiesError: string | null
   labelsError: string | null
 }
 
-/** @example const options = useLabelOptions(labels) */
+/** @example const options = useLabelOptions(labels, { status: "ready", unitsPerLabel: 2, canChange: false }) */
 export function useLabelOptions(
-  labels: readonly PrintableLabel[]
+  labels: readonly PrintableLabel[],
+  rollSetting: RollLabelSetting
 ): LabelOptions {
   const [layoutId, setLayoutIdState] = useState(rememberedLayoutId)
   const [skipText, setSkipText] = useState("0")
@@ -66,13 +75,20 @@ export function useLabelOptions(
       labelsProblem(labels, total, layout.roll ? "por impressão" : "por PDF"),
     [labels, total, layout.roll]
   )
+  // Only a layout that can print halves needs the company's choice.
+  const waitsForSetting =
+    layout.halves !== undefined && rollSetting.status !== "ready"
+  const twoPerLabel =
+    layout.halves !== undefined &&
+    rollSetting.status === "ready" &&
+    rollSetting.unitsPerLabel === 2
   // Stable while nothing changes: the preview re-plans only on a change.
   const request = useMemo<SheetRequest | null>(
     () =>
-      skip === null || copies === null || labelsError
+      skip === null || copies === null || labelsError || waitsForSetting
         ? null
-        : { labels, layout, skip, copies },
-    [labels, layout, skip, copies, labelsError]
+        : { labels, layout, skip, copies, twoPerLabel },
+    [labels, layout, skip, copies, labelsError, waitsForSetting, twoPerLabel]
   )
   function setLayoutId(id: LabelLayoutId) {
     rememberLayoutId(id)
@@ -86,6 +102,8 @@ export function useLabelOptions(
     copiesText,
     setCopiesText,
     request,
+    rollSetting,
+    twoPerLabel,
     skipError:
       skip === null ? `Digite um número de 0 a ${maxSkip(layout)}.` : null,
     copiesError:

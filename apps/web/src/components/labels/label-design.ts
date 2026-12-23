@@ -30,6 +30,11 @@ export type PrintableLabel = {
   lotCode?: string | null
   /** YYYY-MM-DD; printed as "Val. MM/AA". */
   expiresOn?: string | null
+  /**
+   * The document line the unit came with (an entry's line): two units share
+   * a label of two halves only within one line (`pairUnits`).
+   */
+  pairGroup?: string
 }
 
 export type LabelSize = { widthMm: number; heightMm: number }
@@ -112,7 +117,8 @@ export function qrRects(symbol: QrSymbol, box: MmRect): MmRect[] {
   return rects
 }
 
-type TextBlock = { lines: string[]; style: TextStyle }
+/** Lines in one style, stacked under the previous block. */
+export type TextBlock = { lines: string[]; style: TextStyle }
 
 /**
  * The text column's blocks, top to bottom, each line fitted to the column's
@@ -165,6 +171,15 @@ function emMm(style: TextStyle): number {
   return style.sizePt * MM_PER_PT
 }
 
+/**
+ * The height `blocks` take stacked, gaps included.
+ *
+ * @example textStackHeight([{ lines: ["7K3", "QX9M"], style: { font: "code", sizePt: 9 } }]) // ≈ 5.68
+ */
+export function textStackHeight(blocks: TextBlock[]): number {
+  return stackFromTop(blocks, 0).height
+}
+
 /** Text ops stacked from y = 0, and the height they take. */
 function stackFromTop(
   blocks: TextBlock[],
@@ -193,8 +208,12 @@ function stackFromTop(
   return { ops, height: top }
 }
 
-/** Text ops centred vertically in the column; baselines in label coordinates. */
-function stackText(blocks: TextBlock[], column: MmRect): DrawOp[] {
+/**
+ * Text ops centred vertically in the column; baselines in label coordinates.
+ *
+ * @example stackText(blocks, placement.textColumn)
+ */
+export function stackText(blocks: TextBlock[], column: MmRect): DrawOp[] {
   const { ops, height } = stackFromTop(blocks, column.x)
   const offset = column.y + Math.max(0, (column.height - height) / 2)
   return ops.map((op) =>

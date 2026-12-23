@@ -20,6 +20,11 @@ export type SheetRequest = {
   skip: number
   /** Labels per unit (a box and its bottle, a spare). */
   copies: number
+  /**
+   * Two units per label of the roll ("2 por etiqueta", the company's
+   * setting). Only a layout with `halves` prints them: see `printsHalves`.
+   */
+  twoPerLabel?: boolean
 }
 
 /** Turns a QR payload into its symbol (`encodeQr`, injected so plans stay testable). */

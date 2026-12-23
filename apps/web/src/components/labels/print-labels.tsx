@@ -10,9 +10,11 @@ import { useOverlayTask } from "@/hooks/use-overlay-task"
 import type { PrintableLabel } from "./label-design"
 import { LABEL_ENGINE, type LabelEngineLoaders } from "./label-engine"
 import { browserPdfDelivery, type PdfDelivery } from "./pdf-delivery"
+import type { RollLabelSetting } from "./roll-label-setting"
 import { BROWSER_ROLL_SERVICES, type RollServices } from "./roll-services"
 
 export type { PrintableLabel } from "./label-design"
+export type { RollLabelSetting } from "./roll-label-setting"
 
 // The overlay, the QR encoder and the PDF writer are separate chunks,
 // fetched the first time "Imprimir etiquetas" is pressed: screens that only
@@ -33,6 +35,8 @@ type LabelServices = {
 export type PrintLabelsProps = LabelServices & {
   /** One label per unit, in the order they print. */
   labels: readonly PrintableLabel[]
+  /** The company's units per roll label (`GET /company/settings`). */
+  rollSetting: RollLabelSetting
   /** PDF name without ".pdf", e.g. "etiquetas-entrada-12". */
   fileName?: string
   /** "outline" when another action is the screen's main one. */
@@ -74,11 +78,16 @@ export function PrintLabelsButton(props: {
  * overlay task: the screen owns `open`, so several buttons can share it
  * and never open two (CLAUDE.md "Overlays"). Lazy, like `PrintLabels`.
  *
- * @example {task && <PrintLabelsTask key={key} {...overlay} labels={task.labels} />}
+ * @example {task && <PrintLabelsTask key={key} {...overlay} labels={task.labels} rollSetting={rollSetting} />}
  */
 export function PrintLabelsTask(
   props: OverlayTaskProps &
-    LabelServices & { labels: readonly PrintableLabel[]; fileName?: string }
+    LabelServices & {
+      labels: readonly PrintableLabel[]
+      fileName?: string
+      /** The company's units per roll label (`GET /company/settings`). */
+      rollSetting: RollLabelSetting
+    }
 ) {
   return (
     <Suspense fallback={props.open ? <OverlayLoading /> : null}>
@@ -91,6 +100,7 @@ export function PrintLabelsTask(
         delivery={props.delivery ?? browserPdfDelivery}
         engine={props.engine ?? LABEL_ENGINE}
         roll={props.roll ?? BROWSER_ROLL_SERVICES}
+        rollSetting={props.rollSetting}
       />
     </Suspense>
   )
@@ -102,12 +112,12 @@ export function PrintLabelsTask(
  * prints on the Niimbot label printer (images for its app on iPhone).
  *
  * @example
- * <PrintLabels fileName="etiquetas-entrada-12"
+ * <PrintLabels fileName="etiquetas-entrada-12" rollSetting={rollSetting}
  *   labels={units.map((u) => ({ code: u.code, productName: u.product, variantLabel: u.variant, lotCode: u.lot, expiresOn: u.expiresOn }))} />
  */
 export function PrintLabels(props: PrintLabelsProps) {
   const { key, task, start, overlay } = useOverlayTask<true>()
-  const { labels, fileName, variant, label, ...services } = props
+  const { labels, fileName, variant, label, rollSetting, ...services } = props
   return (
     <>
       <PrintLabelsButton
@@ -123,6 +133,7 @@ export function PrintLabels(props: PrintLabelsProps) {
           {...services}
           labels={labels}
           fileName={fileName}
+          rollSetting={rollSetting}
         />
       )}
     </>
