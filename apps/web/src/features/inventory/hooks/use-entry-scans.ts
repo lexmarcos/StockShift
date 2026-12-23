@@ -25,7 +25,10 @@ export type LastEntryRead =
 export function useEntryScans(options: {
   catalog: CatalogLookup
   change: (edit: (draft: EntryDraft) => EntryDraft) => void
-  /** A new line's id and remembered cost for `variantId`. */
+  /**
+   * A new line's id and starting cost for `variantId`, made just before
+   * the change that may add it (a variant already listed only counts).
+   */
   newLine: (variantId: string) => { id: string; cost?: string }
 }) {
   const queue = useRef<Promise<void>>(Promise.resolve())

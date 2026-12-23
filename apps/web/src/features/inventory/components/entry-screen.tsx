@@ -17,6 +17,7 @@ import { randomUuid } from "@/utils/random-uuid"
 import type { CatalogLookup } from "../catalog-lookup"
 import { useEntryDraft } from "../hooks/use-entry-draft"
 import { useEntryScans } from "../hooks/use-entry-scans"
+import { useServerCostPrefill } from "../hooks/use-server-cost-prefill"
 import { useSubmitEntry } from "../hooks/use-submit-entry"
 import {
   addVariant,
@@ -119,10 +120,18 @@ export function EntryScreen({ catalog }: { catalog: CatalogLookup }) {
   const form = useFocusFirstProblem(attempt)
   const today = companyToday()
   useDefaultStore(stores, draft, change, currentId)
-  const newLine = (variantId: string) => ({
-    id: randomUuid(),
-    cost: lastCost(storage, user.user_id, variantId),
-  })
+  const showReview = reviewing || draft.uncertain
+  const prefillCost = useServerCostPrefill(change, !showReview)
+  // Born with this phone's last cost for the variant; the company's last
+  // recorded one (any phone, any store) replaces it when the API answers.
+  const newLine = (variantId: string) => {
+    const line = {
+      id: randomUuid(),
+      cost: lastCost(storage, user.user_id, variantId),
+    }
+    prefillCost(line, variantId)
+    return line
+  }
   const scans = useEntryScans({ catalog, change, newLine })
   const submission = useSubmitEntry({
     draft,
@@ -131,7 +140,6 @@ export function EntryScreen({ catalog }: { catalog: CatalogLookup }) {
     storage,
     userId: user.user_id,
   })
-  const showReview = reviewing || draft.uncertain
   if (current === null)
     return (
       <Page title="Dar entrada" back={BACK}>
@@ -216,7 +224,8 @@ export function EntryScreen({ catalog }: { catalog: CatalogLookup }) {
           {...overlay}
           catalog={catalog}
           onPick={(variant) => {
-            change((d) => addVariant(d, variant, newLine(variant.id)))
+            const line = newLine(variant.id)
+            change((d) => addVariant(d, variant, line))
             overlay.onOpenChange(false)
           }}
         />

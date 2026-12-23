@@ -1186,6 +1186,28 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/stock/last-costs": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The newest unit cost any entry of the company recorded for each variant
+     *     (every store, whatever the caller can access), to prefill the next
+     *     entry's lines: in the order asked, variants never received absent;
+     *     `unit_cost_cents` is null without `costs.view`.
+     */
+    get: operations["last_costs"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/stock/overview": {
     parameters: {
       query?: never
@@ -2221,6 +2243,16 @@ export interface components {
        * @example 2027-01-10
        */
       first_due_on: string
+    }
+    /**
+     * @description The newest cost recorded for a variant by any entry of the company
+     *     (the next entry's prefill).
+     */
+    LastCost: {
+      /** @description What one unit cost in that entry; `null` without `costs.view`. */
+      unit_cost_cents: components["schemas"]["ShownCost"]
+      /** Format: uuid */
+      variant_id: string
     }
     /** @description A customer with installments past due. */
     LateCustomer: {
@@ -7424,6 +7456,54 @@ export interface operations {
         }
       }
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  last_costs: {
+    parameters: {
+      query: {
+        /** @description Comma-separated variant ids (1..200). */
+        variant_ids: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["LastCost"][]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing stock.manage */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Malformed id, or more than 200 */
+      422: {
         headers: {
           [name: string]: unknown
         }

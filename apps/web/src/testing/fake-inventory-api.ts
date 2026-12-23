@@ -9,6 +9,7 @@ import {
   InventoryCountRoutes,
   type CountFixture,
 } from "@/testing/fake-inventory-counts"
+import { InventoryLastCostRoutes } from "@/testing/fake-inventory-last-costs"
 import { InventoryProductStockRoutes } from "@/testing/fake-inventory-product-stock"
 import { parseIdList, textProblem } from "@/testing/fake-inventory-rules"
 import {
@@ -51,7 +52,9 @@ const priceBody = z.strictObject({ sale_price_cents: z.number() })
  * idempotent entries, write-offs, transfers and counts, unit status rules
  * (409 naming the unit and why), "other" needing a note, transfers seen by
  * both sides and received/completed only by the destination, one open
- * count per store, and in-transit units counted for their destination.
+ * count per store, in-transit units counted for their destination, and
+ * the company-wide last recorded cost per variant (costs only with
+ * `costs.view`).
  *
  * @example
  * const inventory = new FakeInventoryApi(auth, catalog).withStore("Natal", { owner: true })
@@ -216,6 +219,7 @@ export class FakeInventoryApi {
       ),
       ...this.stock.handlers(on),
       ...new InventoryProductStockRoutes(this.store).handlers(on),
+      ...new InventoryLastCostRoutes(this.store).handlers(on),
       ...new InventoryWriteOffRoutes(this.store).handlers(on),
       ...this.transfers.handlers(on),
       ...this.counts.handlers(on),
