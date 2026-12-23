@@ -12,6 +12,8 @@ import { pageCount } from "./label-layouts"
 import { LabelOptionsForm } from "./label-options-form"
 import type { PdfDelivery } from "./pdf-delivery"
 import { PdfReadyActions, PdfReadyNotes, type ReadyPdf } from "./pdf-ready"
+import { RollBody, RollFooter, useRollFlow } from "./roll-flow"
+import type { RollServices } from "./roll-services"
 import {
   labelCount,
   planSheets,
@@ -25,17 +27,29 @@ export type PrintLabelsOverlayProps = OverlayTaskProps & {
   fileName: string
   delivery: PdfDelivery
   engine: LabelEngineLoaders
+  roll: RollServices
 }
 
 /**
  * Two steps in one overlay: choose the sheet (with a preview), then get the
- * PDF to a printer. Lazy chunk of `PrintLabels`.
+ * PDF to a printer. A label printer's roll goes to the printer instead
+ * (`roll-flow.tsx`). Lazy chunk of `PrintLabels`.
  */
 export function PrintLabelsOverlay(props: PrintLabelsOverlayProps) {
   const options = useLabelOptions(props.labels)
   const encoder = useQrEncoder(props.engine)
+  const encode = encoder.status === "ready" ? encoder.encode : null
+  const isRoll = options.layout.roll !== undefined
+  const flow = useRollFlow(
+    options.request,
+    encode,
+    props.roll,
+    props.fileName,
+    isRoll
+  )
   const generation = usePdfGeneration(props)
-  const { ready } = generation
+  const form = <LabelOptionsForm options={options} encoder={encoder} />
+  const ready = isRoll ? null : generation.ready
   return (
     <ResponsiveOverlay
       open={props.open}
@@ -44,38 +58,65 @@ export function PrintLabelsOverlay(props: PrintLabelsOverlayProps) {
       title="Imprimir etiquetas"
       description={ready ? undefined : "Escolha a folha e confira a prévia."}
       footer={
-        ready ? (
-          <>
-            <PdfReadyActions
-              pdf={ready}
-              delivery={props.delivery}
-              onShareError={generation.setShareError}
-            />
-            <Button size="lg" variant="ghost" onClick={generation.reset}>
-              Alterar opções
-            </Button>
-          </>
+        isRoll ? (
+          <RollFooter
+            flow={flow}
+            ready={options.request !== null && encode !== null}
+          />
         ) : (
-          <GenerateButton
-            pending={generation.pending}
-            disabled={!options.request || encoder.status !== "ready"}
-            onClick={() => {
-              if (options.request && encoder.status === "ready")
-                void generation.run(options.request, encoder.encode)
-            }}
+          <SheetFooter
+            generation={generation}
+            delivery={props.delivery}
+            request={options.request}
+            encode={encode}
           />
         )
       }
     >
-      {ready ? (
+      {isRoll ? (
+        <RollBody flow={flow} form={form} />
+      ) : ready ? (
         <PdfReadyNotes pdf={ready} shareError={generation.shareError} />
       ) : (
         <>
-          <LabelOptionsForm options={options} encoder={encoder} />
+          {form}
           {generation.error && <FieldError>{generation.error}</FieldError>}
         </>
       )}
     </ResponsiveOverlay>
+  )
+}
+
+/** Sheets: "Gerar PDF", then the PDF's actions. */
+function SheetFooter(props: {
+  generation: PdfGeneration
+  delivery: PdfDelivery
+  request: SheetRequest | null
+  encode: QrEncode | null
+}) {
+  const { generation, request, encode } = props
+  if (generation.ready) {
+    return (
+      <>
+        <PdfReadyActions
+          pdf={generation.ready}
+          delivery={props.delivery}
+          onShareError={generation.setShareError}
+        />
+        <Button size="lg" variant="ghost" onClick={generation.reset}>
+          Alterar opções
+        </Button>
+      </>
+    )
+  }
+  return (
+    <GenerateButton
+      pending={generation.pending}
+      disabled={!request || !encode}
+      onClick={() => {
+        if (request && encode) void generation.run(request, encode)
+      }}
+    />
   )
 }
 
@@ -144,3 +185,5 @@ function usePdfGeneration(
   }
   return { ready, pending, error, shareError, setShareError, run, reset }
 }
+
+type PdfGeneration = ReturnType<typeof usePdfGeneration>

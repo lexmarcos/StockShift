@@ -7,6 +7,7 @@ export type LabelLayoutId =
   | "pimaco-a4251"
   | "plain-a4-cut"
   | "thermal-40x25"
+  | "niimbot-d110-12x40"
 
 /** How one label is drawn: the QR's module size and the text around it. */
 export type LabelDesign = {
@@ -22,6 +23,24 @@ export type LabelDesign = {
   productLines: number
   /** Product and "Val. 03/27" size. */
   detailSizePt: number
+  /**
+   * Where the symbol starts, when further in than the margin and quiet zone
+   * ask: a roll's labels drift along the feed, and the quiet zone must stay
+   * on the label (a dark bottle behind it reads as ink).
+   */
+  qrLeftMm?: number
+}
+
+/**
+ * A thermal roll printer that takes one bitmap per label: the label is drawn
+ * in whole printer dots, `widthMm` along the feed and `heightMm` across the
+ * head.
+ */
+export type RollPrinter = {
+  /** Dots per inch when the printer doesn't say (images for its own app). */
+  dpi: number
+  /** niimbluelib's "left": the bitmap is landscape, its left edge feeds out first. */
+  printDirection: "left" | "top"
 }
 
 export type LabelGrid = {
@@ -47,6 +66,8 @@ export type LabelLayout = {
   /** Shown in the picker; a preset for a printer she doesn't have yet isn't. */
   offered: boolean
   design: LabelDesign
+  /** Set for printers the app talks to (Bluetooth) or sends images for. */
+  roll?: RollPrinter
 }
 
 const A4 = { widthMm: 210, heightMm: 297 }
@@ -163,11 +184,47 @@ const THERMAL_40X25: LabelLayout = {
   },
 }
 
+// NIIMBOT D110_M (niimbluelib 0.50.1: model id 2320, 203 dpi, print
+// direction "left") with its 12 × 40 mm roll: 96 × 320 dots. The 12 mm side
+// decides the QR: 21 modules plus 4 quiet modules on each side is 29, and
+// 29 × 3 = 87 dots fits 96 (4 dots per module would need 116), so modules
+// are 3 dots (0.375 mm). The text column then has 10 mm of height: the code
+// (11 pt, the one thing typed when a camera fails), one product line and the
+// bold expiry (7 pt, 14-dot capitals, legible at 203 dpi). The product goes
+// first when short of room: the bottle says what it is, not its expiry.
+const NIIMBOT_D110_12X40: LabelLayout = {
+  id: "niimbot-d110-12x40",
+  name: "Etiquetadora Niimbot D110 · rolo 12 × 40 mm",
+  page: { widthMm: 40, heightMm: 12 },
+  label: { widthMm: 40, heightMm: 12 },
+  grid: {
+    columns: 1,
+    rows: 1,
+    leftMm: 0,
+    topMm: 0,
+    pitchXMm: 40,
+    pitchYMm: 12,
+  },
+  cutLines: false,
+  offered: true,
+  design: {
+    moduleMm: 0.375,
+    quietModules: 4,
+    marginMm: 1,
+    qrLeftMm: 2,
+    code: { sizePt: 11, lines: 1 },
+    productLines: 1,
+    detailSizePt: 7,
+  },
+  roll: { dpi: 203, printDirection: "left" },
+}
+
 export const LABEL_LAYOUTS: Record<LabelLayoutId, LabelLayout> = {
   "pimaco-a4249": PIMACO_A4249,
   "pimaco-a4251": PIMACO_A4251,
   "plain-a4-cut": PLAIN_A4_CUT,
   "thermal-40x25": THERMAL_40X25,
+  "niimbot-d110-12x40": NIIMBOT_D110_12X40,
 }
 
 /** Small enough for a perfume cap; the sheet a stationery shop has. */

@@ -9,6 +9,7 @@ import { useOverlayTask } from "@/hooks/use-overlay-task"
 import type { PrintableLabel } from "./label-design"
 import { LABEL_ENGINE, type LabelEngineLoaders } from "./label-engine"
 import { browserPdfDelivery, type PdfDelivery } from "./pdf-delivery"
+import { BROWSER_ROLL_SERVICES, type RollServices } from "./roll-services"
 
 export type { PrintableLabel } from "./label-design"
 
@@ -28,13 +29,16 @@ export type PrintLabelsProps = {
   /** Browser APIs by default; tests pass fakes. */
   delivery?: PdfDelivery
   engine?: LabelEngineLoaders
+  /** Label printer (Bluetooth, images for its app); tests pass fakes. */
+  roll?: RollServices
   /** "outline" when another action is the screen's main one. */
   variant?: "default" | "outline"
 }
 
 /**
  * "Imprimir etiquetas": opens the label sheet generator (sheet choice,
- * positions already used, copies, preview) and makes a PDF to print.
+ * positions already used, copies, preview) and makes a PDF to print, or
+ * prints on the Niimbot label printer (images for its app on iPhone).
  *
  * @example
  * <PrintLabels fileName="etiquetas-entrada-12"
@@ -62,6 +66,7 @@ export function PrintLabels(props: PrintLabelsProps) {
             fileName={props.fileName ?? "etiquetas"}
             delivery={props.delivery ?? browserPdfDelivery}
             engine={props.engine ?? LABEL_ENGINE}
+            roll={props.roll ?? BROWSER_ROLL_SERVICES}
           />
         </Suspense>
       )}

@@ -44,7 +44,9 @@ export const SCANNER_ONLY_MODULES: RegExp[] = [
 /**
  * Label sheet generator: the print overlay and the QR and PDF libraries,
  * fetched the first time "Imprimir etiquetas" is pressed
- * (`components/labels/print-labels.tsx` lazy-loads the rest).
+ * (`components/labels/print-labels.tsx` lazy-loads the rest); and the
+ * label printer's Bluetooth library (niimbluelib and what only it uses),
+ * fetched when she prints on the Niimbot (`components/labels/roll-services.ts`).
  */
 export const LABEL_ONLY_MODULES: RegExp[] = [
   /\/src\/components\/labels\//,
@@ -55,6 +57,10 @@ export const LABEL_ONLY_MODULES: RegExp[] = [
   /\/node_modules\/lean-qr\//,
   /\/node_modules\/jspdf\//,
   /\/node_modules\/fflate\//,
+  /\/node_modules\/@mmote\/niimbluelib\//,
+  /\/node_modules\/async-mutex\//,
+  /\/node_modules\/crc-32\//,
+  /\/node_modules\/eventemitter3\//,
 ]
 
 /**

@@ -4,20 +4,14 @@ import {
   type DrawOp,
   type DrawnPage,
   type MmRect,
-  type PageFont,
 } from "@/lib/page-drawing"
 
 import { labelsPerPage, type LabelLayout } from "./label-layouts"
+import { PRINT_FONTS } from "./print-fonts"
 
 // The first sheet as SVG, from the same drawing the PDF is written from
 // (units are millimetres), with the sheet's label outlines and the
 // positions she skipped shaded, so she sees where printing starts.
-
-const SVG_FONT: Record<PageFont, { family: string; weight: number }> = {
-  code: { family: "'Courier New', Courier, monospace", weight: 700 },
-  text: { family: "Helvetica, Arial, sans-serif", weight: 400 },
-  "text-bold": { family: "Helvetica, Arial, sans-serif", weight: 700 },
-}
 
 // Paper and print colours, not theme tokens: the sheet is white in dark mode too.
 const PAPER = "#ffffff"
@@ -44,7 +38,7 @@ function PreviewOp({ op }: { op: DrawOp }) {
     case "fill":
       return <path d={rectsPath(op.rects)} fill={INK} />
     case "text": {
-      const font = SVG_FONT[op.font]
+      const font = PRINT_FONTS[op.font]
       return (
         <text
           x={round(op.x)}

@@ -64,7 +64,7 @@ export function qrPlacement(
 ): QrPlacement {
   const side = modules * design.moduleMm
   const quiet = design.quietModules * design.moduleMm
-  const x = Math.max(design.marginMm, quiet)
+  const x = Math.max(design.marginMm, quiet, design.qrLeftMm ?? 0)
   const y = (size.heightMm - side) / 2
   const textX = x + side + quiet
   return {

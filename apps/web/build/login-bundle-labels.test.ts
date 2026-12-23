@@ -1,5 +1,6 @@
-// Guard test: the label generator (QR encoder, PDF writer) never joins the
-// login's JS; it loads when "Imprimir etiquetas" is first pressed.
+// Guard test: the label generator (QR encoder, PDF writer, the roll
+// printer's raster and Bluetooth library) never joins the login's JS; it
+// loads when "Imprimir etiquetas" is first pressed.
 import { describe, expect, it } from "vitest"
 
 import {
@@ -37,6 +38,10 @@ function loginWith(entryModules: string[]): BuiltChunk[] {
       "src/lib/label-pdf.ts",
       "node_modules/jspdf/dist/jspdf.es.min.js",
     ]),
+    chunk("niimbot-printer.js", [
+      "src/components/labels/niimbot-printer.ts",
+      "node_modules/@mmote/niimbluelib/dist/cjs/index.js",
+    ]),
   ]
 }
 
@@ -58,6 +63,14 @@ describe("label generator on the login", () => {
     "node_modules/lean-qr/index.mjs",
     "node_modules/jspdf/dist/jspdf.es.min.js",
     "node_modules/fflate/esm/browser.js",
+    "src/components/labels/niimbot-printer.ts",
+    "src/components/labels/roll-raster.ts",
+    "src/components/labels/bitmap-png.ts",
+    "node_modules/@mmote/niimbluelib/dist/cjs/index.js",
+    "node_modules/@mmote/niimbluelib/dist/cjs/client/bluetooth_impl.js",
+    "node_modules/async-mutex/index.mjs",
+    "node_modules/crc-32/crc32.js",
+    "node_modules/eventemitter3/index.mjs",
   ])("fails when %s is bundled into the entry", (module) => {
     const js = initialJsOf(loginWith([module]), "/entrar", LOGIN)
 

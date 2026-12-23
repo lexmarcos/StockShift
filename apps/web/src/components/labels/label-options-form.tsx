@@ -76,7 +76,9 @@ function LayoutField({ options }: { options: LabelOptions }) {
         }}
       />
       <FieldDescription>
-        Imprima em tamanho real (100%), sem “Ajustar à página”.
+        {options.layout.roll
+          ? "Uma etiqueta por unidade, direto no rolo da etiquetadora."
+          : "Imprima em tamanho real (100%), sem “Ajustar à página”."}
       </FieldDescription>
     </Field>
   )
@@ -135,18 +137,22 @@ function FirstSheet({
   if (!request) return null
   const total = labelCount(request)
   const sheets = pageCount(request.layout, total, request.skip)
-  const summary = `${plural(total, "etiqueta", "etiquetas")} em ${plural(sheets, "folha", "folhas")}`
+  const roll = request.layout.roll !== undefined
+  const summary = roll
+    ? `${plural(total, "etiqueta", "etiquetas")} no rolo`
+    : `${plural(total, "etiqueta", "etiquetas")} em ${plural(sheets, "folha", "folhas")}`
+  const first = roll ? "da primeira etiqueta" : "da primeira folha"
   return (
     <section className="flex flex-col gap-2" aria-label="Prévia">
       <p className="text-sm text-muted-foreground">
-        {summary}. Prévia da primeira folha:
+        {summary}. Prévia {first}:
       </p>
       {page ? (
         <LabelPreview
           page={page}
           layout={request.layout}
           skip={request.skip}
-          description={`Prévia da primeira folha: ${summary}`}
+          description={`Prévia ${first}: ${summary}`}
         />
       ) : (
         <Skeleton className="aspect-[210/297] w-full" />

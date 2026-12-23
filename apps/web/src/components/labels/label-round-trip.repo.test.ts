@@ -9,6 +9,7 @@ import { deflateSync } from "node:zlib"
 
 import { beforeAll, describe, expect, it } from "vitest"
 
+import { bitmapPng } from "@/components/labels/bitmap-png"
 import {
   qrPlacement,
   type PrintableLabel,
@@ -17,6 +18,7 @@ import {
   LABEL_LAYOUTS,
   type LabelLayout,
 } from "@/components/labels/label-layouts"
+import { rollLabelRenderer } from "@/components/labels/roll-labels"
 import { planSheets } from "@/components/labels/sheet-plan"
 import { withCheckCharacter } from "@/components/labels/unit-code"
 import {
@@ -25,6 +27,7 @@ import {
 } from "@/lib/barcode-decoder"
 import { encodeQr } from "@/lib/qr-code"
 import { loadZxingDetector } from "@/lib/zxing-detector"
+import { BoxTextInk } from "@/testing/box-text-ink"
 import { rasterizePage, type GreyImage } from "@/testing/rasterize-page"
 
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
@@ -214,6 +217,30 @@ describe("error correction Q on a tiny label", () => {
       expect(
         await readPayloads(rasterizePage(page, region, 12, { blots: [blot] }))
       ).toEqual(["SS1:7K3QX9M"])
+    }
+  )
+})
+
+// What the thermal printer gets (and the Niimbot app's image): the 1-bit
+// bitmap at 3 dots per module, read from its PNG exactly as encoded.
+describe("Niimbot 12 × 40 mm roll bitmap read back", () => {
+  const layout = LABEL_LAYOUTS["niimbot-d110-12x40"]
+
+  it.each(labels(6).map((label) => [label.code, label]))(
+    "reads SS1:%s from the thresholded bitmap",
+    async (code, label) => {
+      const render = rollLabelRenderer(
+        layout,
+        203,
+        encodeQr,
+        new BoxTextInk().paint
+      )
+      const image = await bitmapPng(render(label), 203)
+      const found = await decoder.detect(
+        new Blob([image], { type: "image/png" })
+      )
+
+      expect(found.map((result) => result.value)).toEqual([`SS1:${code}`])
     }
   )
 })
