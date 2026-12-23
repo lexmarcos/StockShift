@@ -65,6 +65,47 @@ function labelOf(
   return label
 }
 
+type Purpose = "labels" | "test"
+
+/** The open connection if it still is, else a new one (the chooser opens). */
+async function openConnection(
+  current: Connection | null,
+  services: RollServices,
+  onConnecting: () => void
+): Promise<Connection> {
+  if (current?.printer.isConnected()) return current
+  onConnecting()
+  const create = await services.loadPrinter()
+  const printer = create()
+  return { printer, identity: await printer.connect() }
+}
+
+/**
+ * Why not to print here. A test label only needs a print task: it is how
+ * a wrong dpi, direction or head width shows on paper.
+ */
+function refusalFor(
+  identity: PrinterIdentity,
+  request: SheetRequest,
+  purpose: Purpose
+): PrinterRefusal | null {
+  const refusal = printerRefusal(identity, request.layout)
+  return purpose === "test" && refusal !== "unknown-task" ? null : refusal
+}
+
+/** Closing the chooser is no error: she's back where she tapped. */
+function afterConnectFailure(
+  error: unknown,
+  before: RollPrintState
+): RollPrintState {
+  const failure = failureOf(error)
+  if (failure.kind === "unknown")
+    console.warn("label printer connection failed", error)
+  return failure.kind === "cancelled"
+    ? before
+    : { step: "unconnected", failure }
+}
+
 const BUSY = new Set<RollPrintState["step"]>([
   "connecting",
   "printing",
@@ -95,35 +136,37 @@ export function useRollPrinting(
   }
 
   /** The open connection, or a new one from this tap; null when there is none to print on. */
-  async function connect(before: RollPrintState): Promise<Connection | null> {
-    const open = connection.current
-    if (open?.printer.isConnected()) return open
-    update({ step: "connecting" })
+  async function connect(
+    before: RollPrintState,
+    purpose: Purpose
+  ): Promise<Connection | null> {
     try {
-      const create = await services.loadPrinter()
-      const printer = create()
-      const identity = await printer.connect()
-      const refusal = request ? printerRefusal(identity, request.layout) : null
-      if (refusal === null) {
-        connection.current = { printer, identity }
-        return connection.current
-      }
-      void printer.disconnect()
-      update({ step: "refused", identity, refusal })
-    } catch (error) {
-      const failure = failureOf(error)
-      if (failure.kind === "unknown")
-        console.warn("label printer connection failed", error)
-      // Closing the chooser is no error: she's back where she tapped.
-      update(
-        failure.kind === "cancelled" ? before : { step: "unconnected", failure }
+      const open = await openConnection(connection.current, services, () =>
+        update({ step: "connecting" })
       )
+      if (!mounted.current) {
+        // The overlay closed while the chooser was open: let the printer go
+        // (a kept link would block the Niimbot app).
+        void open.printer.disconnect()
+        return null
+      }
+      connection.current = open
+      const refusal = request && refusalFor(open.identity, request, purpose)
+      if (!refusal) return open
+      if (refusal === "unknown-task") {
+        // Nothing can print on it: free it for the Niimbot app.
+        connection.current = null
+        void open.printer.disconnect()
+      }
+      update({ step: "refused", identity: open.identity, refusal })
+    } catch (error) {
+      update(afterConnectFailure(error, before))
     }
     return null
   }
 
   async function runFrom(from: number, current: Run) {
-    const open = await connect(state)
+    const open = await connect(state, "labels")
     if (!open) return
     const { identity, printer } = open
     const total = current.labels.length
@@ -174,7 +217,7 @@ export function useRollPrinting(
 
   async function test() {
     if (!request) return
-    const open = await connect(state)
+    const open = await connect(state, "test")
     if (!open) return
     const { identity, printer } = open
     update({ step: "testing", identity })

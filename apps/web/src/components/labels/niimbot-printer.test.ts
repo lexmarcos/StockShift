@@ -42,6 +42,8 @@ describe("chooseTask", () => {
     ["4.31", 5],
     ["4.25", 3],
     [null, 3],
+    // niimbluelib's fallback version string when the printer won't say it plainly.
+    ["4.31/11.03", 3],
   ])(
     "won't guess B1 for a D110_M on firmware %s, protocol %s",
     (firmware, protocol) => {
@@ -109,7 +111,7 @@ describe("identityOf", () => {
     })
   })
 
-  it("takes 300 dpi and the head width from protocol-4 capabilities", () => {
+  it("takes 300 dpi from protocol-4 capabilities, the head width only from what the library prints with", () => {
     const client = fakeClient(
       {
         protocolVersion: 4,
@@ -119,7 +121,7 @@ describe("identityOf", () => {
       2320
     )
 
-    expect(identityOf(client, null)).toMatchObject({ dpi: 300, headDots: 142 })
+    expect(identityOf(client, null)).toMatchObject({ dpi: 300, headDots: null })
   })
 
   it("has no model, task or dpi for an unknown model id", () => {

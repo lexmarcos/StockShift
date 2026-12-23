@@ -7,8 +7,10 @@ import {
   PageColorType,
   PrinterModel,
   printTaskNames,
+  type EncodedImage,
   type ImageSource,
   type NiimbotAbstractClient,
+  type PrintOptions,
   type PrintDirection,
   type PrinterInfo,
   type PrinterModelMeta,
@@ -70,6 +72,16 @@ export function encodeLabel(bitmap: LabelBitmap, direction: PrintDirection) {
 const D110M_V4_FIRMWARE = 4.25
 
 /**
+ * "4.31" as 4.31; anything else (the library's "4.31/11.03" fallback when
+ * the printer won't say it plainly) as unknown.
+ */
+function firmwareNumber(firmware: string | null): number | null {
+  return firmware !== null && /^\d+\.\d+$/.test(firmware)
+    ? Number(firmware)
+    : null
+}
+
+/**
  * The print task for a model, or null when niimbluelib would only guess:
  * a model it has no entry for (it falls back to D110M_V4 on protocol 4+),
  * or a D110_M with firmware 4.25+ that doesn't report protocol 4 (it falls
@@ -99,9 +111,9 @@ export function chooseTask(
     list.some((entry) => entry === model)
   )
   if (!plain) return null
-  const newFirmware = Number(firmware) >= D110M_V4_FIRMWARE
+  const version = firmwareNumber(firmware)
   const d110m = model === PrinterModel.D110_M
-  if (d110m && (firmware === null || newFirmware)) return null
+  if (d110m && (version === null || version >= D110M_V4_FIRMWARE)) return null
   return plain[0]
 }
 
@@ -134,7 +146,8 @@ export function identityOf(
     hardware: info.hardwareVersion ?? null,
     protocolVersion,
     dpi: dpiOf(info, meta),
-    headDots: info.capabilities?.printheadWidth ?? info.printheadWidth ?? null,
+    // The width niimbluelib prints with (capabilities' own field is unread).
+    headDots: info.printheadWidth ?? null,
     printDirection: meta?.printDirection ?? null,
     task: chooseTask(model, protocolVersion, firmware),
   }
@@ -154,9 +167,40 @@ type Session = {
   density: number
 }
 
+/** One print job as niimbluelib's print tasks run it. */
+type PrintJob = {
+  printInit(): Promise<unknown>
+  printPage(image: EncodedImage, quantity?: number): Promise<unknown>
+  waitForPageFinished(): Promise<unknown>
+  waitForFinished(): Promise<unknown>
+  printEnd(): Promise<boolean>
+}
+
+/** The part of niimbluelib's client this adapter uses (tests pass a stub). */
+export type NiimbotClient = Pick<
+  NiimbotAbstractClient,
+  | "connect"
+  | "disconnect"
+  | "isConnected"
+  | "getPrinterInfo"
+  | "getModelMetadata"
+  | "setFetchRfidOnPrintEnd"
+> & {
+  protocol: {
+    newPrintTask(name: PrintTaskName, options?: Partial<PrintOptions>): PrintJob
+  }
+}
+
 class NiimbotPrinter implements LabelPrinter {
-  private readonly client = new NiimbotBluetoothClient()
+  private readonly client: NiimbotClient
   private session: Session | null = null
+
+  constructor(client: NiimbotClient) {
+    this.client = client
+    // After every job the library reads the roll's RFID (three requests,
+    // up to 5.5 s each) while the next label waits behind them.
+    client.setFetchRfidOnPrintEnd(false)
+  }
 
   async connect(): Promise<PrinterIdentity> {
     try {
@@ -179,10 +223,14 @@ class NiimbotPrinter implements LabelPrinter {
   }
 
   async printLabel(bitmap: LabelBitmap): Promise<void> {
-    const session = this.session
-    if (!session || !this.client.isConnected())
+    if (!this.client.isConnected())
       throw new PrinterError({ kind: "disconnected" })
-    const task = this.client.protocol.newPrintTask(session.task, {
+    const session = this.session
+    if (!session) {
+      const detail = "no print task for this printer"
+      throw new PrinterError({ kind: "unknown", detail })
+    }
+    const job = this.client.protocol.newPrintTask(session.task, {
       totalPages: 1,
       density: session.density,
       labelType: LabelType.WithGaps,
@@ -190,15 +238,14 @@ class NiimbotPrinter implements LabelPrinter {
       statusTimeoutMs: 8_000,
     })
     try {
-      await task.printInit()
-      await task.printPage(encodeLabel(bitmap, session.direction), 1)
-      await task.waitForPageFinished()
-      await task.waitForFinished()
+      await job.printInit()
+      await job.printPage(encodeLabel(bitmap, session.direction), 1)
+      await job.waitForPageFinished()
+      await job.waitForFinished()
     } catch (error) {
       throw new PrinterError(classifyPrinterError(error), { cause: error })
     } finally {
-      // Ends the job on the printer even after a failure (niimbluelib's example).
-      await task.printEnd().catch(() => undefined)
+      await endJob(job)
     }
   }
 
@@ -208,10 +255,19 @@ class NiimbotPrinter implements LabelPrinter {
   }
 }
 
+/** Ends the job on the printer even after a failure (niimbluelib's example). */
+async function endJob(job: PrintJob): Promise<void> {
+  try {
+    if (!(await job.printEnd())) console.warn("printer refused to end the job")
+  } catch (error) {
+    console.warn("ending the print job failed", error)
+  }
+}
+
 /** Printing settings; a printer without a task gets none (refused upstream). */
 function sessionOf(
   identity: PrinterIdentity,
-  client: NiimbotAbstractClient
+  client: Pick<NiimbotAbstractClient, "getModelMetadata">
 ): Session | null {
   const task = printTaskNames.find((name) => name === identity.task)
   if (task === undefined) return null
@@ -223,7 +279,13 @@ function sessionOf(
   }
 }
 
-/** @example const printer = createNiimbotPrinter(); await printer.connect() */
-export function createNiimbotPrinter(): LabelPrinter {
-  return new NiimbotPrinter()
+/**
+ * A printer on a client: niimbluelib's Web Bluetooth one by default.
+ *
+ * @example const printer = createNiimbotPrinter(); await printer.connect()
+ */
+export function createNiimbotPrinter(
+  client: NiimbotClient = new NiimbotBluetoothClient()
+): LabelPrinter {
+  return new NiimbotPrinter(client)
 }

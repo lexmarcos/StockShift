@@ -236,6 +236,44 @@ describe("printing on the Niimbot over Bluetooth", () => {
   })
 })
 
+describe("the Niimbot connection", () => {
+  it("tells her to close the Niimbot app first, before she taps", async () => {
+    const { dialog } = await openOnRoll(new FakeLabelPrinter().services())
+
+    expect(within(dialog).getByText(/feche o app da Niimbot/)).toBeVisible()
+  })
+
+  it("prints the test label on a printer it won't print labels on for its dpi", async () => {
+    const printer = new FakeLabelPrinter()
+    printer.identity = { ...USERS_D110M, dpi: 300 }
+    const { user, dialog } = await openOnRoll(printer.services())
+
+    await user.click(button(dialog, "Imprimir etiqueta de teste"))
+    expect(
+      await within(dialog).findByText(/Etiqueta de teste impressa/)
+    ).toBeVisible()
+    await user.click(button(dialog, "Imprimir na etiquetadora"))
+
+    expect(await within(dialog).findByText(/tem outra resolução/)).toBeVisible()
+    expect(printer.printed).toHaveLength(1)
+  })
+
+  it("lets go of a printer chosen after the overlay closed", async () => {
+    const printer = new FakeLabelPrinter()
+    const release = printer.holdConnect()
+    const { user, dialog } = await openOnRoll(printer.services())
+
+    await user.click(button(dialog, "Imprimir na etiquetadora"))
+    await user.click(button(dialog, "Fechar"))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    release()
+
+    await waitFor(() => expect(printer.disconnects).toBe(1))
+    expect(printer.isConnected()).toBe(false)
+    expect(printer.printed).toHaveLength(0)
+  })
+})
+
 describe("the Niimbot layout without Web Bluetooth (iPhone)", () => {
   it("shares one PNG per label for the Niimbot app", async () => {
     const images = new FakeImageDelivery({ canShare: true })

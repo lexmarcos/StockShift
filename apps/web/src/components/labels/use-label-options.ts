@@ -62,8 +62,9 @@ export function useLabelOptions(
   const copies = parseWholeNumber(copiesText, 1, MAX_COPIES)
   const total = copies === null ? 0 : labels.length * copies
   const labelsError = useMemo(
-    () => labelsProblem(labels, total),
-    [labels, total]
+    () =>
+      labelsProblem(labels, total, layout.roll ? "por impressão" : "por PDF"),
+    [labels, total, layout.roll]
   )
   // Stable while nothing changes: the preview re-plans only on a change.
   const request = useMemo<SheetRequest | null>(
@@ -100,11 +101,13 @@ export function useLabelOptions(
  */
 function labelsProblem(
   labels: readonly PrintableLabel[],
-  total: number
+  total: number,
+  /** "por PDF", or "por impressão" on a label printer's roll. */
+  per: string
 ): string | null {
   if (total > MAX_LABELS_PER_PDF) {
     const format = new Intl.NumberFormat("pt-BR")
-    return `São ${format.format(total)} etiquetas; o máximo por PDF é ${format.format(MAX_LABELS_PER_PDF)}. Diminua as cópias ou imprima em partes.`
+    return `São ${format.format(total)} etiquetas; o máximo ${per} é ${format.format(MAX_LABELS_PER_PDF)}. Diminua as cópias ou imprima em partes.`
   }
   const badCode = labels.find((label) => !isUnitCode(label.code))
   if (badCode) {

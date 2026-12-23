@@ -42,7 +42,12 @@ export function RollOptionsNote({ state }: { state: RollPrintState }) {
         </p>
       )
     default:
-      return null
+      return (
+        <p className="text-base text-muted-foreground">
+          Antes, feche o app da Niimbot: com ele aberto, a etiquetadora pode não
+          aparecer na lista.
+        </p>
+      )
   }
 }
 

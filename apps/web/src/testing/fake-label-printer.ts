@@ -39,7 +39,9 @@ export class FakeLabelPrinter implements LabelPrinter {
   readonly printed: LabelBitmap[] = []
   readonly ink = new BoxTextInk()
   connects = 0
+  disconnects = 0
   private connected = false
+  private connectGate: Promise<void> | null = null
   private readonly failures = new Map<number, PrinterFailure>()
   private held: { count: number; gate: Promise<void> } | null = null
 
@@ -60,12 +62,23 @@ export class FakeLabelPrinter implements LabelPrinter {
     return () => release()
   }
 
-  connect(): Promise<PrinterIdentity> {
+  /** The next connect waits (the chooser stays open) until the returned release. */
+  holdConnect(): () => void {
+    let release = noop
+    this.connectGate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    return () => release()
+  }
+
+  async connect(): Promise<PrinterIdentity> {
     this.connects += 1
-    if (this.connectFailure)
-      return Promise.reject(new PrinterError(this.connectFailure))
+    const gate = this.connectGate
+    this.connectGate = null
+    if (gate) await gate
+    if (this.connectFailure) throw new PrinterError(this.connectFailure)
     this.connected = true
-    return Promise.resolve(this.identity)
+    return this.identity
   }
 
   isConnected(): boolean {
@@ -90,6 +103,7 @@ export class FakeLabelPrinter implements LabelPrinter {
   }
 
   disconnect(): Promise<void> {
+    this.disconnects += 1
     this.connected = false
     return Promise.resolve()
   }
