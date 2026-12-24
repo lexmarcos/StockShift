@@ -1,0 +1,11 @@
+# Allowlist: only what `cargo build` of apps/api needs. Never .env, target or var.
+*
+!apps/api/Cargo.toml
+!apps/api/Cargo.lock
+!apps/api/clippy.toml
+!apps/api/openapi.json
+!apps/api/bin
+!apps/api/crates
+!apps/api/migrations
+**/target
+**/.env

@@ -1,0 +1,153 @@
+# Production stack of the new StockShift on the VPS, at /opt/apps/stockshift-next.
+# Copied there by .github/workflows/deploy.yml together with .env.production
+# (mode 600, written by the workflow) and run by deploy/remote-deploy.sh.
+#
+# Nothing here publishes a port. The shared proxy (lexmarcos/vps-infra) reaches
+# api and web on the external network `web` through their aliases. The old
+# StockShift (project `stockshift`, aliases stockshift-frontend/-backend) is a
+# separate stack: no name, alias, volume or network here overlaps with it.
+name: stockshift-next
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# What both the server and the one-shot migration read (Config::from_env reads
+# everything for `migrate` too). DATABASE_URL differs, so each sets its own.
+x-api-env: &api-env
+  BIND_ADDR: 0.0.0.0:8081
+  RUST_LOG: info
+  COOKIE_SECURE: "true"
+  ALLOWED_ORIGINS: https://${APP_DOMAIN:?missing APP_DOMAIN}
+  # Behind the shared Caddy only: it replaces X-Forwarded-For from clients
+  # with the peer address, so the last entry is the visitor's IP.
+  TRUST_X_FORWARDED_FOR: "true"
+  PHOTO_STORAGE: r2
+  R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?missing R2_ACCOUNT_ID}
+  R2_BUCKET: ${R2_BUCKET:?missing R2_BUCKET}
+  R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?missing R2_ACCESS_KEY_ID}
+  R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?missing R2_SECRET_ACCESS_KEY}
+  OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+  OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
+  OPENROUTER_REASONING_EFFORT: ${OPENROUTER_REASONING_EFFORT:-}
+  # Blank key = payment links off.
+  INFINITEPAY_API_KEY: ${INFINITEPAY_API_KEY:-}
+  INFINITEPAY_HANDLE: ${INFINITEPAY_HANDLE:-}
+  INFINITEPAY_COMPANY_ID: ${INFINITEPAY_COMPANY_ID:-}
+
+services:
+  postgres:
+    image: postgres:18
+    # tini as PID 1 (see apps/api/compose.yaml): psql run through `exec` can't
+    # make Postgres restart and drop every connection.
+    init: true
+    restart: unless-stopped
+    environment:
+      # The owner: a superuser that runs migrations and owns the schema. The
+      # server logs in as stockshift_api instead (db-roles.sql).
+      POSTGRES_USER: stockshift_owner
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?missing DB_OWNER_PASSWORD}
+      POSTGRES_DB: stockshift
+    # Sized for a 4 GB VPS shared with other stacks.
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=40"]
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U stockshift_owner -d stockshift"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    mem_limit: 512m
+    networks:
+      - internal
+    logging: *logging
+
+  # One-shot: `docker compose run --rm migrate` (remote-deploy.sh), as the owner.
+  migrate:
+    image: ghcr.io/lexmarcos/stockshift-next-api:${IMAGE_TAG:?missing IMAGE_TAG}
+    profiles: ["tools"]
+    command: ["migrate"]
+    environment:
+      <<: *api-env
+      DATABASE_URL: postgres://stockshift_owner:${DB_OWNER_PASSWORD}@postgres:5432/stockshift
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal
+    logging: *logging
+
+  # One-shot, after migrate (which creates stockshift_app): the server's login
+  # role, its password and its membership. Idempotent; re-run on every deploy.
+  db-roles:
+    image: postgres:18
+    profiles: ["tools"]
+    entrypoint: ["psql", "-v", "ON_ERROR_STOP=1", "-q", "-f", "/db-roles.sql"]
+    environment:
+      PGHOST: postgres
+      PGUSER: stockshift_owner
+      PGDATABASE: stockshift
+      PGPASSWORD: ${DB_OWNER_PASSWORD}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?missing DB_APP_PASSWORD}
+    volumes:
+      - ./db-roles.sql:/db-roles.sql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal
+    logging: *logging
+
+  api:
+    image: ghcr.io/lexmarcos/stockshift-next-api:${IMAGE_TAG:?missing IMAGE_TAG}
+    command: ["serve"]
+    restart: unless-stopped
+    # The server shuts down gracefully on SIGINT (ctrl_c); tini forwards it.
+    init: true
+    stop_signal: SIGINT
+    environment:
+      <<: *api-env
+      DATABASE_URL: postgres://stockshift_api:${DB_APP_PASSWORD:?missing DB_APP_PASSWORD}@postgres:5432/stockshift
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "4", "-o", "/dev/null", "http://127.0.0.1:8081/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    mem_limit: 384m
+    networks:
+      internal:
+      web:
+        aliases:
+          - stockshift-next-api
+    logging: *logging
+
+  web:
+    image: ghcr.io/lexmarcos/stockshift-next-web:${IMAGE_TAG:?missing IMAGE_TAG}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    mem_limit: 128m
+    networks:
+      web:
+        aliases:
+          - stockshift-next-web
+    logging: *logging
+
+volumes:
+  pgdata:
+
+networks:
+  internal:
+  web:
+    external: true

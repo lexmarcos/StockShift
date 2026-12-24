@@ -1,0 +1,8 @@
+# Allowlist: apps/web's sources and the static server's config.
+*
+!apps/web
+!deploy/web.Caddyfile
+apps/web/node_modules
+apps/web/dist
+apps/web/tools
+**/.env*

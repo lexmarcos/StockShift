@@ -1,0 +1,204 @@
+name: Deploy new StockShift
+
+# Every push to new-stockshift builds both images and deploys them to the VPS
+# at https://app.usezirael.com.br (deploy/README.md). `main` is the old
+# StockShift and has its own workflows; nothing here runs for it.
+on:
+  push:
+    branches:
+      - new-stockshift
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Roll back to an already-built commit (full sha). Blank = build and deploy this branch's head."
+        required: false
+        default: ""
+
+concurrency:
+  group: stockshift-next-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  API_IMAGE: ghcr.io/lexmarcos/stockshift-next-api
+  WEB_IMAGE: ghcr.io/lexmarcos/stockshift-next-web
+
+jobs:
+  build:
+    name: Build ${{ matrix.image }} image
+    if: github.event_name == 'push' || inputs.sha == ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        image: [api, web]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/${{ matrix.image }}.Dockerfile
+          push: true
+          provenance: false
+          tags: ghcr.io/lexmarcos/stockshift-next-${{ matrix.image }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=stockshift-next-${{ matrix.image }}
+          cache-to: type=gha,scope=stockshift-next-${{ matrix.image }},mode=max
+
+  deploy:
+    name: Deploy to the VPS
+    needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      DEPLOY_PATH: /opt/apps/stockshift-next
+      IMAGE_TAG: ${{ inputs.sha || github.sha }}
+      ROLLBACK: ${{ github.event_name == 'workflow_dispatch' && inputs.sha != '' }}
+      APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
+      DB_OWNER_PASSWORD: ${{ secrets.DB_OWNER_PASSWORD }}
+      DB_APP_PASSWORD: ${{ secrets.DB_APP_PASSWORD }}
+      R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ vars.R2_BUCKET }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL }}
+      OPENROUTER_REASONING_EFFORT: ${{ vars.OPENROUTER_REASONING_EFFORT }}
+      INFINITEPAY_API_KEY: ${{ secrets.INFINITEPAY_API_KEY }}
+      INFINITEPAY_HANDLE: ${{ vars.INFINITEPAY_HANDLE }}
+      INFINITEPAY_COMPANY_ID: ${{ vars.INFINITEPAY_COMPANY_ID }}
+    steps:
+      - name: Validate configuration
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          set -u
+          problems=0
+          missing() { echo "::error::missing $1 $2 (GitHub environment production of ${{ github.repository }})"; problems=1; }
+          for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_SSH_KNOWN_HOSTS DB_OWNER_PASSWORD DB_APP_PASSWORD \
+                      R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY OPENROUTER_API_KEY; do
+            [ -n "${!name}" ] || missing secret "$name"
+          done
+          for name in APP_DOMAIN R2_ACCOUNT_ID R2_BUCKET; do
+            [ -n "${!name}" ] || missing variable "$name"
+          done
+          [ "$problems" = 0 ] || exit 1
+
+          invalid() { echo "::error::$1"; problems=1; }
+          # Written single-quoted into .env.production: no quote, no newline.
+          for name in DB_OWNER_PASSWORD DB_APP_PASSWORD R2_ACCOUNT_ID R2_BUCKET R2_ACCESS_KEY_ID \
+                      R2_SECRET_ACCESS_KEY OPENROUTER_API_KEY OPENROUTER_MODEL OPENROUTER_REASONING_EFFORT \
+                      INFINITEPAY_API_KEY INFINITEPAY_HANDLE INFINITEPAY_COMPANY_ID APP_DOMAIN; do
+            case "${!name}" in
+              *"'"*|*$'\n'*|*$'\r'*) invalid "$name must be one line without quotes" ;;
+            esac
+          done
+          # Embedded in postgres:// URLs.
+          for name in DB_OWNER_PASSWORD DB_APP_PASSWORD; do
+            [[ "${!name}" =~ ^[A-Za-z0-9]{24,}$ ]] || invalid "$name must be 24+ letters or digits"
+          done
+          [[ "$R2_ACCOUNT_ID" =~ ^[0-9a-f]{32}$ ]] || invalid "R2_ACCOUNT_ID must be the 32-character Cloudflare account id"
+          [[ "$APP_DOMAIN" =~ ^[a-z0-9.-]+$ ]] || invalid "APP_DOMAIN must be a bare host name"
+          [[ "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]] || invalid "sha must be a full 40-character commit sha"
+          [ "$problems" = 0 ] || exit 1
+
+      - name: Check that the images exist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
+          for image in "$API_IMAGE:$IMAGE_TAG" "$WEB_IMAGE:$IMAGE_TAG"; do
+            docker manifest inspect "$image" >/dev/null ||
+              { echo "::error::image $image not found (was that commit built by this workflow?)"; exit 1; }
+          done
+          docker logout ghcr.io >/dev/null
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/vps_key
+          chmod 600 ~/.ssh/vps_key
+          ssh-keygen -y -f ~/.ssh/vps_key >/dev/null
+          printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Copy the stack
+        run: |
+          ssh -i ~/.ssh/vps_key "$VPS_USER@$VPS_HOST" "mkdir -p '$DEPLOY_PATH'"
+          chmod 755 deploy/remote-deploy.sh
+          rsync -az \
+            -e "ssh -i ~/.ssh/vps_key" \
+            deploy/compose.yaml deploy/db-roles.sql deploy/remote-deploy.sh \
+            "$VPS_USER@$VPS_HOST:$DEPLOY_PATH/"
+
+      - name: Write production environment
+        run: |
+          umask 077
+          {
+            printf "IMAGE_TAG='%s'\n" "$IMAGE_TAG"
+            for name in APP_DOMAIN DB_OWNER_PASSWORD DB_APP_PASSWORD R2_ACCOUNT_ID R2_BUCKET \
+                        R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY OPENROUTER_API_KEY OPENROUTER_MODEL \
+                        OPENROUTER_REASONING_EFFORT INFINITEPAY_API_KEY INFINITEPAY_HANDLE \
+                        INFINITEPAY_COMPANY_ID; do
+              printf "%s='%s'\n" "$name" "${!name}"
+            done
+          } > .env.production
+          rsync -az --chmod=F600 \
+            -e "ssh -i ~/.ssh/vps_key" \
+            .env.production "$VPS_USER@$VPS_HOST:$DEPLOY_PATH/.env.production"
+          rm -f .env.production
+
+      - name: Deploy and wait for health
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          skip=""
+          [ "$ROLLBACK" = true ] && skip="--skip-migrate"
+          printf '%s\n' "$GH_TOKEN" |
+            ssh -i ~/.ssh/vps_key "$VPS_USER@$VPS_HOST" \
+              "'$DEPLOY_PATH/remote-deploy.sh' '${{ github.actor }}' $skip"
+
+      - name: Check the public site
+        run: |
+          for _ in $(seq 1 10); do
+            if curl -fsS --max-time 10 -o /dev/null "https://$APP_DOMAIN/api/health/ready" &&
+               curl -fsS --max-time 10 -o /dev/null "https://$APP_DOMAIN/"; then
+              echo "https://$APP_DOMAIN is up."
+              exit 0
+            fi
+            sleep 6
+          done
+          echo "::error::The stack is healthy on the VPS, but https://$APP_DOMAIN does not answer. Check DNS (A record to the VPS) and the shared proxy (lexmarcos/vps-infra: the app.usezirael.com.br block and STOCKSHIFT_NEXT_DOMAIN)."
+          exit 1
