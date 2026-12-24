@@ -1,6 +1,7 @@
 //! What the catalog returns. Serialized as-is by the HTTP layer.
 
-use serde::Serialize;
+use catalog_domain::{CatalogRuleError, NetContentUnit, VariantNetContent};
+use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -74,12 +75,76 @@ impl PhotoView {
     }
 }
 
+/// What the package says it holds, exactly: 3,5 g is
+/// `{"amount_tenths": 35, "unit": "g"}`, 100 ml `{"amount_tenths": 1000, "unit": "ml"}`.
+/// Amount and unit always come together; `null` when unknown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = NetContent)]
+pub struct NetContentView {
+    /// Tenths of the unit: 1 to 1000000 (0,1 to 100000).
+    pub amount_tenths: i64,
+    pub unit: NetContentUnitView,
+}
+
+/// Grams or millilitres.
+// Read through `catalog_domain::NetContentUnit::parse` (`try_from`): serde's
+// own enum reading answers null with a syntax error, which the body
+// extractor reports as "malformed JSON body" without naming the field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase", try_from = "String")]
+#[schema(as = NetContentUnit)]
+pub enum NetContentUnitView {
+    G,
+    Ml,
+}
+
+impl TryFrom<String> for NetContentUnitView {
+    type Error = CatalogRuleError;
+
+    fn try_from(code: String) -> Result<Self, CatalogRuleError> {
+        NetContentUnit::parse(&code).map(Self::from)
+    }
+}
+
+impl From<NetContentUnit> for NetContentUnitView {
+    fn from(unit: NetContentUnit) -> Self {
+        match unit {
+            NetContentUnit::Grams => Self::G,
+            NetContentUnit::Milliliters => Self::Ml,
+        }
+    }
+}
+
+impl From<NetContentUnitView> for NetContentUnit {
+    fn from(unit: NetContentUnitView) -> Self {
+        match unit {
+            NetContentUnitView::G => Self::Grams,
+            NetContentUnitView::Ml => Self::Milliliters,
+        }
+    }
+}
+
+impl NetContentView {
+    pub(crate) fn parse(self) -> Result<VariantNetContent, CatalogRuleError> {
+        VariantNetContent::new(self.amount_tenths, self.unit.into())
+    }
+}
+
+impl From<VariantNetContent> for NetContentView {
+    fn from(content: VariantNetContent) -> Self {
+        Self {
+            amount_tenths: i64::from(content.tenths()),
+            unit: content.unit().into(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, ToSchema)]
 #[schema(as = Variant)]
 pub struct VariantView {
     pub id: Uuid,
     pub label: Option<String>,
-    pub weight_grams: Option<i32>,
+    pub net_content: Option<NetContentView>,
     pub sale_price_cents: i64,
     /// Sorted.
     pub barcodes: Vec<String>,

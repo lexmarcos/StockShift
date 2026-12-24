@@ -19,7 +19,7 @@ describe("the short form of a product registered in the entry", () => {
         {
           label: null,
           sale_price_cents: 4990,
-          weight_grams: null,
+          net_content: null,
           barcodes: ["4006381333931"],
         },
       ],
@@ -37,7 +37,7 @@ describe("the short form of a product registered in the entry", () => {
       {
         label: "50 ml",
         sale_price_cents: 8990,
-        weight_grams: null,
+        net_content: null,
         barcodes: [],
       },
     ])

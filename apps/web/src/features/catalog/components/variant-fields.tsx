@@ -7,11 +7,6 @@ import { MoneyInput } from "@/components/form/money-input"
 import { Button } from "@/components/ui/button"
 import { FieldGroup } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@/components/ui/input-group"
 
 import {
   emptyVariant,
@@ -20,11 +15,12 @@ import {
 } from "../utils/product-form"
 import { BarcodeList, type RenderScanButton } from "./barcode-list"
 import { CheckField } from "./check-field"
+import { NetContentField } from "./net-content-field"
 import { usePhotoHintNote } from "./photo-reading-hints"
 
 type VariantProps = { index: number; renderScanButton?: RenderScanButton }
 
-/** Price, weight and barcodes: what every variant (or a simple product) has. */
+/** Price, net content and barcodes: what every variant (or a simple product) has. */
 function PricingFields({ index, renderScanButton }: VariantProps) {
   const { control } = useFormContext<ProductFormValues>()
   return (
@@ -36,24 +32,7 @@ function PricingFields({ index, renderScanButton }: VariantProps) {
       >
         {(field) => <MoneyInput {...field} />}
       </FormField>
-      <FormField
-        control={control}
-        name={`variants.${index}.weight`}
-        label="Peso (opcional)"
-        description="Em gramas, com a embalagem."
-      >
-        {(field) => (
-          <InputGroup>
-            <InputGroupInput
-              inputMode="numeric"
-              autoComplete="off"
-              className="tabular-nums"
-              {...field}
-            />
-            <InputGroupAddon align="inline-end">g</InputGroupAddon>
-          </InputGroup>
-        )}
-      </FormField>
+      <NetContentField index={index} />
       <BarcodeList variantIndex={index} renderScanButton={renderScanButton} />
     </>
   )
@@ -106,9 +85,9 @@ function VariantCard(
 }
 
 /**
- * Price, weight and barcodes. A simple product shows them directly, with
- * no "variação" anywhere; "Este produto tem variações" turns them into a
- * list where each variation has a name and its own price, weight and
+ * Price, net content and barcodes. A simple product shows them directly,
+ * with no "variação" anywhere; "Este produto tem variações" turns them into
+ * a list where each variation has a name and its own price, net content and
  * barcodes. Going back to simple needs a single variation left.
  *
  * @example <VariantFields renderScanButton={scan} />
@@ -135,7 +114,7 @@ export function VariantFields({
     <FieldGroup>
       <CheckField
         label="Este produto tem variações (tamanho, volume, cor…)"
-        description={`Amadeirado ou Doce é característica; 50 ml ou 100 ml é variação. Cada variação tem seu preço, peso e código de barras.${
+        description={`Amadeirado ou Doce é característica; 50 ml ou 100 ml é variação. Cada variação tem seu preço, peso ou volume e código de barras.${
           hasVariants && variants.fields.length > 1
             ? " Para voltar a um produto simples, deixe só uma variação."
             : ""

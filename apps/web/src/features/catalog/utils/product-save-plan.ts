@@ -1,4 +1,5 @@
 import type {
+  NetContent,
   Photo,
   Product,
   UpdateProductRequest,
@@ -72,6 +73,12 @@ function sameCodes(a: readonly string[], b: readonly string[]): boolean {
   return sameList(a.toSorted(), b.toSorted())
 }
 
+/** Same amount and same unit (changing only the unit is a change). */
+function sameNetContent(a: NetContent | null, b: NetContent | null): boolean {
+  if (a === null || b === null) return a === b
+  return a.amount_tenths === b.amount_tenths && a.unit === b.unit
+}
+
 /** Only the variant fields that changed; null when none did. */
 export function variantChanges(
   baseline: Variant,
@@ -81,8 +88,8 @@ export function variantChanges(
   if (next.label !== (baseline.label ?? null)) body.label = next.label
   if (next.sale_price_cents !== baseline.sale_price_cents)
     body.sale_price_cents = next.sale_price_cents
-  if (next.weight_grams !== (baseline.weight_grams ?? null))
-    body.weight_grams = next.weight_grams
+  if (!sameNetContent(next.net_content, baseline.net_content ?? null))
+    body.net_content = next.net_content
   if (!sameCodes(next.barcodes, baseline.barcodes))
     body.barcodes = next.barcodes
   return Object.keys(body).length > 0 ? body : null

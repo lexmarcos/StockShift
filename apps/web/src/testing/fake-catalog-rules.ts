@@ -4,6 +4,8 @@
 // are tested against, so it must not share their bugs. Each parse returns
 // the clean value or a `Rejection` (status + detail) the HTTP side answers.
 
+import type { NetContent } from "@/types/api"
+
 export type Rejection = { status: number; detail: string }
 
 export type Parsed<T> =
@@ -17,7 +19,8 @@ const MAX_DESCRIPTION = 2000
 const MAX_SEARCH = 120
 export const MAX_TAGS = 20
 export const MAX_NEW_VARIANTS = 50
-export const MAX_WEIGHT = 1_000_000
+/** 100.000 g or ml, in tenths. */
+export const MAX_NET_CONTENT_TENTHS = 1_000_000
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024
 export const MAX_PHOTO_SIDE = 20_000
 export const MAX_PHOTOS = 8
@@ -93,10 +96,18 @@ export function parseSearch(raw: string | null): Parsed<string | null> {
   return cleanText("search", raw, MAX_SEARCH)
 }
 
-export function parseWeight(value: number): Parsed<number> {
-  if (Number.isInteger(value) && value >= 1 && value <= MAX_WEIGHT)
-    return ok(value)
-  return fail(`weight_grams must be between 1 and ${MAX_WEIGHT}, got ${value}`)
+/** `VariantNetContent::new`: the unit's shape is the body's (zod) check. */
+export function parseNetContent(value: NetContent): Parsed<NetContent> {
+  const tenths = value.amount_tenths
+  if (
+    Number.isInteger(tenths) &&
+    tenths >= 1 &&
+    tenths <= MAX_NET_CONTENT_TENTHS
+  )
+    return ok({ amount_tenths: tenths, unit: value.unit })
+  return fail(
+    `net_content amount_tenths must be between 1 and ${MAX_NET_CONTENT_TENTHS} (0.1 to 100000 g or ml), got ${tenths}`
+  )
 }
 
 export function parsePrice(value: number): Parsed<number> {

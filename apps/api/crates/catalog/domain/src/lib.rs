@@ -1,7 +1,7 @@
 //! Catalog rules with no I/O: what valid names, labels, descriptions,
-//! barcodes (GTIN), weights, prices and photos are, and which variant sets a
-//! product may have. Each rule is at least as strict as the matching table
-//! CHECK (migration 0010), so a value that passes here never fails in
+//! barcodes (GTIN), net contents, prices and photos are, and which variant
+//! sets a product may have. Each rule is at least as strict as the matching
+//! table CHECK (migrations 0010, 0030), so a value that passes here never fails in
 //! Postgres (a test in the catalog module checks it against the database).
 
 mod gtin;
@@ -10,6 +10,7 @@ mod net_content;
 mod photo;
 mod tags;
 mod text;
+mod variant_net_content;
 mod variants;
 
 pub use gtin::Gtin;
@@ -21,9 +22,10 @@ pub use text::{
     CatalogName, Description, FreeText, MAX_DESCRIPTION_CHARS, MAX_LABEL_CHARS, MAX_NAME_CHARS,
     MAX_NOTE_CHARS, MAX_PRODUCT_NAME_CHARS, ProductName, SearchText, VariantLabel,
 };
+pub use variant_net_content::{MAX_NET_CONTENT_TENTHS, NetContentUnit, VariantNetContent};
 pub use variants::{
-    MAX_VARIANTS_PER_PRODUCT, MAX_WEIGHT_GRAMS, WeightGrams, check_active_labels,
-    check_distinct_barcodes, check_new_variants, sale_price,
+    MAX_VARIANTS_PER_PRODUCT, check_active_labels, check_distinct_barcodes, check_new_variants,
+    sale_price,
 };
 
 /// Every catalog rule violation. Messages name the field and the expected
@@ -38,8 +40,15 @@ pub enum CatalogRuleError {
     },
     #[error("barcode {value:?} is invalid: {reason}")]
     InvalidBarcode { value: String, reason: &'static str },
-    #[error("weight_grams must be between 1 and {max}, got {value}", max = MAX_WEIGHT_GRAMS)]
-    InvalidWeight { value: i64 },
+    #[error(
+        "net_content amount_tenths must be between 1 and {max} (0.1 to 100000 g or ml), got {value}",
+        max = MAX_NET_CONTENT_TENTHS
+    )]
+    InvalidNetContentAmount { value: i64 },
+    #[error("net_content unit {value:?} is invalid: expected \"g\" or \"ml\"")]
+    InvalidNetContentUnit { value: String },
+    #[error("net_content needs both amount_tenths and unit, or neither: {missing} is missing")]
+    NetContentHalfSet { missing: &'static str },
     #[error("sale_price_cents must be >= 0, got {value}")]
     InvalidPrice { value: i64 },
     #[error("net_content {amount} {unit} is invalid: {reason}")]

@@ -15,7 +15,8 @@ use crate::app::products::{NewProduct, ProductPatch};
 use crate::app::search::ProductQuery;
 use crate::app::variants::{VariantInput, VariantPatch};
 use crate::app::views::{
-    BarcodeMatch, PriceChangeView, ProductPage, ProductSummary, ProductView, VariantView,
+    BarcodeMatch, NetContentView, PriceChangeView, ProductPage, ProductSummary, ProductView,
+    VariantView,
 };
 use crate::app::{CatalogDeps, products, search, variants};
 
@@ -51,7 +52,8 @@ pub struct ProductsNamedQuery {
 pub struct NewVariantRequest {
     /// "100 ml", "M", "Vermelho". Optional only while the product has one variant.
     pub label: Option<String>,
-    pub weight_grams: Option<i64>,
+    /// As printed on the package ("100 ml", "3,5 g"); `null` when unknown.
+    pub net_content: Option<NetContentView>,
     pub sale_price_cents: i64,
     /// GTIN-8/12/13/14 with a valid check digit.
     #[serde(default)]
@@ -88,15 +90,15 @@ pub struct UpdateProductRequest {
     pub tags: Option<Vec<String>>,
 }
 
-/// Absent fields are kept; `null` clears label and weight.
+/// Absent fields are kept; `null` clears label and net content.
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateVariantRequest {
     #[serde(default, deserialize_with = "nullable")]
     #[schema(value_type = Option<String>)]
     pub label: Option<Option<String>>,
     #[serde(default, deserialize_with = "nullable")]
-    #[schema(value_type = Option<i64>)]
-    pub weight_grams: Option<Option<i64>>,
+    #[schema(value_type = Option<NetContentView>)]
+    pub net_content: Option<Option<NetContentView>>,
     pub sale_price_cents: Option<i64>,
     /// Replaces the variant's barcodes.
     pub barcodes: Option<Vec<String>>,
@@ -106,7 +108,7 @@ impl From<NewVariantRequest> for VariantInput {
     fn from(body: NewVariantRequest) -> Self {
         Self {
             label: body.label,
-            weight_grams: body.weight_grams,
+            net_content: body.net_content,
             sale_price_cents: body.sale_price_cents,
             barcodes: body.barcodes,
         }
@@ -288,7 +290,7 @@ pub async fn update_variant(
 ) -> Result<Json<VariantView>, AppError> {
     let patch = VariantPatch {
         label: body.label,
-        weight_grams: body.weight_grams,
+        net_content: body.net_content,
         sale_price_cents: body.sale_price_cents,
         barcodes: body.barcodes,
     };

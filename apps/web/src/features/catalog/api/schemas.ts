@@ -59,7 +59,12 @@ export const photoSchema: z.ZodType<Photo> = z.object({
 export const variantSchema: z.ZodType<Variant> = z.object({
   id: z.string(),
   label: z.string().nullable(),
-  weight_grams: z.number().int().nullable(),
+  net_content: z
+    .object({
+      amount_tenths: z.number().int(),
+      unit: z.enum(["g", "ml"]),
+    })
+    .nullable(),
   sale_price_cents: z.number().int(),
   barcodes: z.array(z.string()),
   archived: z.boolean(),

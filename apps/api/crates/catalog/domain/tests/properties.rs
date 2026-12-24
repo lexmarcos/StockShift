@@ -8,14 +8,15 @@
 use std::collections::BTreeSet;
 
 use catalog_domain::{
-    CatalogName, Gtin, MAX_PHOTO_SIDE, MAX_TAGS_PER_PRODUCT, MAX_WEIGHT_GRAMS, PhotoFacts,
-    ProductName, VariantLabel, WeightGrams, check_active_labels, parse_tag_names, sale_price,
+    CatalogName, Gtin, MAX_NET_CONTENT_TENTHS, MAX_PHOTO_SIDE, MAX_TAGS_PER_PRODUCT,
+    NetContentUnit, PhotoFacts, ProductName, VariantLabel, VariantNetContent, check_active_labels,
+    parse_tag_names, sale_price,
 };
 use proptest::prelude::*;
 
 /// Hits 0, ±1, the type limits and the rule limits, where `<` vs `<=` slips live.
 fn edge_biased_i64() -> impl Strategy<Value = i64> {
-    let limit = i64::from(MAX_WEIGHT_GRAMS);
+    let limit = i64::from(MAX_NET_CONTENT_TENTHS);
     prop_oneof![
         prop::sample::select(vec![
             0,
@@ -93,9 +94,28 @@ proptest! {
     }
 
     #[test]
-    fn weight_is_accepted_exactly_from_1_to_the_limit(value in edge_biased_i64()) {
-        let accepted = WeightGrams::parse(value).is_ok();
-        prop_assert_eq!(accepted, (1..=i64::from(MAX_WEIGHT_GRAMS)).contains(&value));
+    fn net_content_is_accepted_exactly_from_1_to_the_limit_in_tenths(
+        value in edge_biased_i64(),
+        unit in prop_oneof![Just(NetContentUnit::Grams), Just(NetContentUnit::Milliliters)],
+    ) {
+        let parsed = VariantNetContent::new(value, unit);
+        prop_assert_eq!(parsed.is_ok(), (1..=i64::from(MAX_NET_CONTENT_TENTHS)).contains(&value));
+        if let Ok(content) = parsed {
+            prop_assert_eq!((i64::from(content.tenths()), content.unit()), (value, unit));
+            let stored = VariantNetContent::from_stored(Some(content.tenths()), Some(unit.code()));
+            prop_assert_eq!(stored, Ok(Some(content)));
+        }
+    }
+
+    #[test]
+    fn a_stored_unit_is_read_back_only_when_it_is_exactly_g_or_ml(
+        code in prop_oneof![Just("g".to_owned()), Just("ml".to_owned()), "[gGmMlLkun ]{0,3}", "\\PC{0,3}"],
+    ) {
+        let parsed = NetContentUnit::parse(&code);
+        prop_assert_eq!(parsed.is_ok(), code == "g" || code == "ml");
+        if let Ok(unit) = parsed {
+            prop_assert_eq!(unit.code(), code.as_str());
+        }
     }
 
     #[test]

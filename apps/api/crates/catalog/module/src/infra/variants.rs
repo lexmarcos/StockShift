@@ -1,18 +1,19 @@
 //! variants and their sale-price history (written by a trigger, migration 0010).
 
-use catalog_domain::label_sort_key;
+use catalog_domain::{VariantNetContent, label_sort_key};
 use kernel::TenantId;
+use platform::db::DbError;
 use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::app::error::Catalog;
+use crate::app::error::{Catalog, CatalogError};
 use crate::app::views::{PriceChangeView, UserRef, VariantView};
 
 /// Variant fields as stored (already validated).
 pub(crate) struct VariantFields<'a> {
     pub label: Option<&'a str>,
-    pub weight_grams: Option<i32>,
+    pub net_content: Option<VariantNetContent>,
     pub sale_price_cents: i64,
 }
 
@@ -23,14 +24,16 @@ pub(crate) async fn insert(
     fields: &VariantFields<'_>,
 ) -> Catalog<()> {
     sqlx::query(
-        "INSERT INTO variants (id, tenant_id, product_id, label, weight_grams, sale_price_cents)
-         VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO variants (id, tenant_id, product_id, label,
+                               net_content_tenths, net_content_unit, sale_price_cents)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
     )
     .bind(id)
     .bind(tenant_id.as_uuid())
     .bind(product_id)
     .bind(fields.label)
-    .bind(fields.weight_grams)
+    .bind(fields.net_content.map(VariantNetContent::tenths))
+    .bind(fields.net_content.map(|c| c.unit().code()))
     .bind(fields.sale_price_cents)
     .execute(conn)
     .await?;
@@ -40,7 +43,7 @@ pub(crate) async fn insert(
 /// Changes to apply; `None` keeps the current value, `Some(None)` clears.
 pub(crate) struct VariantChanges<'a> {
     pub label: Option<Option<&'a str>>,
-    pub weight_grams: Option<Option<i32>>,
+    pub net_content: Option<Option<VariantNetContent>>,
     pub sale_price_cents: Option<i64>,
 }
 
@@ -52,15 +55,17 @@ pub(crate) async fn update(
     sqlx::query(
         "UPDATE variants SET
            label = CASE WHEN $2 THEN $3 ELSE label END,
-           weight_grams = CASE WHEN $4 THEN $5 ELSE weight_grams END,
-           sale_price_cents = coalesce($6, sale_price_cents)
+           net_content_tenths = CASE WHEN $4 THEN $5 ELSE net_content_tenths END,
+           net_content_unit = CASE WHEN $4 THEN $6 ELSE net_content_unit END,
+           sale_price_cents = coalesce($7, sale_price_cents)
          WHERE id = $1",
     )
     .bind(id)
     .bind(changes.label.is_some())
     .bind(changes.label.flatten())
-    .bind(changes.weight_grams.is_some())
-    .bind(changes.weight_grams.flatten())
+    .bind(changes.net_content.is_some())
+    .bind(changes.net_content.flatten().map(VariantNetContent::tenths))
+    .bind(changes.net_content.flatten().map(|c| c.unit().code()))
     .bind(changes.sale_price_cents)
     .execute(conn)
     .await?;
@@ -90,6 +95,7 @@ type VariantRow = (
     Uuid,
     Option<String>,
     Option<i32>,
+    Option<String>,
     i64,
     bool,
     Vec<String>,
@@ -105,7 +111,8 @@ async fn fetch(
     only: Option<Uuid>,
 ) -> Catalog<Vec<(Uuid, VariantView)>> {
     let mut rows: Vec<VariantRow> = sqlx::query_as(
-        "SELECT v.id, v.product_id, v.label, v.weight_grams, v.sale_price_cents, v.archived,
+        "SELECT v.id, v.product_id, v.label, v.net_content_tenths, v.net_content_unit,
+                v.sale_price_cents, v.archived,
                 coalesce(array_agg(b.code ORDER BY b.code) FILTER (WHERE b.code IS NOT NULL), '{}'),
                 catalog_fold(v.label)
          FROM variants v
@@ -118,27 +125,29 @@ async fn fetch(
     .fetch_all(conn)
     .await?;
     rows.sort_by_cached_key(listing_key);
-    Ok(rows.into_iter().map(variant_from_row).collect())
+    rows.into_iter().map(variant_from_row).collect()
 }
 
 /// Archived last; `None` (no label) before any label; the id settles ties.
 fn listing_key(row: &VariantRow) -> (bool, Option<String>, Option<String>, Uuid) {
-    let (id, _, label, _, _, archived, _, label_key) = row;
+    let (id, _, label, _, _, _, archived, _, label_key) = row;
     let order = label_key.as_deref().map(label_sort_key);
     (*archived, order, label.clone(), *id)
 }
 
-fn variant_from_row(row: VariantRow) -> (Uuid, VariantView) {
-    let (id, product_id, label, weight_grams, sale_price_cents, archived, barcodes, _) = row;
+fn variant_from_row(row: VariantRow) -> Catalog<(Uuid, VariantView)> {
+    let (id, product_id, label, tenths, unit, sale_price_cents, archived, barcodes, _) = row;
+    let net_content = VariantNetContent::from_stored(tenths, unit.as_deref())
+        .map_err(|error| CatalogError::Db(DbError::Corrupt(format!("variant {id}: {error}"))))?;
     let view = VariantView {
         id,
         label,
-        weight_grams,
+        net_content: net_content.map(Into::into),
         sale_price_cents,
         barcodes,
         archived,
     };
-    (product_id, view)
+    Ok((product_id, view))
 }
 
 pub(crate) async fn for_products(

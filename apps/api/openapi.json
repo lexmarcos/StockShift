@@ -9432,6 +9432,32 @@
           }
         }
       },
+      "NetContent": {
+        "type": "object",
+        "description": "What the package says it holds, exactly: 3,5 g is\n`{\"amount_tenths\": 35, \"unit\": \"g\"}`, 100 ml `{\"amount_tenths\": 1000, \"unit\": \"ml\"}`.\nAmount and unit always come together; `null` when unknown.",
+        "required": [
+          "amount_tenths",
+          "unit"
+        ],
+        "properties": {
+          "amount_tenths": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tenths of the unit: 1 to 1000000 (0,1 to 100000)."
+          },
+          "unit": {
+            "$ref": "#/components/schemas/NetContentUnit"
+          }
+        }
+      },
+      "NetContentUnit": {
+        "type": "string",
+        "description": "Grams or millilitres.",
+        "enum": [
+          "g",
+          "ml"
+        ]
+      },
       "NewVariantRequest": {
         "type": "object",
         "required": [
@@ -9452,15 +9478,19 @@
             ],
             "description": "\"100 ml\", \"M\", \"Vermelho\". Optional only while the product has one variant."
           },
+          "net_content": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NetContent",
+                "description": "As printed on the package (\"100 ml\", \"3,5 g\"); `null` when unknown."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sale_price_cents": {
             "type": "integer",
-            "format": "int64"
-          },
-          "weight_grams": {
-            "type": [
-              "integer",
-              "null"
-            ],
             "format": "int64"
           }
         }
@@ -11623,7 +11653,7 @@
       },
       "UpdateVariantRequest": {
         "type": "object",
-        "description": "Absent fields are kept; `null` clears label and weight.",
+        "description": "Absent fields are kept; `null` clears label and net content.",
         "properties": {
           "barcodes": {
             "type": [
@@ -11641,14 +11671,17 @@
               "null"
             ]
           },
-          "sale_price_cents": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64"
+          "net_content": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NetContent"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
-          "weight_grams": {
+          "sale_price_cents": {
             "type": [
               "integer",
               "null"
@@ -11760,16 +11793,19 @@
               "null"
             ]
           },
+          "net_content": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NetContent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sale_price_cents": {
             "type": "integer",
             "format": "int64"
-          },
-          "weight_grams": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
           }
         }
       },

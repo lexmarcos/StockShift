@@ -38,7 +38,10 @@ async fn a_product_is_created_with_its_variants_tags_and_barcodes(pool: PgPool) 
     assert_eq!(labels(&product), [json!("50 ml"), json!("100 ml")]);
     let big = variant(&product, "100 ml");
     assert_eq!(big["barcodes"], json!([EAN_A]));
-    assert_eq!(big["weight_grams"], 250);
+    assert_eq!(
+        big["net_content"],
+        json!({ "amount_tenths": 1000, "unit": "ml" })
+    );
     assert_eq!(big["sale_price_cents"], 15990);
     let tags: Vec<&Value> = product["tags"]
         .as_array()
@@ -113,8 +116,8 @@ async fn invalid_fields_are_422_naming_the_field(pool: PgPool) {
             "sale_price_cents",
         ),
         (
-            json!({ "name": "X", "variants": [{ "sale_price_cents": 1, "weight_grams": 0 }] }),
-            "weight_grams",
+            json!({ "name": "X", "variants": [{ "sale_price_cents": 1, "net_content": { "amount_tenths": 0, "unit": "g" } }] }),
+            "net_content amount_tenths must be between 1 and 1000000 (0.1 to 100000 g or ml), got 0",
         ),
         (
             json!({ "name": "X", "variants": [{ "sale_price_cents": 1, "barcodes": ["4006381333932"] }] }),

@@ -99,7 +99,7 @@ pub async fn perfume(app: &Router, cookie: &str) -> Value {
         "description": "Amadeirado aromático",
         "tags": ["Amadeirado", " amadeirado ", "Fresco"],
         "variants": [
-            { "label": "100 ml", "weight_grams": 250, "sale_price_cents": 15990, "barcodes": [EAN_A] },
+            { "label": "100 ml", "net_content": { "amount_tenths": 1000, "unit": "ml" }, "sale_price_cents": 15990, "barcodes": [EAN_A] },
             { "label": "50 ml", "sale_price_cents": 9990 }
         ]
     });

@@ -146,7 +146,7 @@ export class CatalogProductRoutes {
           {
             label: v.label ?? null,
             sale_price_cents: v.price,
-            weight_grams: v.weight ?? null,
+            net_content: v.netContent ?? null,
             barcodes: v.barcodes ?? [],
           },
           by

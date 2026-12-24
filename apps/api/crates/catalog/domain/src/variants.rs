@@ -1,4 +1,4 @@
-//! Variant rules: weight, sale price, and which label sets a product's
+//! Variant rules: sale price, and which label sets a product's
 //! active variants may have. The label rules are also enforced by the
 //! database (migration 0010: a partial unique index and a deferred trigger),
 //! so no write path can bypass them; these functions give field-level 422s
@@ -10,34 +10,8 @@ use kernel::Money;
 
 use crate::{CatalogRuleError, Gtin, VariantLabel};
 
-/// 1 t: far above anything a reseller ships, low enough to catch typos in
-/// the wrong unit. Mirrored by a CHECK.
-pub const MAX_WEIGHT_GRAMS: i32 = 1_000_000;
 /// Per create request; keeps one request's work bounded.
 pub const MAX_VARIANTS_PER_PRODUCT: usize = 50;
-
-/// Net weight in grams, 1..=1_000_000.
-///
-/// ```
-/// assert_eq!(catalog_domain::WeightGrams::parse(250).unwrap().grams(), 250);
-/// assert!(catalog_domain::WeightGrams::parse(0).is_err());
-/// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WeightGrams(i32);
-
-impl WeightGrams {
-    pub fn parse(value: i64) -> Result<Self, CatalogRuleError> {
-        i32::try_from(value)
-            .ok()
-            .filter(|grams| (1..=MAX_WEIGHT_GRAMS).contains(grams))
-            .map(Self)
-            .ok_or(CatalogRuleError::InvalidWeight { value })
-    }
-
-    pub fn grams(self) -> i32 {
-        self.0
-    }
-}
 
 /// Sale price in cents: any amount >= 0 (free pricing).
 ///

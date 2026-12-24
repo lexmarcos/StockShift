@@ -12,6 +12,7 @@ import {
   type CatalogField,
 } from "./describe-catalog-error"
 import { nameKeyOf } from "./name-key"
+import { parseNetContentTenths } from "./net-content"
 import type { ProductFormValues, VariantFormValues } from "./product-form"
 
 /** Which variants the failed call was about: one (an edit) or all (creation). */
@@ -66,15 +67,15 @@ async function takenMessage(
     : barcodeTakenBy(owner.product.name)
 }
 
-type VariantField = "label" | "price" | "weight"
+type VariantField = "label" | "price" | "netContent"
 
 const VARIANT_FIELD: Partial<Record<CatalogField, VariantField>> = {
   label: "label",
   price: "price",
-  weight: "weight",
+  netContent: "netContent",
 }
 
-/** `got 0` at the end of a price or weight detail. */
+/** `got 0` at the end of a price or net content detail. */
 function numberIn(detail: string): number | null {
   const match = /got (-?\d+)$/.exec(detail)
   return match ? Number(match[1]) : null
@@ -85,21 +86,27 @@ function holdsNumber(
   field: VariantField,
   value: number
 ): boolean {
-  if (field === "weight") return variant.weight.trim() === String(value)
+  if (field === "netContent") {
+    const tenths = parseNetContentTenths(variant.netContent)
+    return tenths.ok && tenths.tenths === value
+  }
   const parsed = parseBrlToCents(variant.price)
   return parsed.ok && parsed.cents === value
 }
 
 /**
  * The row a creation's 422 is about. The API's details name the value, not
- * the variant (`variant label "M" is used twice`, `weight_grams … got 0`),
+ * the variant (`variant label "M" is used twice`, `net_content … got 0`),
  * so the row is found by its value; a missing label is the first blank one.
+ * A body the API couldn't read names its row (`variants[1].net_content…`).
  */
 function variantRow(
   variants: readonly VariantFormValues[],
   field: VariantField,
   detail: string
 ): number {
+  const named = /^(?:field `)?variants\[(\d+)\]/.exec(detail)?.[1]
+  if (named !== undefined) return Number(named)
   const quoted = /"([^"]*)"/.exec(detail)?.[1]
   const number = numberIn(detail)
   const rows = variants.map((variant, index) => ({ variant, index }))
@@ -153,7 +160,7 @@ async function placeBarcodeError(
 
 /**
  * Puts a failed product save where she can fix it: at the field (name,
- * description, tags, a variation's label/price/weight, the exact barcode
+ * description, tags, a variation's label/price/net content, the exact barcode
  * with the product that already has it) or above the save button.
  *
  * @example await placeSaveError(form, error, { productId, variantIndex: 1 })

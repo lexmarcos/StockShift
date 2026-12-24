@@ -7,12 +7,12 @@ import {
   notFound,
   parseBarcodes,
   parseGtin,
+  parseNetContent,
   parseOptional,
   parsePrice,
   parseProductName,
   parseSearch,
   parseTags,
-  parseWeight,
   quoted,
   RULE_DETAILS,
   type Parsed,
@@ -28,6 +28,7 @@ import {
 import type {
   CreateProductRequest,
   NamedRef,
+  NetContent,
   NewVariantRequest,
   UpdateProductRequest,
   UpdateVariantRequest,
@@ -42,9 +43,13 @@ import type {
 export type { Rejection }
 
 // What the fake accepts; a body the real API would reject fails the test.
+const netContentBody: z.ZodType<NetContent> = z.strictObject({
+  amount_tenths: z.number().int(),
+  unit: z.enum(["g", "ml"]),
+})
 export const variantBody: z.ZodType<NewVariantRequest> = z.strictObject({
   label: z.string().nullable().optional(),
-  weight_grams: z.number().int().nullable().optional(),
+  net_content: netContentBody.nullable().optional(),
   sale_price_cents: z.number().int(),
   barcodes: z.array(z.string()).optional(),
 })
@@ -68,7 +73,7 @@ export const updateProductBody: z.ZodType<UpdateProductRequest> =
 export const updateVariantBody: z.ZodType<UpdateVariantRequest> =
   z.strictObject({
     label: z.string().nullable().optional(),
-    weight_grams: z.number().int().nullable().optional(),
+    net_content: netContentBody.nullable().optional(),
     sale_price_cents: z.number().int().nullable().optional(),
     barcodes: z.array(z.string()).nullable().optional(),
   })
@@ -76,27 +81,27 @@ export const updateVariantBody: z.ZodType<UpdateVariantRequest> =
 /** A variant whose fields passed the input rules. */
 export type ValidVariant = {
   label: string | null
-  weight_grams: number | null
+  net_content: NetContent | null
   sale_price_cents: number
   barcodes: string[]
 }
 
-/** `ValidVariant::parse`: barcodes, label, weight, price, in that order. */
+/** `ValidVariant::parse`: barcodes, label, net content, price, in that order. */
 export function parseVariant(input: NewVariantRequest): Parsed<ValidVariant> {
   const barcodes = parseBarcodes(input.barcodes ?? [])
   if (!barcodes.ok) return barcodes
   const label = parseOptional("label", input.label)
   if (!label.ok) return label
-  const weight =
-    input.weight_grams == null ? null : parseWeight(input.weight_grams)
-  if (weight && !weight.ok) return weight
+  const content =
+    input.net_content == null ? null : parseNetContent(input.net_content)
+  if (content && !content.ok) return content
   const price = parsePrice(input.sale_price_cents)
   if (!price.ok) return price
   return {
     ok: true,
     value: {
       label: label.value,
-      weight_grams: weight ? weight.value : null,
+      net_content: content ? content.value : null,
       sale_price_cents: price.value,
       barcodes: barcodes.value,
     },
@@ -235,15 +240,15 @@ export function storeVariant(
   }
 }
 
-/** Valid PATCH fields of a variant (`null` clears label and weight). */
+/** Valid PATCH fields of a variant (`null` clears label and net content). */
 export type VariantPatch = {
   label?: string | null
-  weight_grams?: number | null
+  net_content?: NetContent | null
   sale_price_cents?: number
   barcodes?: string[]
 }
 
-/** `ValidPatch::parse` of a variant: label, weight, price, barcodes. */
+/** `ValidPatch::parse` of a variant: label, net content, price, barcodes. */
 export function parseVariantPatch(
   input: UpdateVariantRequest
 ): Parsed<VariantPatch> {
@@ -253,11 +258,11 @@ export function parseVariantPatch(
     if (!label.ok) return label
     patch.label = label.value
   }
-  if (input.weight_grams !== undefined) {
-    const weight =
-      input.weight_grams === null ? null : parseWeight(input.weight_grams)
-    if (weight && !weight.ok) return weight
-    patch.weight_grams = weight ? weight.value : null
+  if (input.net_content !== undefined) {
+    const content =
+      input.net_content === null ? null : parseNetContent(input.net_content)
+    if (content && !content.ok) return content
+    patch.net_content = content ? content.value : null
   }
   if (input.sale_price_cents != null) {
     const price = parsePrice(input.sale_price_cents)
@@ -280,8 +285,7 @@ export function patchVariant(
   by: NamedRef
 ): void {
   if (patch.label !== undefined) variant.label = patch.label
-  if (patch.weight_grams !== undefined)
-    variant.weight_grams = patch.weight_grams
+  if (patch.net_content !== undefined) variant.net_content = patch.net_content
   if (patch.barcodes !== undefined) variant.barcodes = [...patch.barcodes]
   const price = patch.sale_price_cents
   if (price !== undefined && price !== variant.sale_price_cents) {

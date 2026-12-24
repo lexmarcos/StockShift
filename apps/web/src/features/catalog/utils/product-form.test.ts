@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest"
 
+import type { Product, Variant } from "@/types/api"
+
 import {
   createProductRequest,
   emptyProductForm,
   productFormSchema,
+  productFormValues,
   type ProductFormValues,
 } from "./product-form"
 
@@ -50,7 +53,8 @@ describe("productFormSchema", () => {
         key: "k",
         label: "100 ml",
         price: "10",
-        weight: "",
+        netContent: "",
+        netContentUnit: "g",
         barcodes: [{ value: "7891000-315507" }],
       })
     })
@@ -62,10 +66,11 @@ describe("productFormSchema", () => {
     ])
   })
 
-  it("accepts the API's limits: 1,000,000 g and 60-character labels", () => {
+  it("accepts the API's limits: 100.000 ml and 60-character labels", () => {
     const values = form((v) => {
       v.hasVariants = true
-      v.variants[0].weight = "1000000"
+      v.variants[0].netContent = "100.000"
+      v.variants[0].netContentUnit = "ml"
       v.variants[0].label = "x".repeat(60)
     })
     expect(issues(values)).toEqual([])
@@ -104,24 +109,36 @@ describe("productFormSchema", () => {
     ])
   })
 
-  it.each([
-    ["0", "Informe o peso em gramas, só números (como 250)."],
-    ["2,5", "Informe o peso em gramas, só números (como 250)."],
-    ["1000001", "Peso acima de 1.000.000 g (1 tonelada). Confira o número."],
-  ])("refuses weight %s", (weight, message) => {
-    expect(issues(form((v) => (v.variants[0].weight = weight)))).toEqual([
-      ["variants.0.weight", message],
-    ])
-  })
+  it.each(["0", "0,0", "3,25", "100000,1", "1000000", "abc", "3,", "-1"])(
+    "refuses the net content %s",
+    (amount) => {
+      const values = form((v) => (v.variants[0].netContent = amount))
+      expect(issues(values)).toEqual([
+        [
+          "variants.0.netContent",
+          "Informe até uma casa decimal, de 0,1 a 100.000.",
+        ],
+      ])
+    }
+  )
+
+  it.each(["", "0,1", "3,5", "3.5", "100", "100.000", "100000"])(
+    "accepts the net content %s",
+    (amount) => {
+      expect(issues(form((v) => (v.variants[0].netContent = amount)))).toEqual(
+        []
+      )
+    }
+  )
 })
 
 describe("createProductRequest", () => {
-  it("turns text into cents, grams and clean barcodes; no label without variations", () => {
+  it("turns text into cents, tenths and clean barcodes; no label without variations", () => {
     const values = form((v) => {
       v.name = " Kaiak "
       v.variants[0].label = "sobra de antes"
       v.variants[0].price = "1.234,5"
-      v.variants[0].weight = "250"
+      v.variants[0].netContent = "3,5"
       v.variants[0].barcodes = [{ value: " 7891000315507 " }, { value: "" }]
     })
     expect(createProductRequest(values)).toEqual({
@@ -134,10 +151,65 @@ describe("createProductRequest", () => {
         {
           label: null,
           sale_price_cents: 123450,
-          weight_grams: 250,
+          net_content: { amount_tenths: 35, unit: "g" },
           barcodes: ["7891000315507"],
         },
       ],
     })
+  })
+})
+
+describe("variantInput net content", () => {
+  it("sends the chosen unit with the tenths, and null when empty", () => {
+    const ml = form((v) => {
+      v.variants[0].netContent = "7,5"
+      v.variants[0].netContentUnit = "ml"
+    })
+    expect(createProductRequest(ml).variants[0]?.net_content).toEqual({
+      amount_tenths: 75,
+      unit: "ml",
+    })
+    const none = form((v) => (v.variants[0].netContentUnit = "ml"))
+    expect(createProductRequest(none).variants[0]?.net_content).toBeNull()
+  })
+})
+
+const variant = (net_content: Variant["net_content"]): Variant => ({
+  id: "v-1",
+  label: null,
+  net_content,
+  sale_price_cents: 100,
+  barcodes: [],
+  archived: false,
+})
+const product = (v: Variant): Product => ({
+  id: "p-1",
+  name: "Batom",
+  description: null,
+  brand: null,
+  category: null,
+  tags: [],
+  photos: [],
+  variants: [v],
+  archived: false,
+  created_at: "2026-12-24T12:00:00Z",
+  updated_at: "2026-12-24T12:00:00Z",
+})
+
+describe("productFormValues net content", () => {
+  it("shows a stored value as typed text and its unit; g when there is none", () => {
+    const stored = productFormValues(
+      product(variant({ amount_tenths: 1_000_000, unit: "ml" }))
+    ).variants[0]
+    expect([stored?.netContent, stored?.netContentUnit]).toEqual([
+      "100000",
+      "ml",
+    ])
+    const decimal = productFormValues(
+      product(variant({ amount_tenths: 35, unit: "g" }))
+    ).variants[0]
+    expect(decimal?.netContent).toBe("3,5")
+    const none = productFormValues(product(variant(null))).variants[0]
+    expect([none?.netContent, none?.netContentUnit]).toEqual(["", "g"])
   })
 })

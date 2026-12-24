@@ -104,10 +104,10 @@ async fn variant_barcodes_and_fields_are_replaced_by_patch(pool: PgPool) {
     let product = perfume(&app, &ana).await;
     let path = format!("/catalog/variants/{}", id_of(variant(&product, "100 ml")));
 
-    let body = json!({ "barcodes": [UPC_A, EAN_A, EAN_C], "weight_grams": null, "label": "100ml" });
+    let body = json!({ "barcodes": [UPC_A, EAN_A, EAN_C], "net_content": null, "label": "100ml" });
     let updated = expect(&patch(&app, &ana, &path, body).await, StatusCode::OK);
     assert_eq!(updated["barcodes"], json!([UPC_A, EAN_A, EAN_C]));
-    assert_eq!(updated["weight_grams"], Value::Null);
+    assert_eq!(updated["net_content"], Value::Null);
     assert_eq!(updated["label"], "100ml");
     let kept = expect(
         &patch(&app, &ana, &path, json!({ "barcodes": [EAN_C] })).await,

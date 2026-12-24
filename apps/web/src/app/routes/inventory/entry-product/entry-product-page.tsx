@@ -231,7 +231,8 @@ function RegistrationForm(props: {
  * "Produto novo" inside the entry: a short page (photo, the product, its
  * prices, its line in this entry) that registers the product and puts it
  * in the entry in one go. "Abrir cadastro completo" leads to the full form
- * for what it lacks (description, características, weight, more photos).
+ * for what it lacks (description, características, net content, more
+ * photos).
  *
  * @example <EntryProductPage origin={{ code: "4006381333931", name: "" }} resume={false} />
  */

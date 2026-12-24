@@ -5,6 +5,8 @@ import { cn } from "@/lib/utils"
 import type { Variant } from "@/types/api"
 import { formatBrl } from "@/utils/money"
 
+import { formatNetContent } from "../utils/net-content"
+
 type VariantLabelProps = {
   variant: Variant
   /** The line on top: the variation's name, or nothing on a simple product. */
@@ -16,16 +18,10 @@ type VariantLabelProps = {
   footer?: ReactNode
 }
 
-/** "250 g" (no decimals: grams are whole). */
-function weightText(grams: number | null): string | null {
-  if (grams === null) return null
-  return `${new Intl.NumberFormat("pt-BR").format(grams)} g`
-}
-
 /**
- * A variation as a shelf label, the app's motif: name and weight on top,
- * the price large, barcodes in mono at the bottom. An archived variation
- * says so in words and goes quiet.
+ * A variation as a shelf label, the app's motif: name and net content
+ * ("100 ml", "3,5 g") on top, the price large, barcodes in mono at the
+ * bottom. An archived variation says so in words and goes quiet.
  *
  * @example <VariantLabel variant={variant} title="100 ml" actions={menu} />
  */
@@ -36,7 +32,9 @@ export function VariantLabel({
   actions,
   footer,
 }: VariantLabelProps) {
-  const weight = weightText(variant.weight_grams ?? null)
+  const content = variant.net_content
+    ? formatNetContent(variant.net_content)
+    : null
   return (
     <article
       aria-label={title ?? "Preço"}
@@ -48,9 +46,9 @@ export function VariantLabel({
       <div className="flex min-h-11 items-center justify-between gap-2">
         <div className="flex min-w-0 items-baseline gap-2">
           {title && <h3 className="truncate text-base font-medium">{title}</h3>}
-          {weight && (
+          {content && (
             <span className="text-sm text-muted-foreground tabular-nums">
-              {weight}
+              {content}
             </span>
           )}
           {variant.archived && (

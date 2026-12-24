@@ -73,7 +73,7 @@ describe.each(DEVICES)("new simple product on %s", (device) => {
         {
           label: null,
           sale_price_cents: 13990,
-          weight_grams: null,
+          net_content: null,
           barcodes: [GTIN.kaiak],
         },
       ],
@@ -517,7 +517,7 @@ describe("editing", () => {
         {
           label: "100 ml",
           sale_price_cents: 13990,
-          weight_grams: null,
+          net_content: null,
           barcodes: [],
         },
       ],

@@ -1,5 +1,6 @@
 import { gtin14Key } from "@/testing/fake-catalog-rules"
 import type {
+  NetContent,
   Brand,
   CategoryNode,
   CategoryRef,
@@ -16,10 +17,10 @@ import type {
 // from it (sort orders, counts). Input rules live in fake-catalog-rules.ts;
 // the HTTP side in fake-catalog-api.ts and fake-catalog-product-routes.ts.
 
-/** The API always sends `label` and `weight_grams` (null when unset). */
-export type StoredVariant = Omit<Variant, "label" | "weight_grams"> & {
+/** The API always sends `label` and `net_content` (null when unset). */
+export type StoredVariant = Omit<Variant, "label" | "net_content"> & {
   label: string | null
-  weight_grams: number | null
+  net_content: NetContent | null
   prices: PriceChange[]
 }
 

@@ -138,9 +138,19 @@ describe("describeCatalogError", () => {
       CATALOG_MESSAGES.priceInvalid,
     ],
     [
-      "weight_grams must be between 1 and 1000000, got 0",
-      "weight",
-      CATALOG_MESSAGES.weightInvalid,
+      "net_content amount_tenths must be between 1 and 1000000 (0.1 to 100000 g or ml), got 0",
+      "netContent",
+      CATALOG_MESSAGES.netContentInvalid,
+    ],
+    [
+      "variants[1].net_content: missing field `unit`",
+      "netContent",
+      CATALOG_MESSAGES.netContentInvalid,
+    ],
+    [
+      "field `net_content.unit` has the wrong type or value",
+      "netContent",
+      CATALOG_MESSAGES.netContentInvalid,
     ],
     [
       'description "…" is invalid: longer than 2000 characters',
@@ -171,7 +181,7 @@ describe("describeCatalogError", () => {
   it("reads the field from the start of the detail, not from what she typed", () => {
     const error = apiError(
       422,
-      'name "Kit label barcode weight_grams tags: verão" is invalid: must be a single line without control characters'
+      'name "Kit label barcode net_content tags: verão" is invalid: must be a single line without control characters'
     )
     expect(describeCatalogError(error, "save-product")).toEqual({
       at: "field",

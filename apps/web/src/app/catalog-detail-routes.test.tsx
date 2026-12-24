@@ -35,7 +35,7 @@ function kaiakSession(permissions?: string[]) {
           id: "v-25",
           label: "25 ml",
           price: 6990,
-          weight: 80,
+          netContent: { amount_tenths: 1000, unit: "ml" },
           barcodes: [GTIN.kaiak],
         },
         { id: "v-100", label: "100 ml", price: 13990 },
@@ -65,7 +65,7 @@ describe("product page", () => {
     expect(screen.getByText("Amadeirado, Cítrico")).toBeVisible()
     const small = screen.getByRole("article", { name: "25 ml" })
     expect(within(small).getByText(shownBrl(6990))).toBeVisible()
-    expect(within(small).getByText("80 g")).toBeVisible()
+    expect(within(small).getByText("100 ml")).toBeVisible()
     expect(within(small).getByText(GTIN.kaiak)).toBeVisible()
     expect(
       within(screen.getByRole("article", { name: "100 ml" })).getByText(

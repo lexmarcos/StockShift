@@ -1,6 +1,8 @@
 import { ApiError } from "@/lib/api-client"
 import { apiErrorMessage } from "@/lib/api-error-message"
 
+import { NET_CONTENT_INVALID } from "./net-content"
+
 // pt-BR for failed catalog calls. Where the call was made and its status
 // come first — a 409 on deleting a brand can only mean "in use" — and the
 // API's English detail only picks the field and the case within a status.
@@ -10,7 +12,7 @@ import { apiErrorMessage } from "@/lib/api-error-message"
 // per-status message, never to English. Keep in sync with apps/api:
 // crates/catalog/module/src/app/error.rs (CatalogError) and the domain
 // errors in crates/catalog/domain (text.rs, gtin.rs, variants.rs, tags.rs,
-// photo.rs).
+// photo.rs, variant_net_content.rs).
 
 /** The call that failed; decides what a 409 means. */
 export type CatalogAction =
@@ -32,7 +34,7 @@ export type CatalogField =
   | "tags"
   | "label"
   | "price"
-  | "weight"
+  | "netContent"
   | "barcode"
 
 export type CatalogErrorPlacement =
@@ -82,7 +84,7 @@ export const CATALOG_MESSAGES = {
   descriptionInvalid: "Use até 2.000 caracteres na descrição.",
   tagsInvalid: "Use até 20 características, cada uma com até 60 caracteres.",
   priceInvalid: "Preço inválido. Use só números, como 39,90.",
-  weightInvalid: "Informe o peso em gramas, de 1 a 1.000.000.",
+  netContentInvalid: NET_CONTENT_INVALID,
 } as const
 
 /** "Este código de barras já está no produto Kaiak." */
@@ -178,7 +180,13 @@ const VALIDATIONS: readonly DetailRule[] = [
   ],
   [/^label "/, field("label", CATALOG_MESSAGES.labelInvalid)],
   [/^sale_price_cents /, field("price", CATALOG_MESSAGES.priceInvalid)],
-  [/^weight_grams /, field("weight", CATALOG_MESSAGES.weightInvalid)],
+  // The range ("net_content amount_tenths must be between…") and a body the
+  // API couldn't read ("variants[0].net_content: missing field…", "field
+  // `net_content.unit` has the wrong type…"), which the form never sends.
+  [
+    /^(?:field `)?(?:variants\[\d+\]\.)?net_content\b/,
+    field("netContent", CATALOG_MESSAGES.netContentInvalid),
+  ],
   [/^description "/, field("description", CATALOG_MESSAGES.descriptionInvalid)],
   [/^tags[ :]/, field("tags", CATALOG_MESSAGES.tagsInvalid)],
   [/^name "/, field("name", CATALOG_MESSAGES.nameInvalid)],

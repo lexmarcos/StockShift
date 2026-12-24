@@ -1,4 +1,4 @@
-import type { NamedRef } from "@/types/api"
+import type { NamedRef, NetContent } from "@/types/api"
 
 // Shapes shared by FakeCatalogApi and its product routes (a separate file,
 // so the two don't import each other).
@@ -50,7 +50,7 @@ export type VariantFixture = {
   id?: string
   label?: string | null
   price: number
-  weight?: number | null
+  netContent?: NetContent | null
   barcodes?: string[]
   archived?: boolean
 }

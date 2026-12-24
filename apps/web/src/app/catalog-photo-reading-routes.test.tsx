@@ -98,7 +98,7 @@ describe.each(DEVICES)("reading the photo on %s", (device) => {
     expect(label).toHaveAccessibleDescription(READ)
     expect(screen.getByLabelText("Código")).toHaveValue(GTIN.kaiak)
     expect(screen.getByLabelText("Preço de venda")).toHaveValue("")
-    expect(screen.getByLabelText("Peso (opcional)")).toHaveValue("")
+    expect(screen.getByLabelText("Peso ou volume (opcional)")).toHaveValue("")
     expect(session.catalog.photoReader.photosRead).toHaveLength(1)
   })
 

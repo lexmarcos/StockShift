@@ -97,7 +97,7 @@ function variantActions(
 }
 
 /**
- * Price, weight and barcodes. A simple product: one label, no "variação"
+ * Price, net content and barcodes. A simple product: one label, no "variação"
  * anywhere. With variations: one label each, and archived ones below.
  */
 function Pricing({

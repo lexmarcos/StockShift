@@ -343,7 +343,7 @@ async fn row_checks_refuse_values_the_domain_would_reject(pool: PgPool) {
         format!("UPDATE products SET name = E'Kaiak\\nAventura' WHERE id = '{product_id}'"),
         format!("UPDATE products SET description = repeat('d', 2001) WHERE id = '{product_id}'"),
         format!("UPDATE variants SET sale_price_cents = -1 WHERE id = '{variant}'"),
-        format!("UPDATE variants SET weight_grams = 0 WHERE id = '{variant}'"),
+        format!("UPDATE variants SET net_content_tenths = 0, net_content_unit = 'g' WHERE id = '{variant}'"),
         format!("UPDATE variants SET label = '' WHERE id = '{variant}'"),
         photo("'image/gif', 1, 1, 1"),
         photo("'image/png', 0, 1, 1"),

@@ -14,9 +14,15 @@ import {
 import { formatAmount, moneyErrorMessage, parseBrlToCents } from "@/utils/money"
 
 import { nameKeyOf } from "./name-key"
+import {
+  NET_CONTENT_UNITS,
+  netContentText,
+  parseNetContentTenths,
+} from "./net-content"
 
-// The product form's values and rules. Prices and weights stay text while
-// she types ("39,9" is fine mid-way) and become integers only on submit.
+// The product form's values and rules. Prices and net contents stay text
+// while she types ("39,9" is fine mid-way) and become integers only on
+// submit.
 
 // The API's limits (apps/api/crates/catalog/domain: tags.rs, text.rs,
 // variants.rs), checked here too so she sees them next to the field.
@@ -24,7 +30,6 @@ export const MAX_PRODUCT_NAME_LENGTH = 120
 export const MAX_TAGS = 20
 export const MAX_TAG_LENGTH = 60
 export const MAX_LABEL_LENGTH = 60
-export const MAX_WEIGHT_GRAMS = 1_000_000
 /** Per product creation; variations added later go one by one. */
 export const MAX_NEW_VARIANTS = 50
 
@@ -52,20 +57,9 @@ const priceSchema = z.string().superRefine((raw, ctx) => {
     ctx.addIssue({ code: "custom", message: moneyErrorMessage(parsed.reason) })
 })
 
-const weightSchema = z.string().superRefine((raw, ctx) => {
-  const text = raw.trim()
-  if (text === "") return
-  const grams = Number(text)
-  if (!/^\d+$/.test(text) || grams <= 0)
-    ctx.addIssue({
-      code: "custom",
-      message: "Informe o peso em gramas, só números (como 250).",
-    })
-  else if (grams > MAX_WEIGHT_GRAMS)
-    ctx.addIssue({
-      code: "custom",
-      message: "Peso acima de 1.000.000 g (1 tonelada). Confira o número.",
-    })
+const netContentSchema = z.string().superRefine((raw, ctx) => {
+  const parsed = parseNetContentTenths(raw)
+  if (!parsed.ok) ctx.addIssue({ code: "custom", message: parsed.message })
 })
 
 const variantSchema = z.object({
@@ -77,7 +71,10 @@ const variantSchema = z.object({
     .string()
     .max(MAX_LABEL_LENGTH, `Use até ${MAX_LABEL_LENGTH} caracteres.`),
   price: priceSchema,
-  weight: weightSchema,
+  /** The amount as typed ("3,5"); empty = none. */
+  netContent: netContentSchema,
+  /** Its unit: g by default, whether or not an amount is typed. */
+  netContentUnit: z.enum(NET_CONTENT_UNITS),
   barcodes: z.array(barcodeSchema),
 })
 
@@ -171,7 +168,8 @@ export function emptyVariant(barcode = ""): VariantFormValues {
     key: newVariantKey(),
     label: "",
     price: "",
-    weight: "",
+    netContent: "",
+    netContentUnit: "g",
     barcodes: [{ value: barcode }],
   }
 }
@@ -215,12 +213,23 @@ export function productFormValues(product: Product): ProductFormValues {
       id: variant.id,
       label: variant.label ?? "",
       price: formatAmount(variant.sale_price_cents),
-      weight: variant.weight_grams == null ? "" : String(variant.weight_grams),
+      netContent: variant.net_content
+        ? netContentText(variant.net_content.amount_tenths)
+        : "",
+      netContentUnit: variant.net_content?.unit ?? "g",
       barcodes: variant.barcodes.length
         ? variant.barcodes.map((value) => ({ value }))
         : [{ value: "" }],
     })),
   }
+}
+
+/** Tenths of a net content the schema already accepted (null = none). */
+function tenths(netContent: string): number | null {
+  const parsed = parseNetContentTenths(netContent)
+  if (!parsed.ok)
+    throw new Error(`net content "${netContent}" should have been validated`)
+  return parsed.tenths
 }
 
 /** Cents of a price the schema already accepted. */
@@ -235,11 +244,14 @@ export function variantInput(
   variant: VariantFormValues,
   hasVariants: boolean
 ): Required<NewVariantRequest> {
-  const weight = variant.weight.trim()
+  const amount = tenths(variant.netContent)
   return {
     label: hasVariants ? variant.label.trim() : null,
     sale_price_cents: cents(variant.price),
-    weight_grams: weight === "" ? null : Number(weight),
+    net_content:
+      amount === null
+        ? null
+        : { amount_tenths: amount, unit: variant.netContentUnit },
     barcodes: variant.barcodes
       .map((barcode) => normalizeBarcode(barcode.value))
       .filter((code) => code !== ""),

@@ -13,7 +13,7 @@ function variant(id: string, label: string | null, price: number): Variant {
   return {
     id,
     label,
-    weight_grams: null,
+    net_content: null,
     sale_price_cents: price,
     barcodes: [],
     archived: false,
@@ -68,6 +68,38 @@ describe("planProductSave", () => {
     ).toEqual([])
   })
 
+  it("sends the net content when only its unit changed, and null when cleared", () => {
+    const base = product([
+      {
+        ...variant("v-1", null, 3990),
+        net_content: { amount_tenths: 35, unit: "g" },
+      },
+    ])
+    expect(planProductSave(base, productFormValues(base), [])).toEqual([])
+    const ml = edit(base, (v) => {
+      if (v.variants[0]) v.variants[0].netContentUnit = "ml"
+    })
+    expect(planProductSave(base, ml, [])).toEqual([
+      {
+        kind: "update-variant",
+        variantIndex: 0,
+        variantId: "v-1",
+        body: { net_content: { amount_tenths: 35, unit: "ml" } },
+      },
+    ])
+    const cleared = edit(base, (v) => {
+      if (v.variants[0]) v.variants[0].netContent = ""
+    })
+    expect(planProductSave(base, cleared, [])).toEqual([
+      {
+        kind: "update-variant",
+        variantIndex: 0,
+        variantId: "v-1",
+        body: { net_content: null },
+      },
+    ])
+  })
+
   it("sends only the product fields that changed (tags compared case-insensitively)", () => {
     const base = product([variant("v-1", null, 6990)])
     const values = edit(base, (v) => {
@@ -88,7 +120,8 @@ describe("planProductSave", () => {
         key: "k",
         label: "100 ml",
         price: "139,90",
-        weight: "",
+        netContent: "",
+        netContentUnit: "g",
         barcodes: [],
       })
     })
@@ -125,8 +158,22 @@ describe("planProductSave", () => {
     ])
     const values = edit(base, (v) => {
       v.variants = [
-        { key: "a", label: "50 ml", price: "89,90", weight: "", barcodes: [] },
-        { key: "b", label: "75 ml", price: "99,90", weight: "", barcodes: [] },
+        {
+          key: "a",
+          label: "50 ml",
+          price: "89,90",
+          netContent: "",
+          netContentUnit: "g",
+          barcodes: [],
+        },
+        {
+          key: "b",
+          label: "75 ml",
+          price: "99,90",
+          netContent: "",
+          netContentUnit: "g",
+          barcodes: [],
+        },
       ]
     })
     expect(planProductSave(base, values, []).map((s) => s.kind)).toEqual([
@@ -142,12 +189,20 @@ describe("planProductSave", () => {
     const values = edit(base, (v) => {
       v.hasVariants = true
       v.variants = [
-        { key: "a", label: "50 ml", price: "89,90", weight: "", barcodes: [] },
+        {
+          key: "a",
+          label: "50 ml",
+          price: "89,90",
+          netContent: "",
+          netContentUnit: "g",
+          barcodes: [],
+        },
         {
           key: "b",
           label: "100 ml",
           price: "139,90",
-          weight: "",
+          netContent: "",
+          netContentUnit: "g",
           barcodes: [],
         },
       ]
@@ -165,7 +220,7 @@ describe("planProductSave", () => {
         body: {
           label: "100 ml",
           sale_price_cents: 13990,
-          weight_grams: null,
+          net_content: null,
           barcodes: [],
         },
       },
@@ -180,7 +235,14 @@ describe("planProductSave", () => {
     const values = edit(base, (v) => {
       v.hasVariants = false
       v.variants = [
-        { key: "a", label: "", price: "89,90", weight: "", barcodes: [] },
+        {
+          key: "a",
+          label: "",
+          price: "89,90",
+          netContent: "",
+          netContentUnit: "g",
+          barcodes: [],
+        },
       ]
     })
     expect(planProductSave(base, values, [])).toEqual([

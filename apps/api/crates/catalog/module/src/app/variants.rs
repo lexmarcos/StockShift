@@ -1,9 +1,9 @@
-//! Variants: label, weight, sale price and barcodes. Archived, never
+//! Variants: label, net content, sale price and barcodes. Archived, never
 //! deleted. The "≥ 1 active variant" and label rules are database triggers
 //! (deferred to commit); their SQLSTATEs map to 409/422 in `error`.
 
 use catalog_domain::{
-    CatalogRuleError, Gtin, VariantLabel, WeightGrams, check_distinct_barcodes, sale_price,
+    CatalogRuleError, Gtin, VariantLabel, VariantNetContent, check_distinct_barcodes, sale_price,
 };
 use platform::auth::AuthContext;
 use platform::db::TenantTx;
@@ -11,7 +11,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::error::{Catalog, CatalogError};
-use super::views::{PriceChangeView, VariantView};
+use super::views::{NetContentView, PriceChangeView, VariantView};
 use super::{CatalogDeps, ManageProof, write_tx};
 use crate::infra::variants::{self, VariantChanges, VariantFields};
 use crate::infra::{barcodes, products};
@@ -19,7 +19,7 @@ use crate::infra::{barcodes, products};
 /// A variant as requested.
 pub(crate) struct VariantInput {
     pub label: Option<String>,
-    pub weight_grams: Option<i64>,
+    pub net_content: Option<NetContentView>,
     pub sale_price_cents: i64,
     pub barcodes: Vec<String>,
 }
@@ -27,7 +27,7 @@ pub(crate) struct VariantInput {
 /// A variant whose fields passed the domain rules.
 pub(crate) struct ValidVariant {
     pub label: Option<VariantLabel>,
-    pub weight: Option<WeightGrams>,
+    pub net_content: Option<VariantNetContent>,
     pub sale_price_cents: i64,
     pub barcodes: Vec<Gtin>,
 }
@@ -37,7 +37,7 @@ impl ValidVariant {
         let barcodes = parse_barcodes(&input.barcodes)?;
         Ok(Self {
             label: VariantLabel::parse_optional(input.label.as_deref())?,
-            weight: input.weight_grams.map(WeightGrams::parse).transpose()?,
+            net_content: input.net_content.map(NetContentView::parse).transpose()?,
             sale_price_cents: sale_price(input.sale_price_cents)?.cents(),
             barcodes,
         })
@@ -55,7 +55,7 @@ impl ValidVariant {
         let tenant_id = proof.context().tenant_id();
         let fields = VariantFields {
             label: self.label.as_ref().map(VariantLabel::as_str),
-            weight_grams: self.weight.map(WeightGrams::grams),
+            net_content: self.net_content,
             sale_price_cents: self.sale_price_cents,
         };
         variants::insert(conn, tenant_id, (id, product_id), &fields).await?;
@@ -95,14 +95,14 @@ pub(crate) async fn add_variant(
 /// `barcodes` replaces the set.
 pub(crate) struct VariantPatch {
     pub label: Option<Option<String>>,
-    pub weight_grams: Option<Option<i64>>,
+    pub net_content: Option<Option<NetContentView>>,
     pub sale_price_cents: Option<i64>,
     pub barcodes: Option<Vec<String>>,
 }
 
 struct ValidPatch {
     label: Option<Option<VariantLabel>>,
-    weight: Option<Option<WeightGrams>>,
+    net_content: Option<Option<VariantNetContent>>,
     sale_price_cents: Option<i64>,
     barcodes: Option<Vec<Gtin>>,
 }
@@ -113,15 +113,15 @@ impl ValidPatch {
             .label
             .as_ref()
             .map(|l| VariantLabel::parse_optional(l.as_deref()));
-        let weight = patch
-            .weight_grams
-            .map(|w| w.map(WeightGrams::parse).transpose());
+        let net_content = patch
+            .net_content
+            .map(|c| c.map(NetContentView::parse).transpose());
         let price = patch
             .sale_price_cents
             .map(|cents| sale_price(cents).map(|m| m.cents()));
         Ok(Self {
             label: label.transpose()?,
-            weight: weight.transpose()?,
+            net_content: net_content.transpose()?,
             sale_price_cents: price.transpose()?,
             barcodes: patch.barcodes.as_deref().map(parse_barcodes).transpose()?,
         })
@@ -133,7 +133,7 @@ impl ValidPatch {
                 .label
                 .as_ref()
                 .map(|l| l.as_ref().map(VariantLabel::as_str)),
-            weight_grams: self.weight.map(|w| w.map(WeightGrams::grams)),
+            net_content: self.net_content,
             sale_price_cents: self.sale_price_cents,
         }
     }

@@ -66,7 +66,8 @@ const SUGGESTED_CATEGORIES: ReadonlyArray<[string, string[]]> = [
  * levels, in-use deletes, GTIN check digit, barcodes unique company-wide as
  * GTIN-14, labels on 2+ active variants (and "label the existing variant
  * first" on an add), the last active variant, 50 variants per create, 20
- * tags, weight ≤ 1,000,000 g, photo type, size (413), sides and count.
+ * tags, net content of 1..1,000,000 tenths of g or ml, photo type, size
+ * (413), sides and count.
  *
  * @example
  * const catalog = new FakeCatalogApi(auth).withBrand("Natura").withProduct({ name: "Kaiak", brand: "Natura" })

@@ -2427,15 +2427,32 @@ export interface components {
       id: string
       name: string
     }
+    /**
+     * @description What the package says it holds, exactly: 3,5 g is
+     *     `{"amount_tenths": 35, "unit": "g"}`, 100 ml `{"amount_tenths": 1000, "unit": "ml"}`.
+     *     Amount and unit always come together; `null` when unknown.
+     */
+    NetContent: {
+      /**
+       * Format: int64
+       * @description Tenths of the unit: 1 to 1000000 (0,1 to 100000).
+       */
+      amount_tenths: number
+      unit: components["schemas"]["NetContentUnit"]
+    }
+    /**
+     * @description Grams or millilitres.
+     * @enum {string}
+     */
+    NetContentUnit: "g" | "ml"
     NewVariantRequest: {
       /** @description GTIN-8/12/13/14 with a valid check digit. */
       barcodes?: string[]
       /** @description "100 ml", "M", "Vermelho". Optional only while the product has one variant. */
       label?: string | null
+      net_content?: components["schemas"]["NetContent"] | null
       /** Format: int64 */
       sale_price_cents: number
-      /** Format: int64 */
-      weight_grams?: number | null
     }
     OverviewItem: {
       /** Format: int64 */
@@ -3169,15 +3186,14 @@ export interface components {
       /** @description Replaces the user's whole role set. Not allowed on yourself. */
       role_ids?: string[] | null
     }
-    /** @description Absent fields are kept; `null` clears label and weight. */
+    /** @description Absent fields are kept; `null` clears label and net content. */
     UpdateVariantRequest: {
       /** @description Replaces the variant's barcodes. */
       barcodes?: string[] | null
       label?: string | null
+      net_content?: components["schemas"]["NetContent"] | null
       /** Format: int64 */
       sale_price_cents?: number | null
-      /** Format: int64 */
-      weight_grams?: number | null
     }
     /**
      * @description Why InfinitePay gave no address to this request.
@@ -3214,10 +3230,9 @@ export interface components {
       /** Format: uuid */
       id: string
       label?: string | null
+      net_content?: components["schemas"]["NetContent"] | null
       /** Format: int64 */
       sale_price_cents: number
-      /** Format: int32 */
-      weight_grams?: number | null
     }
     /** @description A variant as other modules show it. */
     VariantRef: {
