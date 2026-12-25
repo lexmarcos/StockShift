@@ -35,6 +35,8 @@ pub mod logs;
 pub mod moves;
 /// Photo uploads and a named in-memory photo storage fake.
 pub mod photos;
+/// Reports through the API, and products and stock with chosen numbers.
+pub mod reports;
 /// Sales and customers through the API; lock-wait helpers for the races.
 pub mod sales;
 /// Multi-member companies built through the management API.

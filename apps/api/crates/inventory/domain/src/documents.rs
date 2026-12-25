@@ -187,6 +187,21 @@ impl WriteOffReason {
         }
     }
 
+    /// Whether the units were lost; given away and used by the company are
+    /// choices, not losses.
+    ///
+    /// ```
+    /// use inventory_domain::WriteOffReason;
+    /// assert!(WriteOffReason::Expired.is_loss());
+    /// assert!(!WriteOffReason::Gift.is_loss());
+    /// ```
+    pub const fn is_loss(self) -> bool {
+        match self {
+            Self::Damaged | Self::Expired | Self::Lost | Self::Other => true,
+            Self::Gift | Self::OwnUse => false,
+        }
+    }
+
     /// ```
     /// use inventory_domain::WriteOffReason;
     /// assert_eq!(WriteOffReason::parse("own_use").unwrap(), WriteOffReason::OwnUse);

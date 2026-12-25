@@ -28,6 +28,14 @@ pub(crate) fn page<T, K: Serialize>(
     cursor::page(rows, PAGE_SIZE, key)
 }
 
+/// `platform::cursor::page_sorted` at the inventory's page size.
+pub(crate) fn page_sorted<K: Ord + Serialize, T>(
+    keyed: Vec<(K, T)>,
+    after: Option<&K>,
+) -> (Vec<T>, Option<String>) {
+    cursor::page_sorted(keyed, after, PAGE_SIZE)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

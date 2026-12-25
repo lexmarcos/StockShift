@@ -7,7 +7,7 @@ use platform::auth::AuthContext;
 use time::Date;
 use uuid::Uuid;
 
-use super::cursor::{self, PAGE_SIZE};
+use super::cursor;
 use super::error::{Inventory, InventoryError};
 use super::refs::Variants;
 use super::stores::require_store;
@@ -103,17 +103,14 @@ pub(crate) async fn overview(
     let ids: Vec<Uuid> = grouped.keys().copied().collect();
     let variants = Variants::load(&mut tx, &ids).await?;
     tx.commit().await?;
-    let mut keyed = grouped
+    let keyed = grouped
         .into_values()
         .map(|item| Ok((overview_key(&item, &variants, days.is_some())?, item)))
         .collect::<Inventory<Vec<(OverviewKey, Pending)>>>()?;
-    keyed.sort_by(|a, b| a.0.cmp(&b.0));
-    keyed.retain(|(key, _)| after.as_ref().is_none_or(|after| key > after));
-    keyed.truncate(PAGE_SIZE + 1);
-    let (page, next_cursor) = cursor::page(keyed, |(key, _)| key.clone());
+    let (page, next_cursor) = cursor::page_sorted(keyed, after.as_ref());
     let items = page
         .into_iter()
-        .map(|(_, item)| item.into_view(&variants))
+        .map(|item| item.into_view(&variants))
         .collect::<Inventory<_>>()?;
     Ok(OverviewPage { items, next_cursor })
 }

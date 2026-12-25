@@ -47,6 +47,34 @@ pub fn page<T, K: Serialize>(
     (rows, next)
 }
 
+/// The page after `after` of a listing sorted here rather than in SQL (its
+/// order needs names or sums the query doesn't have): sorts `keyed`, keeps
+/// the first `size` past the cursor's key, and points past the last one.
+/// Keys must be unique, or rows with the last one's key are skipped.
+///
+/// ```
+/// use platform::cursor::page_sorted;
+/// let rows = || vec![(3, "c"), (1, "a"), (2, "b")];
+/// let (first, next) = page_sorted(rows(), None, 2);
+/// assert_eq!((first, next.is_some()), (vec!["a", "b"], true));
+/// assert_eq!(page_sorted(rows(), Some(&2), 2), (vec!["c"], None));
+/// ```
+pub fn page_sorted<K: Ord + Serialize, T>(
+    mut keyed: Vec<(K, T)>,
+    after: Option<&K>,
+    size: usize,
+) -> (Vec<T>, Option<String>) {
+    keyed.retain(|(key, _)| after.is_none_or(|after| key > after));
+    keyed.sort_by(|a, b| a.0.cmp(&b.0));
+    let has_more = keyed.len() > size;
+    keyed.truncate(size);
+    let next = match keyed.last() {
+        Some((key, _)) if has_more => Some(encode(key)),
+        _ => None,
+    };
+    (keyed.into_iter().map(|(_, item)| item).collect(), next)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

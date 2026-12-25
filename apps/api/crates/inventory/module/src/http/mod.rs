@@ -1,7 +1,8 @@
-//! `/stores/*`, `/users/{id}/stores` and `/stock/*` routes (entries,
-//! write-offs, views, transfers, counts).
+//! `/stores/*`, `/users/{id}/stores`, `/stock/*` routes (entries,
+//! write-offs, views, transfers, counts) and the stock's `/reports/*`.
 
 mod counts;
+mod reports;
 mod stock;
 mod stores;
 mod transfers;
@@ -53,4 +54,7 @@ where
         .routes(routes!(counts::show_count))
         .routes(routes!(counts::scan_units))
         .routes(routes!(counts::close_count))
+        .routes(routes!(reports::expiring_report))
+        .routes(routes!(reports::stock_value))
+        .routes(routes!(reports::losses))
 }

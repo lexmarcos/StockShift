@@ -981,6 +981,66 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/reports/expiring": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Units in stock that expired or expire within 90 days, per lot and store,
+     *     30 per page.
+     */
+    get: operations["expiring_report"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/reports/losses": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Units written off in a period, by reason; given away and used by the
+     *     company apart from losses.
+     */
+    get: operations["losses"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/reports/stock-value": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * What the stock is worth now, at cost and at today's sale prices, by store
+     *     and by brand.
+     */
+    get: operations["stock_value"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/roles": {
     parameters: {
       query?: never
@@ -1702,6 +1762,10 @@ export interface components {
        */
       product_count: number
     }
+    BrandWorth: {
+      brand?: components["schemas"]["NamedRef"] | null
+      worth: components["schemas"]["StockWorth"]
+    }
     CancelSaleRequest: {
       reason?: string | null
       /**
@@ -2239,6 +2303,66 @@ export interface components {
       /** Format: int64 */
       unit_count: number
     }
+    /** @description One lot in one store. */
+    ExpiringLot: {
+      /**
+       * Format: int64
+       * @description Days until the expiry; 0 = today, negative once expired.
+       */
+      days_left: number
+      group: components["schemas"]["ExpiryGroupView"]
+      /** @description `expires_on` is always set here. */
+      lot: components["schemas"]["Lot"]
+      stock: components["schemas"]["ExpiringUnits"]
+      store: components["schemas"]["StoreRef"]
+      variant: components["schemas"]["VariantRef"]
+    }
+    /**
+     * @description Units in stock that expired or expire in the next 90 days. Lots without
+     *     an expiry and units in transit are left out.
+     */
+    ExpiringReport: {
+      /**
+       * @description The four groups, soonest first, zeros included; over every lot, not
+       *     only this page's.
+       */
+      groups: components["schemas"]["ExpiryGroupTotal"][]
+      /** @description The soonest first, 30 per page. */
+      items: components["schemas"]["ExpiringLot"][]
+      /** @description Pass as `cursor` for the next page; `null` on the last page. */
+      next_cursor?: string | null
+      /**
+       * Format: date
+       * @description The day the groups are counted from (America/Fortaleza).
+       * @example 2026-12-25
+       */
+      today: string
+    }
+    /** @description Units in stock. */
+    ExpiringUnits: {
+      /** @description What `units` cost. */
+      cost_cents: components["schemas"]["ShownCost"]
+      /**
+       * Format: int64
+       * @description Those of `units` that a payment link reserves right now.
+       */
+      reserved_units: number
+      /** Format: int64 */
+      units: number
+    }
+    ExpiryGroupTotal: {
+      group: components["schemas"]["ExpiryGroupView"]
+      total: components["schemas"]["ExpiringUnits"]
+    }
+    /**
+     * @description How soon a lot expires, counted from today (America/Fortaleza).
+     * @enum {string}
+     */
+    ExpiryGroupView:
+      | "expired"
+      | "within_30_days"
+      | "within_60_days"
+      | "within_90_days"
     /** @description The fiado part of a sale, in a listing. */
     FiadoSummary: {
       /** Format: int64 */
@@ -2377,6 +2501,18 @@ export interface components {
     LoginRequest: {
       email: string
       password: components["schemas"]["RawPassword"]
+    }
+    LossesReport: {
+      /** @description gift + own_use. */
+      given_or_used: components["schemas"]["WrittenOffUnits"]
+      /** @description damaged + expired + lost + other. */
+      lost: components["schemas"]["WrittenOffUnits"]
+      period: components["schemas"]["ReportPeriod"]
+      /**
+       * @description The six reasons, always, in this order: damaged, expired, gift,
+       *     own_use, lost, other.
+       */
+      reasons: components["schemas"]["ReasonTotal"][]
     }
     Lot: {
       /** @description Manufacturer lot code; `null` when the product has none. */
@@ -2816,6 +2952,12 @@ export interface components {
       | "tag_ids"
       | "description"
       | "barcode"
+    ReasonTotal: {
+      /** @description False for `gift` and `own_use`: a choice, not a loss. */
+      is_loss: boolean
+      reason: components["schemas"]["WriteOffReason"]
+      total: components["schemas"]["WrittenOffUnits"]
+    }
     ReceiveUnitsRequest: {
       /** @description 1..200 codes of this transfer; codes already received are ignored. */
       unit_codes: string[]
@@ -2859,6 +3001,19 @@ export interface components {
     }
     /** @enum {string} */
     ReferenceKind: "entry" | "write_off" | "transfer" | "sale" | "count"
+    /** @description The days a figure adds up, both included. */
+    ReportPeriod: {
+      /**
+       * Format: date
+       * @example 2026-12-01
+       */
+      from: string
+      /**
+       * Format: date
+       * @example 2026-12-25
+       */
+      to: string
+    }
     /**
      * Format: password
      * @description A temporary password on its way out in a response body. Serializes as a
@@ -3020,6 +3175,23 @@ export interface components {
       email: string
       password: components["schemas"]["RawPassword"]
     }
+    /** @description Units in stock now or on their way to the stores asked for. */
+    StockValue: {
+      /** @description Brands with a unit, by name, no brand last; sums to `total`. */
+      by_brand: components["schemas"]["BrandWorth"][]
+      /** @description Stores with a unit, by name; sums to `total`. */
+      by_store: components["schemas"]["StoreWorth"][]
+      total: components["schemas"]["StockWorth"]
+    }
+    /** @description Every unit is in exactly one of the three. */
+    StockWorth: {
+      /** @description In stock, past the expiry. */
+      expired: components["schemas"]["UnitsWorth"]
+      /** @description On their way to the store (whatever their expiry), at its price. */
+      in_transit: components["schemas"]["UnitsWorth"]
+      /** @description In stock and not expired. */
+      sellable: components["schemas"]["UnitsWorth"]
+    }
     Store: {
       archived: boolean
       /** Format: uuid */
@@ -3085,6 +3257,10 @@ export interface components {
       /** Format: int64 */
       sale_price_cents: number
       store: components["schemas"]["StoreRef"]
+    }
+    StoreWorth: {
+      store: components["schemas"]["StoreRef"]
+      worth: components["schemas"]["StockWorth"]
     }
     /**
      * @description Mirrors `roles.system_key` (CHECK in migration 0002): the default roles
@@ -3233,6 +3409,24 @@ export interface components {
     }
     /** @enum {string} */
     UnitStatusView: "in_stock" | "in_transit" | "sold" | "written_off"
+    /** @description Some units, at cost and at today's price. */
+    UnitsWorth: {
+      /** @description What they cost. */
+      cost_cents: components["schemas"]["ShownCost"]
+      /**
+       * Format: int64
+       * @description What they sell for: the store's price, else the variant's.
+       */
+      price_cents: number
+      /** Format: int64 */
+      units: number
+      /**
+       * Format: int64
+       * @description Those of `units` priced 0 (a price can be 0, never missing): they add
+       *     nothing to `price_cents`.
+       */
+      unpriced_units: number
+    }
     /** @description Why a paid link made no sale, as of the last try. */
     Unsold: {
       /** @description "unit 7K3QX9M can't be sold: already sold". */
@@ -3363,6 +3557,13 @@ export interface components {
       | "other"
     WrittenOffUnit: {
       code: string
+    }
+    /** @description Units written off. */
+    WrittenOffUnits: {
+      /** @description What they cost. */
+      cost_cents: components["schemas"]["ShownCost"]
+      /** Format: int64 */
+      units: number
     }
   }
   responses: never
@@ -6691,6 +6892,187 @@ export interface operations {
       }
       /** @description Needs sales.create or sales.cancel */
       403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  expiring_report: {
+    parameters: {
+      query?: {
+        /** @description Only this store. */
+        store_id?: string
+        /** @description `next_cursor` from the previous page. */
+        cursor?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ExpiringReport"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing reports.view */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown store */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  losses: {
+    parameters: {
+      query: {
+        /**
+         * @description First day, `YYYY-MM-DD`.
+         * @example 2026-12-01
+         */
+        from: string
+        /**
+         * @description Last day, included; at most 366 days in all.
+         * @example 2026-12-31
+         */
+        to: string
+        /** @description Only this store. */
+        store_id?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["LossesReport"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing reports.view */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown store */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Bad dates, or more than 366 days */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  stock_value: {
+    parameters: {
+      query?: {
+        /** @description Only this store. */
+        store_id?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["StockValue"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing reports.view */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown store */
+      404: {
         headers: {
           [name: string]: unknown
         }

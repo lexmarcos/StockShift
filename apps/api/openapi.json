@@ -4146,6 +4146,248 @@
         }
       }
     },
+    "/reports/expiring": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Units in stock that expired or expire within 90 days, per lot and store,\n30 per page.",
+        "operationId": "expiring_report",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "description": "Only this store.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` from the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpiringReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing reports.view",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reports/losses": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Units written off in a period, by reason; given away and used by the\ncompany apart from losses.",
+        "operationId": "losses",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day, `YYYY-MM-DD`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2026-12-01"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day, included; at most 366 days in all.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2026-12-31"
+          },
+          {
+            "name": "store_id",
+            "in": "query",
+            "description": "Only this store.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LossesReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing reports.view",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Bad dates, or more than 366 days",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reports/stock-value": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "What the stock is worth now, at cost and at today's sale prices, by store\nand by brand.",
+        "operationId": "stock_value",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "description": "Only this store.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockValue"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing reports.view",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/roles": {
       "get": {
         "tags": [
@@ -7554,6 +7796,28 @@
           }
         }
       },
+      "BrandWorth": {
+        "type": "object",
+        "required": [
+          "worth"
+        ],
+        "properties": {
+          "brand": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NamedRef",
+                "description": "`null` = products without a brand."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "worth": {
+            "$ref": "#/components/schemas/StockWorth"
+          }
+        }
+      },
       "CancelSaleRequest": {
         "type": "object",
         "required": [
@@ -8954,6 +9218,128 @@
           }
         }
       },
+      "ExpiringLot": {
+        "type": "object",
+        "description": "One lot in one store.",
+        "required": [
+          "group",
+          "days_left",
+          "variant",
+          "lot",
+          "store",
+          "stock"
+        ],
+        "properties": {
+          "days_left": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Days until the expiry; 0 = today, negative once expired."
+          },
+          "group": {
+            "$ref": "#/components/schemas/ExpiryGroupView"
+          },
+          "lot": {
+            "$ref": "#/components/schemas/Lot",
+            "description": "`expires_on` is always set here."
+          },
+          "stock": {
+            "$ref": "#/components/schemas/ExpiringUnits"
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreRef"
+          },
+          "variant": {
+            "$ref": "#/components/schemas/VariantRef"
+          }
+        }
+      },
+      "ExpiringReport": {
+        "type": "object",
+        "description": "Units in stock that expired or expire in the next 90 days. Lots without\nan expiry and units in transit are left out.",
+        "required": [
+          "today",
+          "groups",
+          "items"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpiryGroupTotal"
+            },
+            "description": "The four groups, soonest first, zeros included; over every lot, not\nonly this page's."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpiringLot"
+            },
+            "description": "The soonest first, 30 per page."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; `null` on the last page."
+          },
+          "today": {
+            "type": "string",
+            "format": "date",
+            "description": "The day the groups are counted from (America/Fortaleza).",
+            "example": "2026-12-25"
+          }
+        }
+      },
+      "ExpiringUnits": {
+        "type": "object",
+        "description": "Units in stock.",
+        "required": [
+          "units",
+          "reserved_units",
+          "cost_cents"
+        ],
+        "properties": {
+          "cost_cents": {
+            "$ref": "#/components/schemas/ShownCost",
+            "description": "What `units` cost."
+          },
+          "reserved_units": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Those of `units` that a payment link reserves right now."
+          },
+          "units": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ExpiryGroupTotal": {
+        "type": "object",
+        "required": [
+          "group",
+          "total"
+        ],
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/ExpiryGroupView"
+          },
+          "total": {
+            "$ref": "#/components/schemas/ExpiringUnits"
+          }
+        }
+      },
+      "ExpiryGroupView": {
+        "type": "string",
+        "description": "How soon a lot expires, counted from today (America/Fortaleza).",
+        "enum": [
+          "expired",
+          "within_30_days",
+          "within_60_days",
+          "within_90_days"
+        ]
+      },
       "FiadoSummary": {
         "type": "object",
         "description": "The fiado part of a sale, in a listing.",
@@ -9235,6 +9621,35 @@
           },
           "password": {
             "$ref": "#/components/schemas/RawPassword"
+          }
+        }
+      },
+      "LossesReport": {
+        "type": "object",
+        "required": [
+          "period",
+          "lost",
+          "given_or_used",
+          "reasons"
+        ],
+        "properties": {
+          "given_or_used": {
+            "$ref": "#/components/schemas/WrittenOffUnits",
+            "description": "gift + own_use."
+          },
+          "lost": {
+            "$ref": "#/components/schemas/WrittenOffUnits",
+            "description": "damaged + expired + lost + other."
+          },
+          "period": {
+            "$ref": "#/components/schemas/ReportPeriod"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReasonTotal"
+            },
+            "description": "The six reasons, always, in this order: damaged, expired, gift,\nown_use, lost, other."
           }
         }
       },
@@ -10452,6 +10867,26 @@
           "barcode"
         ]
       },
+      "ReasonTotal": {
+        "type": "object",
+        "required": [
+          "reason",
+          "is_loss",
+          "total"
+        ],
+        "properties": {
+          "is_loss": {
+            "type": "boolean",
+            "description": "False for `gift` and `own_use`: a choice, not a loss."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/WriteOffReason"
+          },
+          "total": {
+            "$ref": "#/components/schemas/WrittenOffUnits"
+          }
+        }
+      },
       "ReceiveUnitsRequest": {
         "type": "object",
         "required": [
@@ -10547,6 +10982,26 @@
           "sale",
           "count"
         ]
+      },
+      "ReportPeriod": {
+        "type": "object",
+        "description": "The days a figure adds up, both included.",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-01"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-25"
+          }
+        }
       },
       "RevealedPassword": {
         "type": "string",
@@ -11002,6 +11457,57 @@
           }
         }
       },
+      "StockValue": {
+        "type": "object",
+        "description": "Units in stock now or on their way to the stores asked for.",
+        "required": [
+          "total",
+          "by_store",
+          "by_brand"
+        ],
+        "properties": {
+          "by_brand": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrandWorth"
+            },
+            "description": "Brands with a unit, by name, no brand last; sums to `total`."
+          },
+          "by_store": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreWorth"
+            },
+            "description": "Stores with a unit, by name; sums to `total`."
+          },
+          "total": {
+            "$ref": "#/components/schemas/StockWorth"
+          }
+        }
+      },
+      "StockWorth": {
+        "type": "object",
+        "description": "Every unit is in exactly one of the three.",
+        "required": [
+          "sellable",
+          "expired",
+          "in_transit"
+        ],
+        "properties": {
+          "expired": {
+            "$ref": "#/components/schemas/UnitsWorth",
+            "description": "In stock, past the expiry."
+          },
+          "in_transit": {
+            "$ref": "#/components/schemas/UnitsWorth",
+            "description": "On their way to the store (whatever their expiry), at its price."
+          },
+          "sellable": {
+            "$ref": "#/components/schemas/UnitsWorth",
+            "description": "In stock and not expired."
+          }
+        }
+      },
       "Store": {
         "type": "object",
         "required": [
@@ -11169,6 +11675,21 @@
           },
           "store": {
             "$ref": "#/components/schemas/StoreRef"
+          }
+        }
+      },
+      "StoreWorth": {
+        "type": "object",
+        "required": [
+          "store",
+          "worth"
+        ],
+        "properties": {
+          "store": {
+            "$ref": "#/components/schemas/StoreRef"
+          },
+          "worth": {
+            "$ref": "#/components/schemas/StockWorth"
           }
         }
       },
@@ -11624,6 +12145,36 @@
           "written_off"
         ]
       },
+      "UnitsWorth": {
+        "type": "object",
+        "description": "Some units, at cost and at today's price.",
+        "required": [
+          "units",
+          "cost_cents",
+          "price_cents",
+          "unpriced_units"
+        ],
+        "properties": {
+          "cost_cents": {
+            "$ref": "#/components/schemas/ShownCost",
+            "description": "What they cost."
+          },
+          "price_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What they sell for: the store's price, else the variant's."
+          },
+          "units": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unpriced_units": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Those of `units` priced 0 (a price can be 0, never missing): they add\nnothing to `price_cents`."
+          }
+        }
+      },
       "Unsold": {
         "type": "object",
         "description": "Why a paid link made no sale, as of the last try.",
@@ -12014,6 +12565,24 @@
         "properties": {
           "code": {
             "type": "string"
+          }
+        }
+      },
+      "WrittenOffUnits": {
+        "type": "object",
+        "description": "Units written off.",
+        "required": [
+          "units",
+          "cost_cents"
+        ],
+        "properties": {
+          "cost_cents": {
+            "$ref": "#/components/schemas/ShownCost",
+            "description": "What they cost."
+          },
+          "units": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       }

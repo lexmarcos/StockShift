@@ -7,6 +7,7 @@
 mod change;
 mod code;
 mod documents;
+mod expiry;
 mod moves;
 mod status;
 
@@ -18,6 +19,7 @@ pub use documents::{
     WriteOffRequest, parse_entry_items, parse_expiry, parse_note, parse_unit_codes,
     parse_write_off,
 };
+pub use expiry::{EXPIRY_HORIZON_DAYS, ExpiryGroup};
 pub use moves::{
     CountClosing, CountMissing, NewTransfer, TransferMissing, parse_count_closing, parse_transfer,
 };
