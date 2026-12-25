@@ -83,6 +83,11 @@ describe("salesErrorMessage", () => {
     ],
     [
       422,
+      "payments[0].card_installments is required for a credit_card payment made on another card machine: 1..12 (1 = paid at once)",
+      "Confira em quantas vezes foi o cartão de crédito (de 1 a 12) e tente de novo.",
+    ],
+    [
+      422,
       "fiado needs a customer: set customer_id",
       "Fiado precisa de cliente: escolha quem vai pagar depois.",
     ],

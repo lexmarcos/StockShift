@@ -128,14 +128,22 @@ async fn payment_methods_and_the_status_match_the_schema(pool: PgPool) {
              VALUES (uuidv7(), current_tenant_id(), '{sale}', '{natal}', 0, '{}', 1)",
             method.as_str()
         );
-        match run(&mut tx, &sql).await {
-            Ok(()) => assert_ne!(method, PaymentMethod::Fiado, "fiado without its terms"),
-            Err(refused) => assert_eq!(
-                (method, refused.as_database_error().unwrap().constraint()),
-                (PaymentMethod::Fiado, Some("sale_payments_fiado_terms")),
-                "the method CHECK takes every method; fiado needs its terms"
-            ),
-        }
+        let refused = run(&mut tx, &sql).await.err();
+        let refused_by = refused
+            .as_ref()
+            .and_then(|e| e.as_database_error()?.constraint());
+        // The method CHECK takes every method; two need more than the row has.
+        let needs = match method {
+            PaymentMethod::Fiado => Some("sale_payments_fiado_terms"),
+            PaymentMethod::CreditCard => Some("sale_payments_card_installments_known"),
+            PaymentMethod::Cash | PaymentMethod::Pix | PaymentMethod::DebitCard => None,
+        };
+        assert_eq!(refused_by, needs, "{method:?}: {refused:?}");
+        assert_eq!(
+            refused.is_some(),
+            needs.is_some(),
+            "{method:?}: {refused:?}"
+        );
     }
     for from in SaleStatus::ALL {
         let mut tx = as_superuser(&pool, &acme).await;

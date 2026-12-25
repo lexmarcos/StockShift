@@ -3,11 +3,12 @@
 //! what a valid customer is, fiado (installment plans, late days, how a
 //! customer's payment settles their installments), card charges made in
 //! InfinitePay's app and its payment links. Each rule is at least as strict as the matching table
-//! CHECK or trigger (migrations 0020–0026);
+//! CHECK or trigger (migrations 0020–0032);
 //! tests in the sales module run these values through the database.
 
 mod allocation;
 mod card_charge;
+mod card_installments;
 mod charge_return;
 mod customer;
 mod installments;
@@ -21,6 +22,7 @@ pub use card_charge::{
     ChargeChangeRefused, ChargeStatus, ChargeTerms, MAX_CHARGE_INSTALLMENTS, MIN_CHARGE_CENTS,
     check_charge_fits,
 };
+pub use card_installments::{CardInstallments, MAX_CARD_INSTALLMENTS};
 pub use charge_return::{ORDER_REF_ENTROPY_BYTES, OrderRef, ReturnCodes};
 pub use customer::{CustomerName, MAX_CUSTOMER_NAME_CHARS, Phone, parse_note};
 pub use installments::{
@@ -104,6 +106,15 @@ pub enum SalesRuleError {
     ReceivedAmount(i64),
     #[error("a payment of {amount} cents is more than the {owed} cents the customer owes")]
     Overpayment { amount: i64, owed: i64 },
+    #[error(
+        "{0}card_installments is required for a credit_card payment made on another card \
+         machine: 1..{MAX_CARD_INSTALLMENTS} (1 = paid at once)"
+    )]
+    CardInstallmentsMissing(String),
+    #[error("{place}card_installments must be 1..{MAX_CARD_INSTALLMENTS}, got {value}")]
+    CardInstallmentCount { place: String, value: i64 },
+    #[error("{0}card_installments only goes with a credit_card payment without charge_id")]
+    StrayCardInstallments(String),
     #[error("payments add up to {paid} cents but the total is {total} cents")]
     PaymentsMismatch { paid: i64, total: i64 },
     #[error("refunds add up to {refunded} cents but {received} cents were received")]

@@ -47,7 +47,8 @@ pub struct InstallmentsRequest {
 /// A payment or a refund: method and amount (> 0). A fiado payment
 /// carries its `installments` (and needs the sale's customer); no other
 /// row does. A card payment may name the approved charge it was made with
-/// in InfinitePay's app (`charge_id`): same store, method and amount.
+/// in InfinitePay's app (`charge_id`): same store, method and amount; a
+/// credit card payment without one says its `card_installments`.
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct MoneyRowRequest {
     #[schema(value_type = PaymentMethodView)]
@@ -57,6 +58,10 @@ pub struct MoneyRowRequest {
     /// Card payments only, each charge once, ever; absent = another card
     /// machine.
     pub charge_id: Option<Uuid>,
+    /// Required on a `credit_card` payment without `charge_id` (made on
+    /// another card machine): 1..12, 1 = paid at once. Refused on any other
+    /// row, refunds included.
+    pub card_installments: Option<i64>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -105,6 +110,7 @@ fn raw_rows(rows: &[MoneyRowRequest]) -> Vec<RawPayment<'_>> {
                 first_due_on: &terms.first_due_on,
             }),
             charge: row.charge_id,
+            card_installments: row.card_installments,
         })
         .collect()
 }

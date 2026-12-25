@@ -122,6 +122,7 @@ export class SaleViews {
         ...asPayment(row),
         charge: this.charges.paymentCharge(row),
         payment_link: paymentLinkOf([row]),
+        card_installments: this.cardInstallments(row),
       })),
       cost_cents: shownCost(me, cost),
       profit_cents: me.permissions.includes("costs.view")
@@ -134,6 +135,13 @@ export class SaleViews {
       // A sale's fiado (installments) differs from the summary's.
       fiado: this.fiado.saleView(sale, today),
     }
+  }
+
+  /** A credit card row's own, or its charge's; a link confirmed by hand has none. */
+  private cardInstallments(row: MoneyRow): number | null {
+    if (row.method !== "credit_card") return null
+    const charge = this.charges.paymentCharge(row)
+    return row.card_installments ?? charge?.installments ?? null
   }
 
   private line(line: StoredLine, me: Viewer): Sale["lines"][number] {

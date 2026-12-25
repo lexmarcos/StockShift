@@ -87,8 +87,10 @@ async fn the_server_prices_the_sale_and_the_payments_must_match(pool: PgPool) {
     assert_eq!(
         sale["payments"],
         json!([
-            { "method": "pix", "amount_cents": 20000, "charge": null, "payment_link": null },
-            { "method": "cash", "amount_cents": 6982, "charge": null, "payment_link": null },
+            { "method": "pix", "amount_cents": 20000, "charge": null, "payment_link": null,
+              "card_installments": null },
+            { "method": "cash", "amount_cents": 6982, "charge": null, "payment_link": null,
+              "card_installments": null },
         ])
     );
     let mut sorted = shop.natal_codes.clone();

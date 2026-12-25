@@ -116,7 +116,7 @@ proptest! {
     ) {
         let raw: Vec<RawPayment<'_>> = amounts
             .iter()
-            .map(|&amount_cents| RawPayment { method: "pix", amount_cents, installments: None, charge: None })
+            .map(|&amount_cents| RawPayment { method: "pix", amount_cents, installments: None, charge: None, card_installments: None })
             .collect();
         let payments = parse_payments(&raw).unwrap();
         let sum: i64 = amounts.iter().sum();
@@ -133,9 +133,9 @@ proptest! {
         amount in edge_biased_i64(),
         count in 0usize..=12,
     ) {
-        let one = [RawPayment { method: "cash", amount_cents: amount, installments: None, charge: None }];
+        let one = [RawPayment { method: "cash", amount_cents: amount, installments: None, charge: None, card_installments: None }];
         prop_assert_eq!(parse_payments(&one).is_ok(), amount > 0);
-        let many = vec![RawPayment { method: "cash", amount_cents: 1, installments: None, charge: None }; count];
+        let many = vec![RawPayment { method: "cash", amount_cents: 1, installments: None, charge: None, card_installments: None }; count];
         prop_assert_eq!(parse_payments(&many).is_ok(), count <= MAX_PAYMENTS);
     }
 
@@ -200,6 +200,7 @@ fn fiado_needs_its_terms_and_is_never_a_refund() {
         amount_cents: 100,
         installments,
         charge: None,
+        card_installments: None,
     };
     assert_eq!(
         parse_payments(&[row("fiado", None)])

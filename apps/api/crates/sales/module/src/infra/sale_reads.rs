@@ -134,15 +134,21 @@ pub(crate) struct PaymentRow {
     pub aut: Option<String>,
     pub card_brand: Option<String>,
     pub payment_link_id: Option<Uuid>,
+    /// A credit card payment's, from whichever records them (0032).
+    pub card_installments: Option<i16>,
 }
 
 /// The sale's payments, in order.
 pub(crate) async fn payments(conn: &mut PgConnection, sale: Uuid) -> Sales<Vec<PaymentRow>> {
     let rows = sqlx::query_as(
         "SELECT p.method, p.amount_cents, p.charge_id, c.installments, c.nsu, c.aut, c.card_brand,
-                p.payment_link_id
+                p.payment_link_id,
+                CASE WHEN p.method = 'credit_card'
+                     THEN coalesce(p.card_installments, c.installments, k.installments)
+                END AS card_installments
          FROM sale_payments p
          LEFT JOIN card_charges c ON c.tenant_id = p.tenant_id AND c.id = p.charge_id
+         LEFT JOIN payment_links k ON k.tenant_id = p.tenant_id AND k.id = p.payment_link_id
          WHERE p.sale_id = $1 ORDER BY p.position",
     )
     .bind(sale)

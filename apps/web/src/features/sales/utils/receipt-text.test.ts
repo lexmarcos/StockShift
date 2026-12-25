@@ -243,6 +243,17 @@ Parcela 2 de 3 da venda nº 3F9A2C: R$ 50,00 (vencimento 10/02/2027 · parte da 
 *Saldo do fiado (Natal) em 15/01/2027: R$ 150,00*`)
   })
 
+  it("says in how many times a credit card was split", () => {
+    const payment = {
+      ...MARIA_PAYMENT,
+      method: "credit_card" as const,
+      card_installments: 2,
+    }
+    expect(
+      receiptText(paymentReceipt(payment, mariaAccount(true), context))
+    ).toContain("Forma de pagamento: Cartão de crédito em 2x\n")
+  })
+
   it("says the same balance from the account read before the payment", () => {
     const before = paymentReceipt(MARIA_PAYMENT, mariaAccount(false), context)
     const after = paymentReceipt(MARIA_PAYMENT, mariaAccount(true), context)

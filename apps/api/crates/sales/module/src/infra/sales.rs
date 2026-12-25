@@ -1,5 +1,5 @@
 //! Writing sales, their lines, payments (fiado terms, 0024, and card
-//! charges, 0025, included) and refunds (migration 0021).
+//! charges, 0025, included, or installments on another machine, 0032) and refunds (migration 0021).
 
 use inventory::SaleUnit;
 use kernel::TenantId;
@@ -109,12 +109,17 @@ pub(crate) async fn insert_payments(
         .map(|row| row.installments.map(|terms| terms.first_due_on()))
         .collect();
     let charges: Vec<Option<Uuid>> = rows.iter().map(|row| row.charge).collect();
+    let cards: Vec<Option<i16>> = rows
+        .iter()
+        .map(|row| row.card_installments.map(|card| i16::from(card.count())))
+        .collect();
     sqlx::query(
         "INSERT INTO sale_payments (id, tenant_id, sale_id, store_id, position, method, amount_cents,
-                                    installment_count, first_due_on, charge_id)
+                                    installment_count, first_due_on, charge_id,
+                                    card_installments)
          SELECT uuidv7(), $1, $2, $3, r.*
          FROM unnest($4::smallint[], $5::text[], $6::bigint[], $7::smallint[], $8::date[],
-                     $9::uuid[]) AS r",
+                     $9::uuid[], $10::smallint[]) AS r",
     )
     .bind(tenant.as_uuid())
     .bind(sale)
@@ -125,6 +130,7 @@ pub(crate) async fn insert_payments(
     .bind(counts)
     .bind(firsts)
     .bind(charges)
+    .bind(cards)
     .execute(conn)
     .await?;
     Ok(())

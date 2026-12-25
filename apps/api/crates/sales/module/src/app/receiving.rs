@@ -25,6 +25,7 @@ pub(crate) struct NewCustomerPayment<'a> {
     pub idempotency_key: Uuid,
     pub method: &'a str,
     pub amount_cents: i64,
+    pub card_installments: Option<i64>,
     pub note: Option<&'a str>,
 }
 
@@ -34,7 +35,7 @@ pub(crate) async fn receive_payment(
     customer: Uuid,
     input: NewCustomerPayment<'_>,
 ) -> Sales<Outcome<ReceivedPayment>> {
-    let paid = parse_received(input.method, input.amount_cents)?;
+    let paid = parse_received(input.method, input.amount_cents, input.card_installments)?;
     let note = parse_note("note", input.note)?;
     let mut tx = begin(deps, proof.context()).await?;
     let key = input.idempotency_key;
@@ -49,6 +50,7 @@ pub(crate) async fn receive_payment(
         key,
         method: paid.method.as_str(),
         amount_cents: paid.amount.cents(),
+        card_installments: paid.card_installments.map(|card| i16::from(card.count())),
         note: note.as_ref().map(|note| note.as_str()),
         received_at: deps.clock.now(),
     };
@@ -143,6 +145,7 @@ fn received_view(row: PaymentRow, allocations: Vec<AllocationView>) -> Sales<Rec
         },
         method: PaymentMethodView::from(method),
         amount_cents: row.amount_cents,
+        card_installments: row.card_installments,
         note: row.note,
         received_at: row.received_at,
         received_by: UserRef {

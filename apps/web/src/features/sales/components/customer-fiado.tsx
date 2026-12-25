@@ -17,7 +17,7 @@ import { formatBrl } from "@/utils/money"
 import { allocationWords } from "../utils/account-words"
 import { salesErrorMessage } from "../utils/describe-sales-error"
 import { installmentName } from "../utils/installment-words"
-import { paymentMethodLabel } from "../utils/payment-methods"
+import { cardWords } from "../utils/payment-methods"
 import { InstallmentItem } from "./installment-item"
 import { PaymentReceiptOverlay } from "./receipt-payment-overlay"
 
@@ -174,7 +174,7 @@ function PaymentItem(props: {
   return (
     <li className="flex flex-col gap-1 border-b px-4 py-3 last:border-b-0">
       <span className="flex justify-between gap-3 text-base font-medium tabular-nums">
-        <span>{paymentMethodLabel(payment.method)}</span>
+        <span>{cardWords(payment.method, payment.card_installments)}</span>
         <span>{formatBrl(payment.amount_cents)}</span>
       </span>
       <span className="text-sm text-muted-foreground">

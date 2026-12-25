@@ -51,6 +51,11 @@ pub fn pay(method: &str, cents: i64) -> Value {
     json!({ "method": method, "amount_cents": cents })
 }
 
+/// A credit card payment in `installments` on another card machine.
+pub fn pay_credit(cents: i64, installments: i64) -> Value {
+    json!({ "method": "credit_card", "amount_cents": cents, "card_installments": installments })
+}
+
 pub fn sale_body(store: &str, codes: &[&str], payments: Value) -> Value {
     json!({ "store_id": store, "idempotency_key": Uuid::now_v7(), "unit_codes": codes,
             "payments": payments, "note": "Cliente do bairro" })

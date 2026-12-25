@@ -4,6 +4,7 @@ import { companyToday } from "@/utils/expiry"
 import { fiadoProblem } from "./installment-plan"
 import { saleSubtotal, type SaleDraft } from "./sale-draft"
 import {
+  cardInstallmentsOf,
   fixedCharge,
   PAYMENT_WORDS,
   resolveDiscount,
@@ -45,8 +46,19 @@ export function saleRequest(
     unit_codes: draft.lines.map((line) => line.code),
     customer_id: draft.customer?.id ?? null,
     discount: discount.request,
-    payments: payments.rows,
+    payments: withCardInstallments(payments.rows, draft.payments),
   }
+}
+
+/** What to send for `rows` (one request each, in order), credit with its installments. */
+function withCardInstallments(
+  requests: readonly MoneyRowRequest[],
+  rows: readonly PaymentRow[]
+): MoneyRowRequest[] {
+  return requests.map((request, index) => {
+    const count = cardInstallmentsOf(rows[index])
+    return count === null ? request : { ...request, card_installments: count }
+  })
 }
 
 /**

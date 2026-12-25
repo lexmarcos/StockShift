@@ -80,6 +80,11 @@ pub struct SalePaymentView {
     pub charge: Option<PaymentCharge>,
     /// The payment link it came through; `null` when none.
     pub payment_link: Option<PaymentLinkRef>,
+    /// The installments of a credit card payment, wherever they are
+    /// recorded (the charge, the payment link, or typed in for another card
+    /// machine); `null` when it isn't one, or when nobody knows (before the
+    /// API asked, or a link the seller confirmed by hand).
+    pub card_installments: Option<i16>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]

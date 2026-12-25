@@ -104,15 +104,33 @@ export type FiadoTerms = { count: number; firstDueOn: string }
 /**
  * One payment (or refund) as typed: money now (cash, Pix, cards), or fiado
  * with its installments (a sale's payments only, at most one row). A
- * sale's card row may hold the charge made for it in InfinitePay's app.
+ * sale's card row may hold the charge made for it in InfinitePay's app; a
+ * credit row without one, its installments on the other card machine
+ * (absent = 1, also in drafts saved before the question).
  */
 export type PaymentRow =
-  | { method: OfferedMethod; amount: string; charge?: RowCharge }
+  | {
+      method: OfferedMethod
+      amount: string
+      charge?: RowCharge
+      cardInstallments?: number
+    }
   | { method: "fiado"; amount: string; installments: FiadoTerms }
 
 /** The charge on a row, whatever became of it. */
 export function rowCharge(row: PaymentRow | undefined): RowCharge | null {
   return row && row.method !== "fiado" ? (row.charge ?? null) : null
+}
+
+/**
+ * The installments of a credit card row made on another card machine; null
+ * on any other row (a charge has its own).
+ *
+ * @example cardInstallmentsOf({ method: "credit_card", amount: "" }) // 1
+ */
+export function cardInstallmentsOf(row: PaymentRow | undefined): number | null {
+  if (row?.method !== "credit_card" || rowCharge(row)) return null
+  return row.cardInstallments ?? 1
 }
 
 /**

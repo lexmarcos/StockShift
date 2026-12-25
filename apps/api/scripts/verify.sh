@@ -366,14 +366,19 @@ api GET 200 "/sales/units/SS1:${UNIT_CODES[0]}?store_id=$STORE_ID" "$SIGNUP_JAR"
 SALE_BODY="{\"store_id\":\"$STORE_ID\",\"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\",
   \"unit_codes\":[\"SS1:${UNIT_CODES[0]}\",\"${MOVE_CODES[1]}\"],\"customer_id\":\"$CUSTOMER_ID\",
   \"discount\":{\"cents\":980},\"payments\":[{\"method\":\"pix\",\"amount_cents\":20000},
-  {\"method\":\"cash\",\"amount_cents\":9000}]}"
+  {\"method\":\"credit_card\",\"amount_cents\":9000,\"card_installments\":3}]}"
 SALE="$(api POST 201 /sales "$SIGNUP_JAR" "$SALE_BODY")"
 jq -e '.subtotal_cents == 29980 and .discount_cents == 980 and .total_cents == 29000
-    and .profit_cents == 13020 and .customer.name == "Maria José" and (.lines | length) == 2' <<<"$SALE" >/dev/null \
+    and .profit_cents == 13020 and .customer.name == "Maria José" and (.lines | length) == 2
+    and [.payments[].card_installments] == [null, 3]' <<<"$SALE" >/dev/null \
   || fail "the sale was not priced 2 x 149,90 - 9,80 = 290,00 with its profit"
 SALE_ID="$(jq -r .id <<<"$SALE")"
 [[ "$(api POST 200 /sales "$SIGNUP_JAR" "$SALE_BODY" | jq -r .id)" == "$SALE_ID" ]] \
   || fail "repeating the sale's idempotency key did not return the same sale"
+api POST 422 /sales "$SIGNUP_JAR" "{\"store_id\":\"$STORE_ID\",\"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\",
+  \"unit_codes\":[\"${UNIT_CODES[0]}\"],\"payments\":[{\"method\":\"credit_card\",\"amount_cents\":14990}]}" \
+  | jq -e '.detail | startswith("payments[0].card_installments is required")' >/dev/null \
+  || fail "a credit card without its installments was not refused with a 422"
 api POST 422 /sales "$SIGNUP_JAR" "{\"store_id\":\"$STORE_ID\",\"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\",
   \"unit_codes\":[\"${UNIT_CODES[0]}\"],\"payments\":[{\"method\":\"fiado\",\"amount_cents\":14990,
   \"installments\":{\"count\":2,\"first_due_on\":\"2099-01-01\"}}]}" \

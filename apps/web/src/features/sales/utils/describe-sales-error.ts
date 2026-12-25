@@ -254,6 +254,8 @@ function invalidMessage(detail: string): string | null {
 function fieldMessage(detail: string): string | null {
   const fiado = fiadoMessage(detail)
   if (fiado) return fiado
+  if (detail.includes("card_installments "))
+    return "Confira em quantas vezes foi o cartão de crédito (de 1 a 12) e tente de novo."
   if (detail.startsWith("discount.percent"))
     return "Desconto em % vai de 0 a 100, com até 2 casas."
   if (detail.startsWith("phone "))

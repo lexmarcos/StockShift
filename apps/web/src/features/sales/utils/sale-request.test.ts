@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { paymentMethodLabel, OFFERED_METHODS } from "./payment-methods"
+import {
+  cardWords,
+  OFFERED_METHODS,
+  paymentMethodLabel,
+} from "./payment-methods"
 import { newSaleDraft, type SaleDraft } from "./sale-draft"
 import { saleProblem, saleRequest } from "./sale-request"
 import { paymentWords, receivedCents, signedBrl } from "./sale-words"
@@ -53,6 +57,26 @@ describe("saleRequest", () => {
     })
   })
 
+  it("says in how many times a credit card was made, 1 when nobody said", () => {
+    const request = saleRequest(
+      draftWith({
+        payments: [
+          { method: "credit_card", amount: "5,00", cardInstallments: 3 },
+          { method: "credit_card", amount: "4,00" },
+          { method: "debit_card", amount: "0,90" },
+        ],
+      })
+    )
+    expect(request).toMatchObject({
+      payments: [
+        { method: "credit_card", amount_cents: 500, card_installments: 3 },
+        { method: "credit_card", amount_cents: 400, card_installments: 1 },
+        { method: "debit_card", amount_cents: 90 },
+      ],
+    })
+    expect(JSON.stringify(request)).not.toContain('"card_installments":null')
+  })
+
   it("says what's missing", () => {
     expect(saleProblem(draftWith({ lines: [] }))).toBe(
       "Leia a etiqueta de cada item vendido."
@@ -68,6 +92,13 @@ describe("saleRequest", () => {
 })
 
 describe("payment words", () => {
+  it("tells a credit card at once from one nobody recorded", () => {
+    expect(cardWords("credit_card", 3)).toBe("Cartão de crédito em 3x")
+    expect(cardWords("credit_card", 1)).toBe("Cartão de crédito em 1x")
+    expect(cardWords("credit_card", null)).toBe("Cartão de crédito")
+    expect(cardWords("debit_card", 1)).toBe("Cartão de débito")
+  })
+
   it("offers every method but fiado, which keeps its name", () => {
     expect(OFFERED_METHODS.map((m) => m.label)).toEqual([
       "Dinheiro",

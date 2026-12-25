@@ -41,7 +41,7 @@ describe.each<Device>(["phone", "desktop"])(
 
       const payments = await screen.findByRole("list", { name: "Pagamento" })
       const [card, cash] = within(payments).getAllByRole("listitem")
-      expect(card).toHaveTextContent("InfinitePay · 3x · autorização QDSLRR")
+      expect(card).toHaveTextContent("InfinitePay · autorização QDSLRR")
       expect(cash).not.toHaveTextContent("InfinitePay")
     })
 
@@ -83,6 +83,7 @@ describe("the receipt of a card charged in installments", () => {
         {
           method: "credit_card",
           amount_cents: 30_000,
+          card_installments: 3,
           charge: {
             id: "charge-1",
             installments: 3,

@@ -12,6 +12,7 @@ import {
   type SalesOn,
 } from "@/testing/fake-sales-customers"
 import { lateDays, planOf } from "@/testing/fake-sales-fiado-rules"
+import { cardInstallmentsProblem } from "@/testing/fake-sales-rules"
 import type { StoredSale } from "@/testing/fake-sales-views"
 import type {
   CustomerAccount,
@@ -50,6 +51,7 @@ type StoredPayment = {
   storeId: string
   method: PaymentMethodView
   amount: number
+  cardInstallments: number | null
   note: string | null
   receivedAt: string
   by: UserRef
@@ -74,6 +76,7 @@ const receiveBody = z.strictObject({
   idempotency_key: z.string(),
   method: z.string(),
   amount_cents: z.number(),
+  card_installments: z.number().nullable().optional(),
   note: z.string().nullable().optional(),
 })
 
@@ -83,6 +86,7 @@ export type CustomerPaymentFixture = {
   store: string
   amountCents: number
   method?: PaymentMethodView
+  cardInstallments?: number | null
   by?: UserRef
 }
 
@@ -179,6 +183,7 @@ export class SalesFiadoBook {
       storeId: store.id,
       method: fixture.method ?? "cash",
       amount: fixture.amountCents,
+      cardInstallments: fixture.cardInstallments ?? null,
       note: null,
     }
     const by = fixture.by ?? { id: "seeder", display_name: "Outra vendedora" }
@@ -299,6 +304,7 @@ export class SalesFiadoBook {
       store: this.storeRef(p.storeId),
       method: p.method,
       amount_cents: p.amount,
+      card_installments: p.cardInstallments,
       note: p.note,
       received_at: p.receivedAt,
       received_by: p.by,
@@ -327,6 +333,8 @@ export class SalesFiadoBook {
       )
     if (input.amount_cents <= 0)
       return problem(422, `amount_cents must be > 0, got ${input.amount_cents}`)
+    const card = cardInstallmentsProblem("", input)
+    if (card) return problem(422, card)
     const note = noteOf(input.note)
     if (typeof note === "object" && note !== null)
       return problem(422, note.problem)
@@ -345,6 +353,7 @@ export class SalesFiadoBook {
       storeId: input.store_id,
       method,
       amount: input.amount_cents,
+      cardInstallments: input.card_installments ?? null,
       note,
     }
     const by = { id: call.me.user_id, display_name: call.me.display_name }

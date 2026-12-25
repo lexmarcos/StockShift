@@ -90,6 +90,7 @@ export function SalePayment(props: {
           disabled={locked}
           fiado={props.fiado}
           charges={charges.rows}
+          asksCardInstallments
           onChange={(payments) => change((d) => ({ ...d, payments }))}
         />
       )}

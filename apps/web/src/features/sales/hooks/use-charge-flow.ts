@@ -5,7 +5,12 @@ import type { CardCharge } from "@/types/api"
 
 import { useChargeServices } from "../components/charge-services"
 import type { RowCharge } from "../utils/charge-state"
-import { rowCharge, type PaymentRow } from "../utils/sale-money"
+import { installmentOptions } from "../utils/charge-terms"
+import {
+  cardInstallmentsOf,
+  rowCharge,
+  type PaymentRow,
+} from "../utils/sale-money"
 import type { ChargeSteps } from "./use-charge-step"
 import { useChargeWatch } from "./use-charge-watch"
 
@@ -76,6 +81,12 @@ export type ChargeFlow = {
   index: number
 } & ReturnType<typeof useLeaving>
 
+/** What the row already says ("Em quantas vezes?"), as far as the amount allows. */
+function startCount(row: PaymentRow | undefined, amountCents: number): number {
+  const most = installmentOptions(amountCents).length
+  return Math.min(cardInstallmentsOf(row) ?? 1, Math.max(most, 1))
+}
+
 /**
  * The state of the charge overlay: what the draft's row says, plus what
  * lives only while it is open (the installments being chosen, whether she
@@ -89,7 +100,7 @@ export function useChargeFlow(input: ChargeFlowInput): ChargeFlow {
   const { onPhone } = useChargeServices()
   const [begun, setBegun] = useState(task.kind === "start")
   const [replacing, setReplacing] = useState<string | null>(null)
-  const [count, setCount] = useState(1)
+  const [count, setCount] = useState(() => startCount(row, amountCents))
   const leaving = useLeaving()
   const charge = rowCharge(row)
   const ready = readyCharge(charge)

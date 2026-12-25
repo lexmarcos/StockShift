@@ -312,7 +312,7 @@ describe("coming back from InfinitePay's app", () => {
       ],
     })
     expect(
-      await screen.findByText("InfinitePay · 3x · autorização QDSLRR")
+      await screen.findByText("InfinitePay · autorização QDSLRR")
     ).toBeVisible()
   })
 

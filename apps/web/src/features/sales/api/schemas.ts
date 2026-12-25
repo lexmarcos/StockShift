@@ -98,6 +98,7 @@ const salePaymentSchema: z.ZodType<SalePaymentView> = z.object({
   amount_cents: z.number().int(),
   charge: paymentChargeSchema.nullable(),
   payment_link: paymentLinkRefSchema.nullable(),
+  card_installments: z.number().int().nullable(),
 })
 
 const saleStatusSchema: z.ZodType<SaleStatusView> = z.enum([
@@ -231,6 +232,7 @@ export const receivedPaymentSchema: z.ZodType<ReceivedPayment> = z.object({
   store: storeRefSchema,
   method: paymentMethodSchema,
   amount_cents: z.number().int(),
+  card_installments: z.number().int().nullable(),
   note: z.string().nullable(),
   received_at: z.string(),
   received_by: userRefSchema,

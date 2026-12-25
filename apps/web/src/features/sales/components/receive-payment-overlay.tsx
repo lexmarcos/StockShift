@@ -23,12 +23,13 @@ import { allocationWords, amountChoices } from "../utils/account-words"
 import { overpaymentWords, owedCents } from "../utils/describe-fiado-error"
 import { receiveErrorMessage } from "../utils/describe-sales-error"
 import {
+  cardWords,
   DEFAULT_METHOD,
   isOfferedMethod,
   OFFERED_METHODS,
-  paymentMethodLabel,
   type OfferedMethod,
 } from "../utils/payment-methods"
+import { CardInstallmentsField } from "./card-installments-field"
 import { PaymentReceiptActions } from "./receipt-payment-overlay"
 
 /** A payment with no answer: it may have been recorded; the retry is safe. */
@@ -90,6 +91,7 @@ function usePaymentTask(
   })
   const send = (input: {
     method: OfferedMethod
+    cardInstallments: number
     cents: number
     note: string
   }) =>
@@ -100,6 +102,9 @@ function usePaymentTask(
         idempotency_key: key,
         method: input.method,
         amount_cents: input.cents,
+        ...(input.method === "credit_card" && {
+          card_installments: input.cardInstallments,
+        }),
         note: input.note.trim() || null,
       },
       {
@@ -122,6 +127,7 @@ function usePaymentForm(
     formatAmount(choices[0]?.cents ?? props.account.balance_cents)
   )
   const [method, setMethod] = useState<OfferedMethod>(DEFAULT_METHOD)
+  const [cardInstallments, setCardInstallments] = useState(1)
   const [note, setNote] = useState("")
   const [tried, setTried] = useState(false)
   const task = usePaymentTask(props, onReceived)
@@ -135,10 +141,16 @@ function usePaymentForm(
     const parsed = parseBrlToCents(amount)
     const problem = amountProblem(amount, props.account.balance_cents)
     if (!task.uncertain && (problem || !parsed.ok)) return
-    task.send({ method, cents: parsed.ok ? parsed.cents : 0, note })
+    const cents = parsed.ok ? parsed.cents : 0
+    task.send({ method, cardInstallments, cents, note })
   }
-  const fields = { amount, method, note, choices }
-  const set = { amount: changeAmount, method: setMethod, note: setNote }
+  const fields = { amount, method, cardInstallments, note, choices }
+  const set = {
+    amount: changeAmount,
+    method: setMethod,
+    cardInstallments: setCardInstallments,
+    note: setNote,
+  }
   return { fields, set, task, tried, submit }
 }
 
@@ -245,6 +257,13 @@ function PaymentFields(props: {
           }}
         />
       </div>
+      {fields.method === "credit_card" && (
+        <CardInstallmentsField
+          value={fields.cardInstallments}
+          disabled={locked}
+          onChange={set.cardInstallments}
+        />
+      )}
       <div className="flex flex-col gap-2">
         <Label htmlFor={ids.note}>Observação (opcional)</Label>
         <Textarea
@@ -262,7 +281,7 @@ function PaymentFields(props: {
 function receiptStep(props: Props, receipt: ReceivedPayment): Step {
   return {
     title: "Pagamento recebido",
-    description: `${formatBrl(receipt.amount_cents)} em ${paymentMethodLabel(receipt.method)}, de ${props.account.customer.name}.`,
+    description: `${formatBrl(receipt.amount_cents)} em ${cardWords(receipt.method, receipt.card_installments)}, de ${props.account.customer.name}.`,
     footer: <DoneButton onDone={() => props.onOpenChange(false)} />,
     body: (
       <div className="flex flex-col gap-6 pb-4">

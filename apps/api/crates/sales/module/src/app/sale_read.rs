@@ -189,6 +189,7 @@ fn payment_views(rows: Vec<PaymentRow>) -> Sales<Vec<SalePaymentView>> {
                 amount_cents: row.amount_cents,
                 charge,
                 payment_link: row.payment_link_id.map(|id| PaymentLinkRef { id }),
+                card_installments: row.card_installments,
             })
         })
         .collect()

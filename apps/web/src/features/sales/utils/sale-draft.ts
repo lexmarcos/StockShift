@@ -84,7 +84,8 @@ const rowChargeSchema: z.ZodType<RowCharge> = z.object({
 })
 
 // A draft saved before fiado had only money-now rows, and one saved before
-// InfinitePay no `charge`: they still parse.
+// InfinitePay no `charge`, before other card machines no
+// `cardInstallments`: they still parse.
 // `z.enum`, not `z.literal`: zod lives in the login's entry chunk, and
 // `z.literal` alone would add its class there (~0.4 kB gzip; the login
 // budget has none to spare).
@@ -93,6 +94,7 @@ const paymentRowSchema: z.ZodType<PaymentRow> = z.union([
     method: methodSchema,
     amount: z.string(),
     charge: rowChargeSchema.optional(),
+    cardInstallments: z.number().int().optional(),
   }),
   z.object({
     method: z.enum(["fiado"]),

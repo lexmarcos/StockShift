@@ -61,7 +61,7 @@ function paymentRows(sale: Sale): ReceiptRow[] {
   return sale.payments.map((payment) => paymentRow(payment, sale.fiado ?? null))
 }
 
-/** "Cartão de crédito em 3x" for a card charged in installments; its codes never print. */
+/** A credit card with its installments ("em 3x"); an InfinitePay charge's codes never print. */
 function paymentRow(
   payment: SalePaymentView,
   fiado: FiadoView | null
@@ -72,7 +72,7 @@ function paymentRow(
       ? `em ${count} ${count === 1 ? "parcela" : "parcelas"}`
       : null
   return receiptRow(
-    cardWords(payment.method, payment.charge?.installments ?? 1),
+    cardWords(payment.method, payment.card_installments),
     formatBrl(payment.amount_cents),
     { note }
   )

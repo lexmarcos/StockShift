@@ -21,7 +21,7 @@ use support::catalog::{expect, id_of};
 use support::charges::*;
 use support::client::Reply;
 use support::inventory::{app_at, stores, utc};
-use support::sales::{cancel, pay, post_sale, sale_body, sales_shop, show_sale};
+use support::sales::{cancel, pay, pay_credit, post_sale, sale_body, sales_shop, show_sale};
 use support::team::get;
 
 const PRICE: i64 = 15990;
@@ -84,7 +84,7 @@ async fn from_the_charge_to_the_sale_it_paid(pool: PgPool) {
         json!([{ "method": "credit_card", "amount_cents": PRICE,
                  "charge": { "id": id, "installments": 3, "nsu": NSU, "aut": "QDSLRR",
                              "card_brand": "visa" },
-                 "payment_link": null }])
+                 "payment_link": null, "card_installments": 3 }])
     );
     let paid = expect(&show_charge(&app, seller, &id).await, StatusCode::OK);
     assert_eq!(paid["sale_id"], sale["id"]);
@@ -430,7 +430,7 @@ async fn a_cancelled_sale_keeps_its_charge(pool: PgPool) {
     let (s, natal) = (&shop.x.s, shop.x.s.natal.as_str());
     let (seller, code) = (&s.shop.seller, &shop.natal_codes[0]);
     let charge = approved_charge(&app, seller, natal, 10000).await;
-    let rows = json!([pay_with(&charge, 10000), pay("credit_card", 5990)]);
+    let rows = json!([pay_with(&charge, 10000), pay_credit(5990, 1)]);
     let sold = sell_with(&app, seller, natal, code, rows).await;
     let sale = id_of(&expect(&sold, StatusCode::CREATED));
 

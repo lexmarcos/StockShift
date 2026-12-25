@@ -12,6 +12,7 @@ import { formatAmount, formatBrl } from "@/utils/money"
 import { MAX_PAYMENT_ROWS, paymentMethodLabel } from "../utils/payment-methods"
 import {
   addRow,
+  changeCardInstallments,
   changeRow,
   changeMethod,
   changeTerms,
@@ -19,6 +20,7 @@ import {
   rowMethods,
 } from "../utils/payment-rows"
 import {
+  cardInstallmentsOf,
   fixedCharge,
   rowAmountCents,
   rowCents,
@@ -26,6 +28,7 @@ import {
   rowsCents,
   type PaymentRow,
 } from "../utils/sale-money"
+import { CardInstallmentsField } from "./card-installments-field"
 import { ChargeButton, ChargedRow, type ChargeContext } from "./charge-row"
 import { FiadoTermsField, type FiadoContext } from "./fiado-terms-field"
 
@@ -49,6 +52,8 @@ type Props = {
   fiado?: FiadoContext
   /** Offers InfinitePay on card rows (a sale's payments only). */
   charges?: ChargeContext
+  /** Asks in how many times a credit card was made (a sale's payments only). */
+  asksCardInstallments?: boolean
   onChange: (rows: PaymentRow[]) => void
 }
 
@@ -57,7 +62,8 @@ type Props = {
  * "Dividir pagamento" gives each method its own amount and says what's
  * still missing (or over), with "Completar com Pix" to fill the gap.
  * Shared by the sale's payments (with `fiado`: a fiado row asks for its
- * installments and shows the plan; with `charges`: a card row can be
+ * installments and shows the plan; with `asksCardInstallments`: a credit
+ * card one asks in how many times; with `charges`: a card row can be
  * charged in InfinitePay's app, and is then fixed) and a cancellation's
  * refunds.
  *
@@ -122,6 +128,21 @@ function RowTerms(props: Props & { index: number }) {
   )
 }
 
+/** In how many times a credit card row was made, on another card machine. */
+function RowCard(props: Props & { index: number }) {
+  const count = cardInstallmentsOf(props.rows[props.index])
+  if (!props.asksCardInstallments || count === null) return null
+  return (
+    <CardInstallmentsField
+      value={count}
+      disabled={props.disabled}
+      onChange={(next) =>
+        props.onChange(changeCardInstallments(props.rows, props.index, next))
+      }
+    />
+  )
+}
+
 /** "Cobrar com InfinitePay" on a card row not charged yet. */
 function RowChargeOffer(props: Props & { index: number }) {
   const { charges, index } = props
@@ -165,6 +186,7 @@ function SingleMethod(props: Props) {
         <MethodSelect {...props} id={id} index={0} />
       </div>
       <RowTerms {...props} index={0} />
+      <RowCard {...props} index={0} />
       <RowChargeOffer {...props} index={0} />
       {props.problem && <FieldError>{props.problem}</FieldError>}
       {!props.disabled && (
@@ -249,6 +271,7 @@ function SplitRow(props: Props & { row: PaymentRow; index: number }) {
         </Button>
       </div>
       <RowTerms {...props} />
+      <RowCard {...props} />
       <RowChargeOffer {...props} />
     </fieldset>
   )

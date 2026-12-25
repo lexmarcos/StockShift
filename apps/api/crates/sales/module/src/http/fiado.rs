@@ -29,6 +29,9 @@ pub struct CustomerPaymentRequest {
     pub method: String,
     /// > 0, at most what the customer owes in the caller's stores.
     pub amount_cents: i64,
+    /// Required with `credit_card`: 1..12, 1 = paid at once. Refused with
+    /// any other method.
+    pub card_installments: Option<i64>,
     pub note: Option<String>,
 }
 
@@ -80,6 +83,7 @@ pub async fn receive_payment(
         idempotency_key: body.idempotency_key,
         method: &body.method,
         amount_cents: body.amount_cents,
+        card_installments: body.card_installments,
         note: body.note.as_deref(),
     };
     Ok(

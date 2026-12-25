@@ -1,7 +1,7 @@
 import type { PaymentView, SalePaymentView } from "@/types/api"
 import { formatBrl } from "@/utils/money"
 
-import { paymentMethodLabel } from "./payment-methods"
+import { cardWords, paymentMethodLabel } from "./payment-methods"
 
 /**
  * A signed amount: profit can be negative (sold below cost).
@@ -22,31 +22,27 @@ export function paymentWords(payment: PaymentView): string {
 }
 
 /**
- * A sale's payment as she reads it: one made by a payment link says so.
+ * A sale's payment as she reads it: a credit card's with its installments;
+ * one made by a payment link says so.
  *
  * @example salePaymentWords(payment) // "Link InfinitePay · Pix · R$ 159,90"
  */
 export function salePaymentWords(payment: SalePaymentView): string {
-  const words = paymentWords(payment)
+  const words = `${cardWords(payment.method, payment.card_installments)} · ${formatBrl(payment.amount_cents)}`
   return payment.payment_link ? `Link InfinitePay · ${words}` : words
 }
 
 /**
- * The InfinitePay charge a payment was made with, or null: installments on
- * credit, and the authorization code when its app brought one.
+ * The InfinitePay charge a payment was made with, or null, with the
+ * authorization code when its app brought one (its installments are in
+ * `salePaymentWords`).
  *
- * @example chargeNote(payment) // "InfinitePay · 3x · autorização QDSLRR"
+ * @example chargeNote(payment) // "InfinitePay · autorização QDSLRR"
  */
 export function chargeNote(payment: SalePaymentView): string | null {
   const { charge } = payment
   if (!charge) return null
-  return [
-    "InfinitePay",
-    payment.method === "credit_card" && `${charge.installments}x`,
-    charge.aut && `autorização ${charge.aut}`,
-  ]
-    .filter(Boolean)
-    .join(" · ")
+  return charge.aut ? `InfinitePay · autorização ${charge.aut}` : "InfinitePay"
 }
 
 /**

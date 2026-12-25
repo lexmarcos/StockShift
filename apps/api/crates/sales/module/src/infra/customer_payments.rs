@@ -36,6 +36,7 @@ pub(crate) struct PaymentHeader<'a> {
     pub key: Uuid,
     pub method: &'a str,
     pub amount_cents: i64,
+    pub card_installments: Option<i16>,
     pub note: Option<&'a str>,
     pub received_at: OffsetDateTime,
 }
@@ -49,8 +50,8 @@ pub(crate) async fn insert(
 ) -> Sales<bool> {
     let done = sqlx::query(
         "INSERT INTO customer_payments (id, tenant_id, store_id, customer_id, idempotency_key,
-                                        method, amount_cents, note, received_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                                        method, amount_cents, card_installments, note, received_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          ON CONFLICT ON CONSTRAINT customer_payments_idempotency_key DO NOTHING",
     )
     .bind(payment.id)
@@ -60,6 +61,7 @@ pub(crate) async fn insert(
     .bind(payment.key)
     .bind(payment.method)
     .bind(payment.amount_cents)
+    .bind(payment.card_installments)
     .bind(payment.note)
     .bind(payment.received_at)
     .execute(conn)
@@ -75,6 +77,7 @@ pub(crate) struct PaymentRow {
     pub store_name: String,
     pub method: String,
     pub amount_cents: i64,
+    pub card_installments: Option<i16>,
     pub note: Option<String>,
     pub received_at: OffsetDateTime,
     pub created_by: Uuid,
@@ -82,8 +85,8 @@ pub(crate) struct PaymentRow {
 }
 
 const PAYMENTS: &str = "
-    SELECT p.id, p.customer_id, p.store_id, d.name AS store_name, p.method, p.amount_cents, p.note,
-           p.received_at, p.created_by, u.display_name AS receiver_name
+    SELECT p.id, p.customer_id, p.store_id, d.name AS store_name, p.method, p.amount_cents,
+           p.card_installments, p.note, p.received_at, p.created_by, u.display_name AS receiver_name
     FROM customer_payments p
     JOIN inventory_store_directory() d ON d.id = p.store_id
     JOIN users u ON u.tenant_id = p.tenant_id AND u.id = p.created_by";

@@ -2106,6 +2106,12 @@ export interface components {
        */
       amount_cents: number
       /**
+       * Format: int64
+       * @description Required with `credit_card`: 1..12, 1 = paid at once. Refused with
+       *     any other method.
+       */
+      card_installments?: number | null
+      /**
        * Format: uuid
        * @description A fresh UUID per payment, reused on retries: the same key again
        *     returns the same receipt (200), never a second payment.
@@ -2388,11 +2394,19 @@ export interface components {
      * @description A payment or a refund: method and amount (> 0). A fiado payment
      *     carries its `installments` (and needs the sale's customer); no other
      *     row does. A card payment may name the approved charge it was made with
-     *     in InfinitePay's app (`charge_id`): same store, method and amount.
+     *     in InfinitePay's app (`charge_id`): same store, method and amount; a
+     *     credit card payment without one says its `card_installments`.
      */
     MoneyRowRequest: {
       /** Format: int64 */
       amount_cents: number
+      /**
+       * Format: int64
+       * @description Required on a `credit_card` payment without `charge_id` (made on
+       *     another card machine): 1..12, 1 = paid at once. Refused on any other
+       *     row, refunds included.
+       */
+      card_installments?: number | null
       /**
        * Format: uuid
        * @description Card payments only, each charge once, ever; absent = another card
@@ -2790,6 +2804,12 @@ export interface components {
       allocations: components["schemas"]["AllocationView"][]
       /** Format: int64 */
       amount_cents: number
+      /**
+       * Format: int32
+       * @description The installments of a credit card payment; `null` when it wasn't one,
+       *     or when nobody recorded them (before the API asked).
+       */
+      card_installments?: number | null
       /** Format: uuid */
       customer_id: string
       /** Format: uuid */
@@ -2893,6 +2913,14 @@ export interface components {
     SalePaymentView: {
       /** Format: int64 */
       amount_cents: number
+      /**
+       * Format: int32
+       * @description The installments of a credit card payment, wherever they are
+       *     recorded (the charge, the payment link, or typed in for another card
+       *     machine); `null` when it isn't one, or when nobody knows (before the
+       *     API asked, or a link the seller confirmed by hand).
+       */
+      card_installments?: number | null
       charge?: components["schemas"]["PaymentCharge"] | null
       method: components["schemas"]["PaymentMethodView"]
       payment_link?: components["schemas"]["PaymentLinkRef"] | null

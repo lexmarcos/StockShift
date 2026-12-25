@@ -76,6 +76,19 @@ export function changeMethod(
   })
 }
 
+/** Changes in how many installments a credit card row was made. */
+export function changeCardInstallments(
+  rows: readonly PaymentRow[],
+  index: number,
+  cardInstallments: number
+): PaymentRow[] {
+  return rows.map((row, at) =>
+    at === index && row.method === "credit_card"
+      ? { ...row, cardInstallments }
+      : row
+  )
+}
+
 /** Changes the fiado row's terms (other rows have none). */
 export function changeTerms(
   rows: readonly PaymentRow[],

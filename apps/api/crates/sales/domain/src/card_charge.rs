@@ -176,7 +176,7 @@ pub(crate) fn check_charges_once(payments: &[Payment]) -> Result<(), SalesRuleEr
 /// ```
 /// use sales_domain::{ChargeTerms, RawPayment, check_charge_fits, parse_payments};
 /// let charge = uuid::Uuid::nil();
-/// let row = RawPayment { method: "credit_card", amount_cents: 500, installments: None, charge: Some(charge) };
+/// let row = RawPayment { method: "credit_card", amount_cents: 500, installments: None, charge: Some(charge), card_installments: None };
 /// let paid = parse_payments(&[row]).unwrap();
 /// let terms = |cents| ChargeTerms::parse("credit_card", cents, 1).unwrap();
 /// assert!(check_charge_fits(0, &paid[0], charge, terms(500)).is_ok());

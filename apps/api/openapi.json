@@ -8652,6 +8652,14 @@
             "format": "int64",
             "description": "> 0, at most what the customer owes in the caller's stores."
           },
+          "card_installments": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Required with `credit_card`: 1..12, 1 = paid at once. Refused with\nany other method."
+          },
           "idempotency_key": {
             "type": "string",
             "format": "uuid",
@@ -9301,7 +9309,7 @@
       },
       "MoneyRowRequest": {
         "type": "object",
-        "description": "A payment or a refund: method and amount (> 0). A fiado payment\ncarries its `installments` (and needs the sale's customer); no other\nrow does. A card payment may name the approved charge it was made with\nin InfinitePay's app (`charge_id`): same store, method and amount.",
+        "description": "A payment or a refund: method and amount (> 0). A fiado payment\ncarries its `installments` (and needs the sale's customer); no other\nrow does. A card payment may name the approved charge it was made with\nin InfinitePay's app (`charge_id`): same store, method and amount; a\ncredit card payment without one says its `card_installments`.",
         "required": [
           "method",
           "amount_cents"
@@ -9310,6 +9318,14 @@
           "amount_cents": {
             "type": "integer",
             "format": "int64"
+          },
+          "card_installments": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Required on a `credit_card` payment without `charge_id` (made on\nanother card machine): 1..12, 1 = paid at once. Refused on any other\nrow, refunds included."
           },
           "charge_id": {
             "type": [
@@ -10440,6 +10456,14 @@
             "type": "integer",
             "format": "int64"
           },
+          "card_installments": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The installments of a credit card payment; `null` when it wasn't one,\nor when nobody recorded them (before the API asked)."
+          },
           "customer_id": {
             "type": "string",
             "format": "uuid"
@@ -10730,6 +10754,14 @@
           "amount_cents": {
             "type": "integer",
             "format": "int64"
+          },
+          "card_installments": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The installments of a credit card payment, wherever they are\nrecorded (the charge, the payment link, or typed in for another card\nmachine); `null` when it isn't one, or when nobody knows (before the\nAPI asked, or a link the seller confirmed by hand)."
           },
           "charge": {
             "oneOf": [

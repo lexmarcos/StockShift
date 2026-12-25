@@ -9,7 +9,7 @@ import { formatBrl } from "@/utils/money"
 
 import { allocatedInstallment } from "./account-words"
 import { installmentName } from "./installment-words"
-import { paymentMethodLabel } from "./payment-methods"
+import { cardWords } from "./payment-methods"
 import {
   receiptRow,
   saleReference,
@@ -98,7 +98,10 @@ function receivedRows(payment: ReceivedPayment): ReceiptRow[] {
     receiptRow("Valor recebido", formatBrl(payment.amount_cents), {
       strong: true,
     }),
-    receiptRow("Forma de pagamento", paymentMethodLabel(payment.method)),
+    receiptRow(
+      "Forma de pagamento",
+      cardWords(payment.method, payment.card_installments)
+    ),
   ]
 }
 

@@ -82,6 +82,9 @@ pub struct ReceivedPayment {
     pub store: StoreRef,
     pub method: PaymentMethodView,
     pub amount_cents: i64,
+    /// The installments of a credit card payment; `null` when it wasn't one,
+    /// or when nobody recorded them (before the API asked).
+    pub card_installments: Option<i16>,
     pub note: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     pub received_at: OffsetDateTime,

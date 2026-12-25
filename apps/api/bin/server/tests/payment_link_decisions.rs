@@ -96,7 +96,8 @@ async fn a_confirmed_link_is_a_sale_like_any_other(pool: PgPool) {
     assert_eq!(
         sale["payments"],
         json!([{ "method": "credit_card", "amount_cents": 31000, "charge": null,
-                 "payment_link": { "id": id } }])
+                 "payment_link": { "id": id }, "card_installments": null }]),
+        "the seller said credit, not in how many"
     );
     for n in [0, 1] {
         let state = unit_state(&app, x.seller(), x.code(n)).await;

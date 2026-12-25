@@ -10,7 +10,7 @@
 use proptest::prelude::*;
 use sales_domain::{
     ChargeStatus, ChargeTerms, ORDER_REF_ENTROPY_BYTES, OrderRef, RawPayment, ReturnCodes,
-    parse_payments, parse_refunds,
+    parse_payments, parse_received, parse_refunds,
 };
 use uuid::Uuid;
 
@@ -41,12 +41,17 @@ fn method() -> impl Strategy<Value = &'static str> {
     ])
 }
 
+fn asked() -> impl Strategy<Value = Option<i64>> {
+    prop::option::weighted(0.8, count())
+}
+
 fn row(method: &str, charge: Option<u128>) -> RawPayment<'_> {
     RawPayment {
         method,
         amount_cents: 500,
         installments: None,
         charge: charge.map(Uuid::from_u128),
+        card_installments: None,
     }
 }
 
@@ -111,6 +116,35 @@ proptest! {
         }
     }
 
+    /// Required, 1..=12, on a credit card payment without a charge; refused
+    /// on every other payment and on refunds.
+    #[test]
+    fn only_credit_without_a_charge_says_its_installments(
+        method in method(), charge in prop::option::of(1u128..9), asked in asked(),
+    ) {
+        let paid = RawPayment { card_installments: asked, ..row(method, charge) };
+        let allowed = match (method, charge) {
+            ("credit_card", None) => asked.is_some_and(|n| (1..=12).contains(&n)),
+            ("credit_card" | "debit_card", _) | ("pix" | "cash", None) => asked.is_none(),
+            _ => false,
+        };
+        let parsed = parse_payments(&[paid]);
+        prop_assert_eq!(parsed.is_ok(), allowed, "{:?}", parsed);
+        if let Ok(rows) = parsed {
+            prop_assert_eq!(rows[0].card_installments.map(|n| i64::from(n.count())), asked);
+        }
+        let received = parse_received(method, 500, asked);
+        let allowed = match method {
+            "credit_card" => asked.is_some_and(|n| (1..=12).contains(&n)),
+            "debit_card" | "pix" | "cash" => asked.is_none(),
+            _ => false,
+        };
+        prop_assert_eq!(received.is_ok(), allowed, "{:?}", received);
+        let known = matches!(method, "credit_card" | "debit_card" | "pix" | "cash");
+        let refunds = parse_refunds(&[paid]);
+        prop_assert_eq!(refunds.is_ok(), known && charge.is_none() && asked.is_none());
+    }
+
     /// From any state, asking twice is asking once.
     #[test]
     fn a_change_repeated_is_a_no_op(
@@ -128,7 +162,7 @@ proptest! {
 #[test]
 fn only_card_payments_name_a_charge_and_each_charge_once() {
     assert!(parse_payments(&[row("credit_card", Some(1)), row("debit_card", Some(2))]).is_ok());
-    assert!(parse_payments(&[row("credit_card", None), row("credit_card", None)]).is_ok());
+    assert!(parse_payments(&[row("debit_card", None), row("debit_card", None)]).is_ok());
     for method in ["pix", "cash"] {
         assert_eq!(
             parse_payments(&[row("pix", None), row(method, Some(1))])

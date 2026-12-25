@@ -41,14 +41,24 @@ export function paymentMethodLabel(method: PaymentMethod): string {
 }
 
 /**
- * A card payment's method with its installments, when there are some.
+ * A payment's method, a credit card's with its installments. A credit card
+ * without them ("Cartão de crédito") is one nobody recorded: made before
+ * the app asked, or a payment link confirmed by hand.
  *
  * @example cardWords("credit_card", 3) // "Cartão de crédito em 3x"
  */
-export function cardWords(method: PaymentMethod, installments: number): string {
+export function cardWords(
+  method: PaymentMethod,
+  installments: number | null | undefined
+): string {
   const label = paymentMethodLabel(method)
-  return installments > 1 ? `${label} em ${installments}x` : label
+  return method === "credit_card" && installments
+    ? `${label} em ${installments}x`
+    : label
 }
+
+/** The most a card splits a payment in (the API's `MAX_CARD_INSTALLMENTS`). */
+export const MAX_CARD_INSTALLMENTS = 12
 
 /**
  * Whether `value` is a method that takes the money now (a saved draft or a

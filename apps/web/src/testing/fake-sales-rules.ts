@@ -23,6 +23,7 @@ export type MoneyRow = {
   amount_cents: number
   installments?: FakeTerms | null
   charge_id?: string | null
+  card_installments?: number | null
   /** The payment link that made the sale (never in a request). */
   payment_link_id?: string
 }
@@ -79,7 +80,7 @@ function parseRows(
   return null
 }
 
-/** Method, amount, the terms (required on fiado, refused elsewhere), then the charge (cards only). */
+/** Method, amount, the terms (required on fiado, refused elsewhere), then the charge (cards only) and the card installments. */
 function rowProblem(
   field: "payments" | "refunds",
   index: number,
@@ -100,7 +101,32 @@ function rowProblem(
     terms === null ? null : termsProblem(index, row.amount_cents, terms)
   if (invalid) return invalid
   const card = row.method === "debit_card" || row.method === "credit_card"
-  return row.charge_id != null && !card ? chargeOnOtherRow(field, index) : null
+  if (row.charge_id != null && !card) return chargeOnOtherRow(field, index)
+  const place = `${field}[${index}].`
+  return field === "refunds" && row.card_installments != null
+    ? strayCardInstallments(place)
+    : field === "refunds"
+      ? null
+      : cardInstallmentsProblem(place, row)
+}
+
+function strayCardInstallments(place: string): string {
+  return `${place}card_installments only goes with a credit_card payment without charge_id`
+}
+
+/** The API's `CardInstallments::of_payment`: credit without a charge says 1..12, nothing else does. */
+export function cardInstallmentsProblem(
+  place: string,
+  row: Pick<MoneyRow, "method" | "charge_id" | "card_installments">
+): string | null {
+  const count = row.card_installments ?? null
+  if (row.method !== "credit_card" || row.charge_id != null)
+    return count === null ? null : strayCardInstallments(place)
+  if (count === null)
+    return `${place}card_installments is required for a credit_card payment made on another card machine: 1..12 (1 = paid at once)`
+  return Number.isInteger(count) && count >= 1 && count <= 12
+    ? null
+    : `${place}card_installments must be 1..12, got ${count}`
 }
 
 function chargeOnOtherRow(field: string, index: number): string {
@@ -151,6 +177,7 @@ const rowSchema = z.strictObject({
     .nullable()
     .optional(),
   charge_id: z.string().nullable().optional(),
+  card_installments: z.number().nullable().optional(),
 })
 /** `POST /sales`. */
 export const createSaleBody = z.strictObject({
