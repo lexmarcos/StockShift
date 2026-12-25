@@ -28,7 +28,7 @@ export function CheckField(props: CheckFieldProps) {
     <Field
       orientation="horizontal"
       data-disabled={props.disabled}
-      className="min-h-8 py-1 pointer-coarse:min-h-11"
+      className="relative min-h-8 py-1 pointer-coarse:min-h-11"
     >
       <Checkbox
         id={id}
@@ -38,7 +38,10 @@ export function CheckField(props: CheckFieldProps) {
         onCheckedChange={(checked) => props.onCheckedChange(checked)}
       />
       <FieldContent>
-        <FieldLabel htmlFor={id}>{props.label}</FieldLabel>
+        {/* The label's ::after covers the row, so a tap anywhere toggles. */}
+        <FieldLabel htmlFor={id} className="after:absolute after:inset-0">
+          {props.label}
+        </FieldLabel>
         {props.description && (
           <FieldDescription id={`${id}-hint`}>
             {props.description}

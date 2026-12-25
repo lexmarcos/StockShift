@@ -295,24 +295,26 @@ function SaleForm() {
       }
     >
       <UnansweredCharge charges={charges} />
-      {storeName && (
-        <p className="text-base">
-          <span className="text-muted-foreground">Loja: </span>
-          {storeName}
-        </p>
-      )}
-      {!link.awaiting && (
-        <BusinessDayField
-          label="Data da venda"
-          day={draft.soldOn}
-          today={today}
-          pastWords={(when) =>
-            `Esta venda vai ser registrada ${when}, não hoje.`
-          }
-          disabled={locked}
-          onChange={(day) => change((d) => ({ ...d, soldOn: day }))}
-        />
-      )}
+      <div className="flex flex-col gap-2">
+        {storeName && (
+          <p className="text-base">
+            <span className="text-muted-foreground">Loja: </span>
+            {storeName}
+          </p>
+        )}
+        {!link.awaiting && (
+          <BusinessDayField
+            label="Data da venda"
+            day={draft.soldOn}
+            today={today}
+            pastWords={(when) =>
+              `Esta venda vai ser registrada ${when}, não hoje.`
+            }
+            disabled={locked}
+            onChange={(day) => change((d) => ({ ...d, soldOn: day }))}
+          />
+        )}
+      </div>
       <ItemsSection
         draft={draft}
         change={change}
