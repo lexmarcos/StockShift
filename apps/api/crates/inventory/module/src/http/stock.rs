@@ -14,8 +14,8 @@ use uuid::Uuid;
 use crate::app::entries::{NewEntry, Outcome, StockProof};
 use crate::app::stock::OverviewQuery;
 use crate::app::views::{
-    Entry, EntryPage, LastCost, OverviewPage, ProductStock, UnitDetail, VariantStock, WriteOff,
-    WriteOffReason,
+    Entry, EntryKind, EntryPage, LastCost, OverviewPage, ProductStock, UnitDetail, VariantStock,
+    WriteOff, WriteOffReason,
 };
 use crate::app::write_offs::NewWriteOff;
 use crate::app::{
@@ -41,6 +41,10 @@ pub struct CreateEntryRequest {
     /// A fresh UUID per entry, reused on retries: the same key again
     /// returns the entry it created (200), never a second one.
     pub idempotency_key: Uuid,
+    /// `purchase` (an order received, the default) or `opening` (stock the
+    /// company already had).
+    #[schema(value_type = Option<EntryKind>)]
+    pub kind: Option<String>,
     pub note: Option<String>,
     /// 1..100 lines.
     pub items: Vec<EntryItemRequest>,
@@ -105,7 +109,8 @@ pub(super) fn outcome_status<T>(outcome: Outcome<T>) -> (StatusCode, Json<T>) {
     }
 }
 
-/// Receives an order into a store: one unit, with its own code, per item.
+/// Receives an order (or stock the company already had) into a store: one
+/// unit, with its own code, per item.
 #[utoipa::path(post, path = "/stock/entries", tag = "inventory", request_body = CreateEntryRequest,
     responses(
         (status = 201, body = Entry, description = "Created"),
@@ -134,6 +139,7 @@ pub async fn create_entry(
     let input = NewEntry {
         store_id: body.store_id,
         idempotency_key: body.idempotency_key,
+        kind: body.kind.as_deref(),
         note: body.note.as_deref(),
         items,
     };

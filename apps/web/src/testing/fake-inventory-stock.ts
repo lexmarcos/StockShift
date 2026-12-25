@@ -14,7 +14,7 @@ import {
 import type { InventoryStore, StoredUnit } from "@/testing/fake-inventory-store"
 import type { InventoryCall, On } from "@/testing/fake-inventory-types"
 import { STOCK_MANAGE_MISSING } from "@/testing/fake-inventory-write-offs"
-import type { Entry, EntryItemView, Movement } from "@/types/api"
+import type { Entry, EntryItemView, EntryKind, Movement } from "@/types/api"
 
 // Entries, units and stock views of FakeInventoryApi.
 
@@ -40,11 +40,14 @@ export type StockFixture = {
   costCents?: number
   lotCode?: string | null
   expiresOn?: string | null
+  /** "opening" = stock already owned; an order otherwise. */
+  kind?: EntryKind
 }
 
 const entryBody = z.strictObject({
   store_id: z.string(),
   idempotency_key: z.string(),
+  kind: z.string().nullable().optional(),
   note: z.string().nullable().optional(),
   items: z.array(
     z.strictObject({
@@ -89,6 +92,7 @@ export class InventoryStockRoutes {
       {
         store_id: store.id,
         idempotency_key: this.store.nextId("seed"),
+        kind: fixture.kind,
         items: [
           {
             variant_id: fixture.variantId,
@@ -189,6 +193,7 @@ export class InventoryStockRoutes {
     })
     const entry: Entry = {
       id,
+      kind: input.kind === "opening" ? "opening" : "purchase",
       store,
       created_at: at,
       created_by: by,
@@ -215,6 +220,7 @@ export class InventoryStockRoutes {
       .toReversed()
       .map((e) => ({
         id: e.id,
+        kind: e.kind,
         store: e.store,
         created_at: e.created_at,
         created_by: e.created_by,
@@ -391,7 +397,7 @@ export class InventoryStockRoutes {
 /** A unit counted for a store: in stock there, or on its way there. */
 type Placed = { unit: StoredUnit; storeId: string; moving: boolean }
 
-/** The API's `parse_entry_items` + note; the 422 detail, or null. */
+/** The API's `parse_entry_items` + kind + note; the 422 detail, or null. */
 function entryProblem(input: z.infer<typeof entryBody>): string | null {
   const count = input.items.length
   if (count < 1 || count > 100)
@@ -400,6 +406,8 @@ function entryProblem(input: z.infer<typeof entryBody>): string | null {
     const invalid = itemProblem(item)
     if (invalid) return `items[${index}]: ${invalid}`
   }
+  if (input.kind && !["purchase", "opening"].includes(input.kind))
+    return `kind "${input.kind}" is unknown, expected purchase or opening`
   const note = noteOf(input.note)
   return typeof note === "object" && note !== null ? note.problem : null
 }

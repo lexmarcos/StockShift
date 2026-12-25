@@ -2,6 +2,7 @@ import { Delete02Icon, PlusSignIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useFieldArray, useFormContext, useWatch } from "react-hook-form"
 
+import { CheckField } from "@/components/form/check-field"
 import { FormField } from "@/components/form/form-field"
 import { MoneyInput } from "@/components/form/money-input"
 import { Button } from "@/components/ui/button"
@@ -14,7 +15,6 @@ import {
   type ProductFormValues,
 } from "../utils/product-form"
 import { BarcodeList, type RenderScanButton } from "./barcode-list"
-import { CheckField } from "./check-field"
 import { NetContentField } from "./net-content-field"
 import { usePhotoHintNote } from "./photo-reading-hints"
 

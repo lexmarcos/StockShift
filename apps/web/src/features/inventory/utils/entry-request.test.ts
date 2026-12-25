@@ -19,6 +19,7 @@ const ITEM: DraftItem = {
 const DRAFT: EntryDraft = {
   idempotencyKey: "key-1",
   storeId: "s1",
+  kind: "purchase",
   items: [ITEM],
   missedCodes: [],
   uncertain: false,
@@ -86,6 +87,7 @@ describe("entryRequest", () => {
     ).toEqual({
       store_id: "s1",
       idempotency_key: "key-1",
+      kind: "purchase",
       items: [
         {
           variant_id: "v1",
@@ -103,6 +105,10 @@ describe("entryRequest", () => {
         },
       ],
     })
+  })
+
+  it("says when the stock was already owned", () => {
+    expect(entryRequest({ ...DRAFT, kind: "opening" }).kind).toBe("opening")
   })
 
   it("refuses a draft that isn't ready", () => {

@@ -308,3 +308,71 @@ async fn a_colliding_code_is_replaced_by_a_fresh_one(pool: PgPool) {
     );
     assert_ne!(second[0], second[1]);
 }
+
+/// What the company already owned is recorded as `opening`; an order (the
+/// default) as `purchase`. Both keep their cost.
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_entry_says_whether_it_was_bought_or_already_owned(pool: PgPool) {
+    let app = support::app(pool);
+    let s = stores(&app, "acme").await;
+    let variant = product_variant(&app, &s.shop.owner, "Kaiak", 15990).await;
+    let body = entry_body(&s.natal, &variant, 1, None);
+    let bought = expect(
+        &post_entry(&app, &s.shop.operator, body.clone()).await,
+        StatusCode::CREATED,
+    );
+    assert_eq!(bought["kind"], "purchase", "the default");
+
+    let mut opening = entry_body(&s.natal, &variant, 1, None);
+    opening["kind"] = json!("opening");
+    let owned = expect(
+        &post_entry(&app, &s.shop.owner, opening.clone()).await,
+        StatusCode::CREATED,
+    );
+    assert_eq!(owned["kind"], "opening");
+    assert_eq!(owned["items"][0]["unit_cost_cents"], 4990);
+    // A repeat answers with what was recorded, whatever the body says now.
+    opening["kind"] = json!("purchase");
+    let replayed = expect(
+        &post_entry(&app, &s.shop.owner, opening).await,
+        StatusCode::OK,
+    );
+    assert_eq!(replayed, owned);
+
+    let list = get(&app, "/stock/entries", &s.shop.owner).await;
+    let list = expect(&list, StatusCode::OK);
+    let kinds: Vec<&Value> = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| &entry["kind"])
+        .collect();
+    assert_eq!(kinds, ["opening", "purchase"], "newest first");
+}
+
+/// An unknown kind is refused naming it; a cost is required in both kinds.
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_bad_kind_or_an_opening_without_cost_is_refused(pool: PgPool) {
+    let app = support::app(pool);
+    let s = stores(&app, "acme").await;
+    let variant = product_variant(&app, &s.shop.owner, "Kaiak", 15990).await;
+    let mut gift = entry_body(&s.natal, &variant, 1, None);
+    gift["kind"] = json!("gift");
+    let reply = post_entry(&app, &s.shop.operator, gift).await;
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        reply.json()["detail"],
+        "kind \"gift\" is unknown, expected purchase or opening"
+    );
+
+    let mut free = entry_body(&s.natal, &variant, 1, None);
+    free["kind"] = json!("opening");
+    free["items"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("unit_cost_cents");
+    let reply = post_entry(&app, &s.shop.operator, free).await;
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let list = get(&app, "/stock/entries", &s.shop.owner).await;
+    assert_eq!(expect(&list, StatusCode::OK)["items"], json!([]));
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { stockWords } from "./stock-words"
+import { entryKindText, stockWords } from "./stock-words"
 
 describe("stockWords", () => {
   it("abbreviates units and counts lots in the plural", () => {
@@ -28,5 +28,12 @@ describe("stockWords", () => {
     expect(stockWords({ in_stock: 1234, lots: 2 }).shown).toBe(
       "1.234 un. · 2 lotes"
     )
+  })
+})
+
+describe("entryKindText", () => {
+  it("tells a purchase from what was already there", () => {
+    expect(entryKindText("purchase")).toBe("Compra")
+    expect(entryKindText("opening")).toBe("Estoque que já existia")
   })
 })

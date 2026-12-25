@@ -309,8 +309,10 @@ echo "ok   unit lookup by SS1: code, typo -> 422, write-off once (then 409), sto
 # --- transfer: 2 units to a second store, 1 received, the other returned on completion ---
 JANDUIS_ID="$(api POST 201 /stores "$SIGNUP_JAR" "{\"name\":\"Janduís $RUN_ID\"}" | jq -r .id)"
 MOVE_ENTRY="$(api POST 201 /stock/entries "$SIGNUP_JAR" "{\"store_id\":\"$STORE_ID\",
-  \"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\",
+  \"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\",\"kind\":\"opening\",
   \"items\":[{\"variant_id\":\"$VARIANT_ID\",\"quantity\":2,\"unit_cost_cents\":7990}]}")"
+[[ "$(jq -r .kind <<<"$ENTRY") $(jq -r .kind <<<"$MOVE_ENTRY")" == "purchase opening" ]] \
+  || fail "an entry is a purchase unless it says it was already owned"
 mapfile -t MOVE_CODES < <(jq -r '.items[0].unit_codes[]' <<<"$MOVE_ENTRY")
 TRANSFER_ID="$(api POST 201 /stock/transfers "$SIGNUP_JAR" \
   "{\"idempotency_key\":\"$(cat /proc/sys/kernel/random/uuid)\",\"from_store_id\":\"$STORE_ID\",

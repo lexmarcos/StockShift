@@ -1,5 +1,7 @@
-//! stock_entries, stock_entry_items and lots (migration 0014).
+//! stock_entries (their kind: 0031), stock_entry_items and lots (migration
+//! 0014).
 
+use inventory_domain::EntryKind;
 use kernel::TenantId;
 use platform::auth::cost::CostCents;
 use sqlx::PgConnection;
@@ -8,25 +10,34 @@ use uuid::Uuid;
 
 use crate::app::error::Inventory;
 
+/// An entry's header as inserted.
+pub(crate) struct EntryHeader<'a> {
+    pub id: Uuid,
+    pub store: Uuid,
+    pub key: Uuid,
+    pub kind: EntryKind,
+    pub note: Option<&'a str>,
+}
+
 /// Inserts the entry unless its idempotency key is taken (then `false`).
 /// A concurrent insert with the same key waits for the other transaction
 /// and then does nothing: one entry per key, decided by the unique index.
 pub(crate) async fn insert(
     conn: &mut PgConnection,
     tenant: TenantId,
-    (id, store, key): (Uuid, Uuid, Uuid),
-    note: Option<&str>,
+    entry: &EntryHeader<'_>,
 ) -> Inventory<bool> {
     let done = sqlx::query(
-        "INSERT INTO stock_entries (id, tenant_id, store_id, idempotency_key, note)
-         VALUES ($1, $2, $3, $4, $5)
+        "INSERT INTO stock_entries (id, tenant_id, store_id, idempotency_key, kind, note)
+         VALUES ($1, $2, $3, $4, $5, $6)
          ON CONFLICT ON CONSTRAINT stock_entries_idempotency_key DO NOTHING",
     )
-    .bind(id)
+    .bind(entry.id)
     .bind(tenant.as_uuid())
-    .bind(store)
-    .bind(key)
-    .bind(note)
+    .bind(entry.store)
+    .bind(entry.key)
+    .bind(entry.kind.as_str())
+    .bind(entry.note)
     .execute(conn)
     .await?;
     Ok(done.rows_affected() == 1)
@@ -138,6 +149,7 @@ pub(crate) struct HeaderRow {
     pub created_at: OffsetDateTime,
     pub created_by: Uuid,
     pub author_name: String,
+    pub kind: String,
     pub note: Option<String>,
     pub item_count: i64,
     pub unit_count: i64,
@@ -145,7 +157,7 @@ pub(crate) struct HeaderRow {
 
 const HEADERS: &str = "
 SELECT e.id, e.store_id, s.name AS store_name, e.created_at, e.created_by,
-       u.display_name AS author_name, e.note,
+       u.display_name AS author_name, e.kind, e.note,
        (SELECT count(*) FROM stock_entry_items i WHERE i.entry_id = e.id) AS item_count,
        (SELECT coalesce(sum(i.quantity), 0)::bigint FROM stock_entry_items i
         WHERE i.entry_id = e.id) AS unit_count

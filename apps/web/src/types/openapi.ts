@@ -1179,7 +1179,10 @@ export interface paths {
     /** Entries in the caller's stores, newest first, 30 per page. */
     get: operations["list_entries"]
     put?: never
-    /** Receives an order into a store: one unit, with its own code, per item. */
+    /**
+     * Receives an order (or stock the company already had) into a store: one
+     *     unit, with its own code, per item.
+     */
     post: operations["create_entry"]
     delete?: never
     options?: never
@@ -1949,6 +1952,7 @@ export interface components {
       idempotency_key: string
       /** @description 1..100 lines. */
       items: components["schemas"]["EntryItemRequest"][]
+      kind?: components["schemas"]["EntryKind"] | null
       note?: string | null
       /** Format: uuid */
       store_id: string
@@ -2144,6 +2148,7 @@ export interface components {
       id: string
       /** @description In the order they were sent. */
       items: components["schemas"]["EntryItemView"][]
+      kind: components["schemas"]["EntryKind"]
       note?: string | null
       store: components["schemas"]["StoreRef"]
     }
@@ -2178,6 +2183,11 @@ export interface components {
       unit_cost_cents: components["schemas"]["ShownCost"]
       variant: components["schemas"]["VariantRef"]
     }
+    /**
+     * @description Why an entry's units came into stock.
+     * @enum {string}
+     */
+    EntryKind: "purchase" | "opening"
     EntryPage: {
       /** @description Newest first. */
       items: components["schemas"]["EntrySummary"][]
@@ -2192,6 +2202,7 @@ export interface components {
       id: string
       /** Format: int64 */
       item_count: number
+      kind: components["schemas"]["EntryKind"]
       note?: string | null
       store: components["schemas"]["StoreRef"]
       /** Format: int64 */

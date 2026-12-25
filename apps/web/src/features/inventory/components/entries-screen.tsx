@@ -11,6 +11,7 @@ import { unitCount } from "@/utils/variant-words"
 
 import { useEntries } from "../api/get-entries"
 import { inventoryErrorMessage } from "../utils/describe-inventory-error"
+import { entryKindText } from "../utils/stock-words"
 
 const BACK = { to: paths.stock.home.getHref(), label: "Estoque" }
 
@@ -32,6 +33,11 @@ function EntryRow({ entry }: { entry: EntrySummary }) {
           <span className="truncate text-sm text-muted-foreground">
             {entry.store.name} · {entry.created_by.display_name}
           </span>
+          {entry.kind === "opening" && (
+            <span className="text-sm text-muted-foreground">
+              {entryKindText(entry.kind)}
+            </span>
+          )}
           {entry.note && (
             <span className="line-clamp-1 text-sm text-muted-foreground">
               {entry.note}
@@ -109,7 +115,7 @@ function EntryList() {
 }
 
 /**
- * "Entradas": the orders received, newest first, in the stores she
+ * "Entradas": the orders received (and stock already owned, said so), newest first, in the stores she
  * reaches. Each opens its page, where the labels print again (a jammed
  * printer, a lost sheet).
  *

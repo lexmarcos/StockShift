@@ -46,7 +46,7 @@ function LeftOutNote({ draft }: { draft: EntryDraft }) {
 }
 
 /**
- * The entry before it's recorded: store, each line with its lot and
+ * The entry before it's recorded: store, whether it was already owned, each line with its lot and
  * expiry, units and cost, and the totals.
  *
  * @example <EntryReview draft={draft} storeName="Natal" today={today} … />
@@ -83,6 +83,12 @@ export function EntryReview(props: {
         <span className="text-muted-foreground">Loja: </span>
         {props.storeName}
       </p>
+      {draft.kind === "opening" && (
+        <p className="text-base">
+          <span className="text-muted-foreground">Tipo: </span>
+          Estoque que eu já tinha, não conta como compra do mês
+        </p>
+      )}
       <ul
         aria-label="Itens da entrada"
         className="flex flex-col overflow-hidden rounded-2xl border"

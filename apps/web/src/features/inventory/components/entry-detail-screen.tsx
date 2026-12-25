@@ -21,6 +21,7 @@ import { useRollLabelSetting } from "../hooks/use-roll-label-setting"
 import { inventoryErrorMessage } from "../utils/describe-inventory-error"
 import { draftUnitCount } from "../utils/entry-draft"
 import { entryLabels, labelsFileName } from "../utils/labels"
+import { entryKindText } from "../utils/stock-words"
 
 const BACK = { to: paths.stock.entries.getHref(), label: "Entradas" }
 
@@ -129,6 +130,8 @@ function EntryContent({
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-base">
         <dt className="text-muted-foreground">Loja</dt>
         <dd>{entry.store.name}</dd>
+        <dt className="text-muted-foreground">Tipo</dt>
+        <dd>{entryKindText(entry.kind)}</dd>
         <dt className="text-muted-foreground">Quando</dt>
         <dd className="tabular-nums">{formatMoment(entry.created_at)}</dd>
         <dt className="text-muted-foreground">Por</dt>
@@ -178,7 +181,7 @@ function EntryContent({
 }
 
 /**
- * A recorded entry: store, when, who, each line with its unit codes, and
+ * A recorded entry: store, kind, when, who, each line with its unit codes, and
  * "Imprimir etiquetas" (any time, to reprint), plus one per line when
  * there are several; labels print in the order the codes are listed.
  * `printNow` (right after "Registrar entrada") opens the overlay at once.

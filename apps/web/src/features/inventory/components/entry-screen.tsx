@@ -3,6 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useEffect, useState } from "react"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
+import { CheckField } from "@/components/form/check-field"
 import { Page } from "@/components/layouts/page"
 import { PendingButton } from "@/components/overlay-task/overlay-buttons"
 import { Button } from "@/components/ui/button"
@@ -196,12 +197,22 @@ export function EntryScreen({
               }
             />
           )}
-          <StorePicker
-            stores={stores}
-            value={draft.storeId}
-            label="Loja que recebeu"
-            onChange={(storeId) => change((d) => ({ ...d, storeId }))}
-          />
+          <div className="flex flex-col gap-4">
+            <StorePicker
+              stores={stores}
+              value={draft.storeId}
+              label="Loja que recebeu"
+              onChange={(storeId) => change((d) => ({ ...d, storeId }))}
+            />
+            <CheckField
+              label="Estoque que eu já tinha"
+              description="Não conta como compra do mês."
+              checked={draft.kind === "opening"}
+              onCheckedChange={(owned) =>
+                change((d) => ({ ...d, kind: owned ? "opening" : "purchase" }))
+              }
+            />
+          </div>
           <EntryItems
             draft={draft}
             change={change}

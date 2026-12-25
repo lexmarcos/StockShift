@@ -1,5 +1,6 @@
 import { useId, useState } from "react"
 
+import { CheckField } from "@/components/form/check-field"
 import type { OverlayTaskProps } from "@/components/overlay-task/overlay-task"
 import { ResponsiveOverlay } from "@/components/responsive-overlay/responsive-overlay"
 import {
@@ -14,7 +15,6 @@ import { useCategories } from "../api/get-categories"
 import type { ProductFilters } from "../api/get-products"
 import { useTags } from "../api/get-tags"
 import { categoryOptions } from "../utils/category-options"
-import { CheckField } from "./check-field"
 
 // The OS picker's placeholder can't be picked again, so "any" is a real
 // option with a sentinel value.

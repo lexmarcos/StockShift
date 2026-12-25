@@ -94,9 +94,29 @@ pub struct EntryItemView {
     pub unit_codes: Vec<String>,
 }
 
+/// Why an entry's units came into stock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EntryKind {
+    /// An order received.
+    Purchase,
+    /// Stock the company already had: not a purchase of that day.
+    Opening,
+}
+
+impl From<inventory_domain::EntryKind> for EntryKind {
+    fn from(kind: inventory_domain::EntryKind) -> Self {
+        match kind {
+            inventory_domain::EntryKind::Purchase => Self::Purchase,
+            inventory_domain::EntryKind::Opening => Self::Opening,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Entry {
     pub id: Uuid,
+    pub kind: EntryKind,
     pub store: StoreRef,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
@@ -109,6 +129,7 @@ pub struct Entry {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct EntrySummary {
     pub id: Uuid,
+    pub kind: EntryKind,
     pub store: StoreRef,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,

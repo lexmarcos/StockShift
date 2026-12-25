@@ -6,11 +6,11 @@ import {
   writeSaved,
   type KeyValueStorage,
 } from "@/lib/device-storage"
-import type { VariantRef } from "@/types/api"
+import type { EntryKind, VariantRef } from "@/types/api"
 import { formatMonthYear } from "@/utils/expiry-month"
 import { randomUuid } from "@/utils/random-uuid"
 
-import { variantRefSchema } from "../api/schemas"
+import { entryKindSchema, variantRefSchema } from "../api/schemas"
 
 // The entry being typed ("Dar entrada"), kept on the device after every
 // change so a reload, a call or a trip to "Cadastrar produto" never loses a
@@ -48,6 +48,11 @@ export type MissedCode = { code: string; reads: number; lookupFailed: boolean }
 export type EntryDraft = {
   idempotencyKey: string
   storeId: string | null
+  /**
+   * "Estoque que eu já tinha" = `opening`; otherwise an order (`purchase`),
+   * also in drafts saved before the question.
+   */
+  kind: EntryKind
   items: DraftItem[]
   /** Codes read that aren't lines (yet); absent in drafts saved before them. */
   missedCodes: MissedCode[]
@@ -97,6 +102,7 @@ const missedCodeSchema: z.ZodType<MissedCode> = z.object({
 const entryDraftSchema: z.ZodType<EntryDraft> = z.object({
   idempotencyKey: z.string().min(1),
   storeId: z.string().nullable(),
+  kind: entryKindSchema.default("purchase"),
   items: z.array(draftItemSchema).max(MAX_ENTRY_ITEMS),
   missedCodes: z.array(missedCodeSchema).max(MAX_MISSED_CODES).default([]),
   uncertain: z.boolean(),
@@ -107,11 +113,12 @@ export function entryDraftKey(userId: string): string {
   return `stockshift:entry-draft:${userId}`
 }
 
-/** @example newEntryDraft() // { idempotencyKey: "3b24…", storeId: null, items: [], missedCodes: [], uncertain: false } */
+/** @example newEntryDraft() // { idempotencyKey: "3b24…", storeId: null, kind: "purchase", items: [], missedCodes: [], uncertain: false } */
 export function newEntryDraft(newKey: () => string = randomUuid): EntryDraft {
   return {
     idempotencyKey: newKey(),
     storeId: null,
+    kind: "purchase",
     items: [],
     missedCodes: [],
     uncertain: false,

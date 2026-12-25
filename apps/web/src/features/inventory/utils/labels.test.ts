@@ -11,6 +11,7 @@ import {
 } from "./labels"
 
 const ENTRY: Entry = {
+  kind: "purchase",
   id: "entry-1",
   store: { id: "store-1", name: "Janduís Centro" },
   created_at: "2026-12-09T15:00:00Z",

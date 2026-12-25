@@ -1,4 +1,4 @@
-import type { ProductStock } from "@/types/api"
+import type { EntryKind, ProductStock } from "@/types/api"
 
 const count = new Intl.NumberFormat("pt-BR")
 
@@ -26,4 +26,13 @@ export function stockWords(stock: Pick<ProductStock, "in_stock" | "lots">): {
     shown: `${count.format(stock.in_stock)} un. · ${lots}`,
     spoken: `${counted(stock.in_stock, "unidade", "unidades")} em ${lots}`,
   }
+}
+
+/**
+ * What an entry was, on its page and in the list.
+ *
+ * @example entryKindText("opening") // "Estoque que já existia"
+ */
+export function entryKindText(kind: EntryKind): string {
+  return kind === "opening" ? "Estoque que já existia" : "Compra"
 }

@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import type {
   Entry,
+  EntryKind,
   EntryItemView,
   EntryPage,
   Lot,
@@ -88,8 +89,14 @@ const entryItemSchema: z.ZodType<EntryItemView> = z.object({
   unit_codes: z.array(z.string()),
 })
 
+export const entryKindSchema: z.ZodType<EntryKind> = z.enum([
+  "purchase",
+  "opening",
+])
+
 export const entrySchema: z.ZodType<Entry> = z.object({
   id: z.string(),
+  kind: entryKindSchema,
   store: storeRefSchema,
   created_at: z.string(),
   created_by: personSchema,
@@ -101,6 +108,7 @@ export const entryPageSchema: z.ZodType<EntryPage> = z.object({
   items: z.array(
     z.object({
       id: z.string(),
+      kind: entryKindSchema,
       store: storeRefSchema,
       created_at: z.string(),
       created_by: personSchema,

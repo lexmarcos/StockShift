@@ -31,6 +31,40 @@ pub fn parse_note(raw: Option<&str>) -> Result<Option<FreeText>, InventoryRuleEr
     Ok(FreeText::parse_optional("note", raw, MAX_NOTE_CHARS, true)?)
 }
 
+/// Why an entry's units came into stock. Both kinds carry their cost; only a
+/// purchase is money spent on the day of the entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryKind {
+    /// An order received.
+    Purchase,
+    /// Stock the company already had before the app.
+    Opening,
+}
+
+impl EntryKind {
+    pub const ALL: [EntryKind; 2] = [Self::Purchase, Self::Opening];
+
+    /// The `stock_entries.kind` value.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Purchase => "purchase",
+            Self::Opening => "opening",
+        }
+    }
+
+    /// ```
+    /// use inventory_domain::EntryKind;
+    /// assert_eq!(EntryKind::parse("opening").unwrap(), EntryKind::Opening);
+    /// assert!(EntryKind::parse("gift").is_err());
+    /// ```
+    pub fn parse(raw: &str) -> Result<Self, InventoryRuleError> {
+        Self::ALL
+            .into_iter()
+            .find(|kind| kind.as_str() == raw)
+            .ok_or_else(|| InventoryRuleError::UnknownEntryKind(raw.to_owned()))
+    }
+}
+
 /// One entry line as received, before validation.
 #[derive(Debug, Clone)]
 pub struct RawEntryItem<'a> {

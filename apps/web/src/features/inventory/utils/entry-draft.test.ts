@@ -61,9 +61,30 @@ describe("draft persistence", () => {
     expect(loadEntryDraft(storage, "u1", keys("k1"))).toEqual({
       idempotencyKey: "k1",
       storeId: null,
+      kind: "purchase",
       items: [],
       missedCodes: [],
       uncertain: false,
+    })
+  })
+
+  it("keeps the kind, and reads a draft saved before it as a purchase", () => {
+    const storage = new MemoryStorage()
+    const opening: EntryDraft = {
+      ...addVariant(newEntryDraft(keys("k1")), KAIAK, { id: "l1" }),
+      kind: "opening",
+    }
+    saveEntryDraft(storage, "u1", opening)
+    expect(loadEntryDraft(storage, "u1")).toEqual(opening)
+
+    storage.values.set(
+      entryDraftKey("u1"),
+      // JSON leaves undefined out: the draft as an older version saved it.
+      JSON.stringify({ ...opening, kind: undefined })
+    )
+    expect(loadEntryDraft(storage, "u1")).toEqual({
+      ...opening,
+      kind: "purchase",
     })
   })
 

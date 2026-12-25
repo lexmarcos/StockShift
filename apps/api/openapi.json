@@ -5267,7 +5267,7 @@
         "tags": [
           "inventory"
         ],
-        "summary": "Receives an order into a store: one unit, with its own code, per item.",
+        "summary": "Receives an order (or stock the company already had) into a store: one\nunit, with its own code, per item.",
         "operationId": "create_entry",
         "requestBody": {
           "content": {
@@ -8235,6 +8235,17 @@
             },
             "description": "1..100 lines."
           },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EntryKind",
+                "description": "`purchase` (an order received, the default) or `opening` (stock the\ncompany already had)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "note": {
             "type": [
               "string",
@@ -8713,6 +8724,7 @@
         "type": "object",
         "required": [
           "id",
+          "kind",
           "store",
           "created_at",
           "created_by",
@@ -8736,6 +8748,9 @@
               "$ref": "#/components/schemas/EntryItemView"
             },
             "description": "In the order they were sent."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EntryKind"
           },
           "note": {
             "type": [
@@ -8820,6 +8835,14 @@
           }
         }
       },
+      "EntryKind": {
+        "type": "string",
+        "description": "Why an entry's units came into stock.",
+        "enum": [
+          "purchase",
+          "opening"
+        ]
+      },
       "EntryPage": {
         "type": "object",
         "required": [
@@ -8846,6 +8869,7 @@
         "type": "object",
         "required": [
           "id",
+          "kind",
           "store",
           "created_at",
           "created_by",
@@ -8867,6 +8891,9 @@
           "item_count": {
             "type": "integer",
             "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EntryKind"
           },
           "note": {
             "type": [

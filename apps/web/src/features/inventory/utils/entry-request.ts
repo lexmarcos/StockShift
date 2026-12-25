@@ -69,7 +69,7 @@ export function draftIsReady(draft: EntryDraft): boolean {
  * expiry as its month's last day, costs in cents, and the draft's own
  * idempotency key.
  *
- * @example entryRequest(draft) // { store_id, idempotency_key: draft.idempotencyKey, items: [...] }
+ * @example entryRequest(draft) // { store_id, idempotency_key: draft.idempotencyKey, kind: "purchase", items: [...] }
  */
 export function entryRequest(draft: EntryDraft): CreateEntryRequest {
   if (draft.storeId === null)
@@ -77,6 +77,7 @@ export function entryRequest(draft: EntryDraft): CreateEntryRequest {
   return {
     store_id: draft.storeId,
     idempotency_key: draft.idempotencyKey,
+    kind: draft.kind,
     items: draft.items.map((item) => {
       const cost = parseBrlToCents(item.cost)
       const expiry = parseMonthYear(item.expiry)
