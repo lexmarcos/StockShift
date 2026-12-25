@@ -70,6 +70,7 @@ async fn a_company_starts_with_four_default_roles(pool: PgPool) {
                 json!([
                     "catalog.manage",
                     "costs.view",
+                    "reports.view",
                     "roles.manage",
                     "sales.cancel",
                     "sales.create",
@@ -85,6 +86,7 @@ async fn a_company_starts_with_four_default_roles(pool: PgPool) {
                 json!([
                     "catalog.manage",
                     "costs.view",
+                    "reports.view",
                     "sales.cancel",
                     "sales.create",
                     "settings.manage",
@@ -117,6 +119,7 @@ async fn the_catalog_lists_every_permission(pool: PgPool) {
         json!([
             "catalog.manage",
             "costs.view",
+            "reports.view",
             "roles.manage",
             "sales.cancel",
             "sales.create",

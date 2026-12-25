@@ -115,6 +115,7 @@ async fn a_manager_cannot_promote_anyone_or_themselves(pool: PgPool) {
         json!([
             "catalog.manage",
             "costs.view",
+            "reports.view",
             "sales.cancel",
             "sales.create",
             "settings.manage",
@@ -173,6 +174,7 @@ async fn a_manager_cannot_touch_an_owner(pool: PgPool) {
         json!([
             "catalog.manage",
             "costs.view",
+            "reports.view",
             "roles.manage",
             "sales.cancel",
             "sales.create",
@@ -282,6 +284,7 @@ async fn an_owner_can_make_and_unmake_owners(pool: PgPool) {
         json!([
             "catalog.manage",
             "costs.view",
+            "reports.view",
             "roles.manage",
             "sales.cancel",
             "sales.create",
@@ -306,6 +309,7 @@ async fn an_owner_can_make_and_unmake_owners(pool: PgPool) {
         json!([
             "catalog.manage",
             "costs.view",
+            "reports.view",
             "sales.cancel",
             "sales.create",
             "settings.manage",
@@ -322,7 +326,7 @@ async fn an_owner_can_make_and_unmake_owners(pool: PgPool) {
 async fn holding_the_whole_catalog_is_not_being_an_owner(pool: PgPool) {
     let app = support::app(pool);
     let acme = company(&app).await;
-    let body = json!({ "name": "Admin", "permissions": ["catalog.manage", "costs.view", "roles.manage", "sales.cancel", "sales.create", "settings.manage", "stock.manage", "stores.manage", "users.manage"] });
+    let body = json!({ "name": "Admin", "permissions": ["catalog.manage", "costs.view", "reports.view", "roles.manage", "sales.cancel", "sales.create", "settings.manage", "stock.manage", "stores.manage", "users.manage"] });
     let admin_role = call(&app, Method::POST, "/roles", &acme.ana, Some(body))
         .await
         .json();

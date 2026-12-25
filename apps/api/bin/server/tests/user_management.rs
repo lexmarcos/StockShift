@@ -183,6 +183,7 @@ async fn renames_and_role_changes_apply_on_the_next_request(pool: PgPool) {
         json!([
             "catalog.manage",
             "costs.view",
+            "reports.view",
             "sales.cancel",
             "sales.create",
             "settings.manage",
@@ -239,6 +240,7 @@ async fn managers_cannot_disable_demote_or_reset_themselves(pool: PgPool) {
         json!([
             "catalog.manage",
             "costs.view",
+            "reports.view",
             "roles.manage",
             "sales.cancel",
             "sales.create",

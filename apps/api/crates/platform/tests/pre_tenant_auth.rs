@@ -205,6 +205,7 @@ async fn owner_holds_every_permission_in_the_catalog(pool: PgPool) {
         [
             "catalog.manage",
             "costs.view",
+            "reports.view",
             "roles.manage",
             "sales.cancel",
             "sales.create",
@@ -228,12 +229,13 @@ async fn members_get_only_their_roles_permissions(pool: PgPool) {
     // catalog.manage: default manager grant since migration 0009;
     // stock.manage and stores.manage since 0012; costs.view, sales.cancel
     // and sales.create since 0019, when the seller got sales.create;
-    // settings.manage since 0029.
+    // settings.manage since 0029; reports.view since 0034.
     assert_eq!(
         manager,
         [
             "catalog.manage",
             "costs.view",
+            "reports.view",
             "sales.cancel",
             "sales.create",
             "settings.manage",

@@ -11,12 +11,13 @@ pub const FAKE_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHQ$aGFzaGhh
 pub const OTHER_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$b3RoZXJzYWx0$b3RoZXJoYXNo";
 /// The whole permission catalog (grows with every module: 0009 added
 /// catalog.manage, 0012 stock.manage and stores.manage, 0019 costs.view,
-/// sales.cancel and sales.create, 0029 settings.manage).
+/// sales.cancel and sales.create, 0029 settings.manage, 0034 reports.view).
 /// `catalog_is_the_permissions_table` fails when a migration adds one and
 /// this list doesn't.
-pub const CATALOG: [&str; 9] = [
+pub const CATALOG: [&str; 10] = [
     "catalog.manage",
     "costs.view",
+    "reports.view",
     "roles.manage",
     "sales.cancel",
     "sales.create",
