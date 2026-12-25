@@ -76,6 +76,7 @@ export function createRoutes({
                 ...catalogRoutes(),
                 ...inventoryRoutes(),
                 ...salesRoutes(),
+                ...reportRoutes(),
                 {
                   path: paths.account.root.path,
                   lazy: () =>
@@ -266,6 +267,44 @@ function salesRoutes(): RouteObject[] {
     {
       path: paths.sales.editCustomer.path,
       lazy: () => lazyRoute(() => import("./routes/sales/edit-customer")),
+    },
+  ]
+}
+
+// "Relatórios": each question its own chunk, like the sections.
+function reportRoutes(): RouteObject[] {
+  return [
+    {
+      path: paths.reports.index.path,
+      lazy: () => lazyRoute(() => import("./routes/reports/reports")),
+    },
+    {
+      path: paths.reports.month.path,
+      lazy: () => lazyRoute(() => import("./routes/reports/month")),
+    },
+    {
+      path: paths.reports.ranking.path,
+      lazy: () => lazyRoute(() => import("./routes/reports/ranking")),
+    },
+    {
+      path: paths.reports.fiado.path,
+      lazy: () => lazyRoute(() => import("./routes/reports/fiado")),
+    },
+    {
+      path: paths.reports.expiring.path,
+      lazy: () => lazyRoute(() => import("./routes/reports/expiring")),
+    },
+    {
+      path: paths.reports.runningLow.path,
+      lazy: () => lazyRoute(() => import("./routes/reports/running-low")),
+    },
+    {
+      path: paths.reports.stockValue.path,
+      lazy: () => lazyRoute(() => import("./routes/reports/stock-value")),
+    },
+    {
+      path: paths.reports.losses.path,
+      lazy: () => lazyRoute(() => import("./routes/reports/losses")),
     },
   ]
 }

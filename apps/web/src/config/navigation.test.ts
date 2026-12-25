@@ -57,6 +57,10 @@ describe("isInSection", () => {
     ["/conta", false, true],
     ["/conta/usuarios", false, true],
     ["/contabilidade", false, false],
+    // The reports have no tab: they open from Início, which stays selected.
+    ["/relatorios", true, false],
+    ["/relatorios/mes", true, false],
+    ["/relatorios-antigos", false, false],
   ])("%s → Início %s, Conta %s", (pathname, inHome, inAccount) => {
     if (!home || !account) throw new Error("NAV_SECTIONS lost its sections")
     expect(isInSection(home, pathname)).toBe(inHome)
@@ -89,5 +93,18 @@ describe("catalog paths", () => {
     ]
     for (const href of hrefs)
       expect(isInSection(products, href), href).toBe(true)
+  })
+})
+
+describe("report paths", () => {
+  it("carry the stores and the month, and nothing when they are the usual ones", () => {
+    const { losses, index } = paths.reports
+    expect(index.getHref()).toBe("/relatorios")
+    expect(losses.getHref({ allStores: false, month: null })).toBe(
+      "/relatorios/perdas"
+    )
+    expect(losses.getHref({ allStores: true, month: "2026-11" })).toBe(
+      "/relatorios/perdas?lojas=todas&mes=2026-11"
+    )
   })
 })

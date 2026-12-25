@@ -37,6 +37,9 @@ export type InventoryRoute =
   | "createCount"
   | "scanCount"
   | "closeCount"
+  | "expiringReport"
+  | "stockValueReport"
+  | "lossesReport"
 
 /**
  * A scripted failure: an API error, no answer at all (`network`), or

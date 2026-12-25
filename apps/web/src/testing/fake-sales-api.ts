@@ -24,6 +24,7 @@ import {
 } from "@/testing/fake-sales-fiado"
 import type { PaymentLinkFixture } from "@/testing/fake-sales-link-rules"
 import type { SalesLinkBook } from "@/testing/fake-sales-links"
+import { SalesReportRoutes } from "@/testing/fake-sales-reports"
 import { SalesSaleRoutes } from "@/testing/fake-sales-sales"
 import type { SaleFixture } from "@/testing/fake-sales-views"
 
@@ -45,7 +46,8 @@ type Answer = (call: SalesCall) => Response
  * the inventory fake's day (`inventory.onDay(…)` moves it). Card charges
  * (`fake-sales-charges.ts`): made, answered, listed and paid into sales,
  * and the public return, which needs no session. Payment links
- * (`fake-sales-links.ts`): off until `withLinks()`.
+ * (`fake-sales-links.ts`): off until `withLinks()`. Reports
+ * (`fake-sales-reports.ts`): added up from all of it.
  *
  * @example
  * const sales = new FakeSalesApi(auth, inventory).withCustomer({ name: "Maria" })
@@ -60,6 +62,8 @@ export class FakeSalesApi {
   }> = []
   readonly customers = new SalesCustomerRoutes()
   readonly sales: SalesSaleRoutes
+  /** `GET /reports/*` of the sales; `reports.pageSize` to reach "Carregar mais". */
+  readonly reports: SalesReportRoutes
   private readonly failures = new Map<SalesRoute, InventoryFailure>()
   private readonly holds = new Map<SalesRoute, Hold>()
   private readonly auth: FakeAuthApi
@@ -69,6 +73,10 @@ export class FakeSalesApi {
     this.auth = auth
     this.inventory = inventory
     this.sales = new SalesSaleRoutes(inventory.store, this.customers)
+    this.reports = new SalesReportRoutes(inventory.store, this.customers, {
+      sales: () => this.sales.sales,
+      fiado: this.sales.fiadoBook,
+    })
   }
 
   withCustomer(input: {
@@ -170,6 +178,7 @@ export class FakeSalesApi {
     return [
       ...this.sales.handlers(on),
       ...this.customers.handlers(on),
+      ...this.reports.handlers(on),
       http.post(apiUrl("/card-charge-returns"), ({ request }) =>
         this.handleReturn(request)
       ),

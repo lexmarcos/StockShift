@@ -25,6 +25,8 @@ export const PERMISSIONS = {
   costsView: "costs.view",
   /** Change the company's settings (Conta › Configurações). */
   settingsManage: "settings.manage",
+  /** Read the reports and the summary on "Início"; costs and profit in them still take `costs.view`. */
+  reportsView: "reports.view",
 } as const
 
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]

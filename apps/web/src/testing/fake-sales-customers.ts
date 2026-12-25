@@ -58,6 +58,11 @@ export type SalesRoute =
   | "giveUpPaymentLink"
   | "sellPaymentLink"
   | "refundPaymentLink"
+  | "monthReport"
+  | "salesByBrand"
+  | "salesByProduct"
+  | "fiadoReport"
+  | "runningLow"
 
 export type StoredCustomer = Customer
 

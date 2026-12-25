@@ -1,9 +1,10 @@
 import { useSearchParams } from "react-router"
 
+import {
+  ALL_STORES_PARAM as ALL_PARAM,
+  ALL_STORES_VALUE as ALL_VALUE,
+} from "@/config/paths"
 import { useCurrentStore } from "@/lib/current-store"
-
-const ALL_PARAM = "lojas"
-const ALL_VALUE = "todas"
 
 /**
  * The store a list shows: the current store, or every store she reaches

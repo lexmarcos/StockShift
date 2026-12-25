@@ -29,6 +29,9 @@ describe("permissionLabel", () => {
     expect(permissionLabel("stores.manage")).toBe(
       "Gerenciar lojas, equipes e preços por loja"
     )
+    expect(permissionLabel("reports.view")).toBe(
+      "Ver relatórios de vendas e de estoque"
+    )
   })
 
   it("shows a code it doesn't know yet as the code", () => {

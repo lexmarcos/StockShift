@@ -37,3 +37,12 @@ export function formatShortMoment(iso: string): string {
   const part = (type: string) => parts.find((p) => p.type === type)?.value
   return `${part("day")}/${part("month")} às ${part("hour")}:${part("minute")}`
 }
+
+/**
+ * How long something has been late, as a phrase.
+ *
+ * @example daysLateWords(40) // "há 40 dias"
+ */
+export function daysLateWords(days: number): string {
+  return days === 1 ? "há 1 dia" : `há ${days} dias`
+}

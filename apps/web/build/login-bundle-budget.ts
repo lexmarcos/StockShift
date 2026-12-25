@@ -1,8 +1,8 @@
 // Build guard: what a first visit to the login and signup screens downloads
 // (CLAUDE.md "Bundle budget"). Runs in `vite build`, so `bun run check` and
 // the commit hook fail when the signed-in shell, the camera scanner, the
-// label generator, the receipts, the InfinitePay charges or the full zod creep
-// into that JS or it outgrows the budget.
+// label generator, the receipts, the InfinitePay charges, the reports or the
+// full zod creep into that JS or it outgrows the budget.
 import { gzipSync } from "node:zlib"
 
 import type { Plugin } from "vite"
@@ -92,6 +92,15 @@ export const CHARGE_ONLY_MODULES: RegExp[] = [
 ]
 
 /**
+ * The reports and the summary on "Início": only signed-in pages show them,
+ * each report in its own chunk.
+ */
+export const REPORT_ONLY_MODULES: RegExp[] = [
+  /\/src\/features\/reports\//,
+  /\/src\/app\/routes\/reports\//,
+]
+
+/**
  * The full `zod` build: its method API, JSON Schema export and English
  * texts, ~9 kB gzip no guest screen uses. What the login loads
  * (`config/env`, `lib/api-client`, `lib/auth`) imports `zod/mini`; both share
@@ -123,6 +132,7 @@ export type InitialJs = {
   labelModules: string[]
   receiptModules: string[]
   chargeModules: string[]
+  reportModules: string[]
   fullZodModules: string[]
 }
 
@@ -195,6 +205,7 @@ export function initialJsOf(
     labelModules: loaded.flatMap((c) => modulesIn(c, LABEL_ONLY_MODULES)),
     receiptModules: loaded.flatMap((c) => modulesIn(c, RECEIPT_ONLY_MODULES)),
     chargeModules: loaded.flatMap((c) => modulesIn(c, CHARGE_ONLY_MODULES)),
+    reportModules: loaded.flatMap((c) => modulesIn(c, REPORT_ONLY_MODULES)),
     fullZodModules: loaded.flatMap((c) => modulesIn(c, FULL_ZOD_MODULES)),
   }
 }
@@ -242,6 +253,10 @@ export function budgetProblems(js: InitialJs, budgetGzip: number): string[] {
       (module) =>
         `${js.url} loads the card charge module ${module}: import InfinitePay's charges only from the sales screens and the return page's own route`
     ),
+    ...js.reportModules.map(
+      (module) =>
+        `${js.url} loads the report module ${module}: import the reports only from their lazy routes and from "Início"`
+    ),
     ...js.fullZodModules.map(
       (module) =>
         `${js.url} loads the full zod module ${module}: import "zod/mini" in the files the login loads`
@@ -261,8 +276,8 @@ function kB(bytes: number): string {
 
 /**
  * Vite plugin: measures each guest route after bundling, prints the size
- * and fails the build on a shell, scanner, label, receipt, card charge or full
- * zod module or a blown budget.
+ * and fails the build on a shell, scanner, label, receipt, card charge, report
+ * or full zod module or a blown budget.
  *
  * @example plugins: [react(), loginBundleBudget()]
  */

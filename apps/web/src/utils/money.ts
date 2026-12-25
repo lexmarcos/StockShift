@@ -32,6 +32,19 @@ export function formatBrl(cents: number): string {
 }
 
 /**
+ * An amount that may be below zero (money given back, a loss): Intl's
+ * "-R$ 4,70". Prices and what someone pays keep `formatBrl`, which refuses
+ * a negative.
+ *
+ * @example formatSignedBrl(-470) // "-R$ 4,70"
+ */
+export function formatSignedBrl(cents: number): string {
+  if (!Number.isSafeInteger(cents))
+    throw new RangeError(`expected whole cents, got ${cents}`)
+  return BRL.format(cents / 100)
+}
+
+/**
  * The amount alone, as the price field shows it: "1.234,50".
  *
  * @example formatAmount(123450) // "1.234,50"

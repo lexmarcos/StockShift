@@ -21,6 +21,8 @@ export type NavSection = {
   icon: IconSvgElement
   /** Where the tab leads; also the root of the pages it stays selected on. */
   path: string
+  /** Roots of pages it also stays selected on, outside its own path. */
+  alsoAt?: readonly string[]
   /**
    * Hidden (never disabled) for people without it; a list = any one of
    * them ("Vendas": selling or cancelling).
@@ -35,7 +37,14 @@ export type NavSection = {
 }
 
 export const NAV_SECTIONS: readonly NavSection[] = [
-  { label: "Início", icon: Home09Icon, path: paths.home.path },
+  // Relatórios has no tab of its own (the bar is full): "Início" shows its
+  // summary and leads there, so it stays selected on the reports.
+  {
+    label: "Início",
+    icon: Home09Icon,
+    path: paths.home.path,
+    alsoAt: [paths.reports.index.path],
+  },
   // Sales happen in a store: someone with no store has nothing to sell.
   {
     label: "Vendas",
@@ -87,11 +96,17 @@ function holdsSectionPermission(
 
 /**
  * Whether `pathname` is inside `section`: its own page or one below it
- * ("/conta/usuarios" is in "Conta"). Home only matches itself.
+ * ("/conta/usuarios" is in "Conta"), or in one of its `alsoAt`. Home's own
+ * path only matches itself.
  *
  * @example isInSection({ path: "/conta", … }, "/conta/papeis") // true
  */
 export function isInSection(section: NavSection, pathname: string): boolean {
+  if (section.alsoAt?.some((root) => isAtOrBelow(root, pathname))) return true
   if (section.path === "/") return pathname === "/"
-  return pathname === section.path || pathname.startsWith(`${section.path}/`)
+  return isAtOrBelow(section.path, pathname)
+}
+
+function isAtOrBelow(root: string, pathname: string): boolean {
+  return pathname === root || pathname.startsWith(`${root}/`)
 }

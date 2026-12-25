@@ -10,6 +10,32 @@ function withRedirect(path: string, redirectTo?: string | null): string {
 export const RETURN_PARAM = "voltar"
 export const RETURN_TO_ENTRY = "entrada"
 
+/** `?lojas=todas`: every store she reaches instead of the current one (`useStoreScope`). */
+export const ALL_STORES_PARAM = "lojas"
+export const ALL_STORES_VALUE = "todas"
+/** `?mes=2026-11`: the month a report shows (absent = the current one). */
+export const MONTH_PARAM = "mes"
+
+type ReportFilters = { allStores?: boolean; month?: string | null }
+
+/** Links between reports keep the filters: the stores and the month. */
+function withReportFilters(path: string, filters: ReportFilters): string {
+  const query = new URLSearchParams()
+  if (filters.allStores) query.set(ALL_STORES_PARAM, ALL_STORES_VALUE)
+  if (filters.month) query.set(MONTH_PARAM, filters.month)
+  const search = query.toString()
+  return search ? `${path}?${search}` : path
+}
+
+/** @example report("/relatorios/perdas").getHref({ month: "2026-11" }) // "/relatorios/perdas?mes=2026-11" */
+function report<const Path extends string>(path: Path) {
+  return {
+    path,
+    getHref: (filters: ReportFilters = {}): string =>
+      withReportFilters(path, filters),
+  }
+}
+
 export const paths = {
   home: {
     path: "/",
@@ -221,6 +247,18 @@ export const paths = {
       getHref: (customerId: string): string =>
         `/vendas/clientes/${encodeURIComponent(customerId)}/editar`,
     },
+  },
+  // "Relatórios": one page per question, reached from "Início" (which stays
+  // selected), Vendas and Estoque.
+  reports: {
+    index: report("/relatorios"),
+    month: report("/relatorios/mes"),
+    ranking: report("/relatorios/marcas-e-produtos"),
+    fiado: report("/relatorios/fiado"),
+    expiring: report("/relatorios/vencendo"),
+    runningLow: report("/relatorios/acabando"),
+    stockValue: report("/relatorios/valor-do-estoque"),
+    losses: report("/relatorios/perdas"),
   },
   // "Conta": the user's profile and the company's administration (users,
   // roles, settings, password), reached from the "Conta" tab.

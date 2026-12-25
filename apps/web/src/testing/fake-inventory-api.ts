@@ -11,6 +11,7 @@ import {
 } from "@/testing/fake-inventory-counts"
 import { InventoryLastCostRoutes } from "@/testing/fake-inventory-last-costs"
 import { InventoryProductStockRoutes } from "@/testing/fake-inventory-product-stock"
+import { InventoryReportRoutes } from "@/testing/fake-inventory-reports"
 import { parseIdList, textProblem } from "@/testing/fake-inventory-rules"
 import {
   InventoryStockRoutes,
@@ -75,6 +76,8 @@ export class FakeInventoryApi {
   private readonly stock: InventoryStockRoutes
   private readonly transfers: InventoryTransferRoutes
   private readonly counts: InventoryCountRoutes
+  /** `GET /reports/*` of the stock; `reports.pageSize` to reach "Carregar mais". */
+  readonly reports: InventoryReportRoutes
   private today: string = companyToday()
 
   constructor(auth: FakeAuthApi, catalog?: FakeCatalogApi) {
@@ -83,6 +86,7 @@ export class FakeInventoryApi {
     this.stock = new InventoryStockRoutes(this.store)
     this.transfers = new InventoryTransferRoutes(this.store)
     this.counts = new InventoryCountRoutes(this.store)
+    this.reports = new InventoryReportRoutes(this.store)
   }
 
   /** The company's "today" (`YYYY-MM-DD`), for expiry. */
@@ -223,6 +227,7 @@ export class FakeInventoryApi {
       ...new InventoryWriteOffRoutes(this.store).handlers(on),
       ...this.transfers.handlers(on),
       ...this.counts.handlers(on),
+      ...this.reports.handlers(on),
     ]
   }
 

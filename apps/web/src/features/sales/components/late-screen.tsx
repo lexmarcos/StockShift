@@ -6,11 +6,11 @@ import { Page } from "@/components/layouts/page"
 import { ROW_LINK_CLASS } from "@/components/row-link"
 import { paths } from "@/config/paths"
 import type { LateCustomer } from "@/types/api"
+import { daysLateWords } from "@/utils/dates"
 import { formatBrl } from "@/utils/money"
 
 import { useLateReceivables } from "../api/get-late-receivables"
 import { salesErrorMessage } from "../utils/describe-sales-error"
-import { daysLateWords } from "../utils/installment-words"
 import { formatPhone } from "../utils/phone"
 
 const BACK = { to: paths.sales.list.getHref(), label: "Vendas" }

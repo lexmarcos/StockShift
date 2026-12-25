@@ -31,13 +31,15 @@ const NATIONAL_PHONE = /^\d{10,11}$/
 
 /**
  * The click-to-chat link: straight to the customer's chat when we have a
- * phone, else WhatsApp asks whom to send it to.
+ * phone, else WhatsApp asks whom to send it to. With no text, the chat
+ * opens with nothing written.
  *
  * @example whatsappLink("Oi", "84998765432") // "https://wa.me/5584998765432?text=Oi"
  */
 export function whatsappLink(text: string, phone: string | null): string {
   const chat = phone !== null && NATIONAL_PHONE.test(phone) ? `55${phone}` : ""
-  return `https://wa.me/${chat}?text=${encodeURIComponent(text)}`
+  const message = text === "" ? "" : `?text=${encodeURIComponent(text)}`
+  return `https://wa.me/${chat}${message}`
 }
 
 /**

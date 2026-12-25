@@ -11,6 +11,7 @@ const PERMISSION_LABELS: Readonly<Record<string, string>> = {
   "sales.cancel": "Cancelar vendas",
   "costs.view": "Ver custos e lucro",
   "settings.manage": "Alterar configurações da empresa",
+  "reports.view": "Ver relatórios de vendas e de estoque",
 }
 
 /**

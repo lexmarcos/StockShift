@@ -54,6 +54,25 @@ export function ListError({
 }
 
 /**
+ * Whether the API refused with a 403: the permission was taken away while
+ * the page was open. Reloads the user, so the navigation and the route
+ * guard follow.
+ *
+ * @example const forbidden = useReloadUserWhenForbidden(query.error)
+ */
+export function useReloadUserWhenForbidden(error: unknown): boolean {
+  const queryClient = useQueryClient()
+  const forbidden = error instanceof ApiError && error.status === 403
+  useEffect(() => {
+    if (forbidden)
+      void queryClient.invalidateQueries({
+        queryKey: getMeQueryOptions().queryKey,
+      })
+  }, [forbidden, queryClient])
+  return forbidden
+}
+
+/**
  * A list that couldn't load. A 403 means the permission was taken away
  * while the page was open: reload the user (the navigation and route guard
  * follow) and say there's no access; anything else gets a retry, worded by
@@ -70,14 +89,7 @@ export function ListFailure({
   onRetry: () => void
   describe?: (error: unknown) => string
 }) {
-  const queryClient = useQueryClient()
-  const forbidden = error instanceof ApiError && error.status === 403
-  useEffect(() => {
-    if (forbidden)
-      void queryClient.invalidateQueries({
-        queryKey: getMeQueryOptions().queryKey,
-      })
-  }, [forbidden, queryClient])
+  const forbidden = useReloadUserWhenForbidden(error)
   if (forbidden) return <NoAccess />
   return <ListError message={describe(error)} onRetry={onRetry} />
 }

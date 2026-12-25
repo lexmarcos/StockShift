@@ -179,3 +179,38 @@ export type LatePage = Schemas["LatePage"]
 export type CompanySettings = Schemas["CompanySettingsView"]
 export type UpdateCompanySettingsRequest =
   Schemas["UpdateCompanySettingsRequest"]
+
+// Reports: sales' (month, by brand, by product, fiado, running low) and the
+// stock's (expiring, value, losses). Costs and profit are `null` without
+// `costs.view`.
+export type ReportPeriod = Schemas["ReportPeriod"]
+export type MonthReport = Schemas["MonthReport"]
+export type PeriodFigures = Schemas["PeriodFigures"]
+export type DaySales = Schemas["DaySales"]
+export type Received = Schemas["Received"]
+export type MethodReceived = Schemas["MethodReceived"]
+export type SalesOrder = NonNullable<
+  operations["sales_by_product"]["parameters"]["query"]["order_by"]
+>
+export type SoldTotals = Schemas["SoldTotals"]
+export type BrandSales = Schemas["BrandSales"]
+export type SalesByBrand = Schemas["SalesByBrand"]
+export type ProductSales = Schemas["ProductSales"]
+export type SalesByProduct = Schemas["SalesByProduct"]
+export type FiadoCustomer = Schemas["FiadoCustomer"]
+export type FiadoReport = Schemas["FiadoReport"]
+export type RunningLowItem = Schemas["RunningLowItem"]
+export type RunningLow = Schemas["RunningLow"]
+export type ExpiryGroup = Schemas["ExpiryGroupView"]
+export type ExpiryGroupTotal = Schemas["ExpiryGroupTotal"]
+export type ExpiringUnits = Schemas["ExpiringUnits"]
+export type ExpiringLot = Schemas["ExpiringLot"]
+export type ExpiringReport = Schemas["ExpiringReport"]
+export type UnitsWorth = Schemas["UnitsWorth"]
+export type StockWorth = Schemas["StockWorth"]
+export type StoreWorth = Schemas["StoreWorth"]
+export type BrandWorth = Schemas["BrandWorth"]
+export type StockValue = Schemas["StockValue"]
+export type WrittenOffUnits = Schemas["WrittenOffUnits"]
+export type ReasonTotal = Schemas["ReasonTotal"]
+export type LossesReport = Schemas["LossesReport"]

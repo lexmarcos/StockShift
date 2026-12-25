@@ -6,6 +6,7 @@ import {
   formatAmount,
   formatBrl,
   formatPriceRange,
+  formatSignedBrl,
   MAX_PRICE_CENTS,
   moneyErrorMessage,
   parseBrlToCents,
@@ -27,6 +28,16 @@ describe("formatBrl", () => {
   it("refuses fractions of a cent and negatives", () => {
     expect(() => formatBrl(1.5)).toThrow("expected whole cents ≥ 0, got 1.5")
     expect(() => formatBrl(-1)).toThrow("got -1")
+  })
+})
+
+describe("formatSignedBrl", () => {
+  it.each([
+    [-470, `-R$${NBSP}4,70`],
+    [0, `R$${NBSP}0,00`],
+    [470, `R$${NBSP}4,70`],
+  ])("%i cents → %s", (cents, text) => {
+    expect(formatSignedBrl(cents)).toBe(text)
   })
 })
 

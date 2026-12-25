@@ -35,12 +35,3 @@ function lateWords(days: number): string {
 export function installmentName(number: number, count: number): string {
   return `Parcela ${number} de ${count}`
 }
-
-/**
- * Days late as a phrase for the late list.
- *
- * @example daysLateWords(40) // "há 40 dias"
- */
-export function daysLateWords(days: number): string {
-  return days === 1 ? "há 1 dia" : `há ${days} dias`
-}
