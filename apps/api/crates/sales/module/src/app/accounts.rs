@@ -29,7 +29,7 @@ pub(crate) async fn show_account(
 ) -> Sales<CustomerAccount> {
     let mut tx = begin(deps, proof.context()).await?;
     let found = load_customer(&mut tx, customer).await?;
-    let today = fiado::local_date(tx.conn(), deps.clock.now()).await?;
+    let today = inventory::local_date(tx.conn(), deps.clock.now()).await?;
     let rows = fiado::of_customer(tx.conn(), customer).await?;
     let received = payments::payments(tx.conn(), customer, true).await?;
     let received = payment_views(&mut tx, received).await?;
@@ -74,14 +74,14 @@ pub(crate) async fn list_late(
     proof: &ReadProof,
     raw_cursor: Option<&str>,
 ) -> Sales<LatePage> {
-    let now = deps.clock.now();
+    let after = cursor::decode(raw_cursor)?;
+    let mut tx = begin(deps, proof.context()).await?;
+    let today = inventory::local_date(tx.conn(), deps.clock.now()).await?;
     let filter = LateFilter {
-        at: now,
-        after: cursor::decode(raw_cursor)?,
+        today,
+        after,
         limit: i64::try_from(PAGE_SIZE + 1).unwrap_or(i64::MAX),
     };
-    let mut tx = begin(deps, proof.context()).await?;
-    let today = fiado::local_date(tx.conn(), now).await?;
     let rows = fiado::late(tx.conn(), &filter).await?;
     tx.commit().await?;
     let items: Vec<LateCustomer> = rows.into_iter().map(|row| late_view(row, today)).collect();

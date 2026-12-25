@@ -58,7 +58,7 @@ pub(crate) async fn sale_fiado(
         return Ok(None);
     };
     let rows = fiado::of_sale(tx.conn(), sale).await?;
-    let today = fiado::local_date(tx.conn(), at).await?;
+    let today = inventory::local_date(tx.conn(), at).await?;
     Ok(Some(FiadoView {
         amount_cents,
         paid_cents: rows.iter().map(|row| row.paid_cents).sum(),

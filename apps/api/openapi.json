@@ -4225,6 +4225,85 @@
         }
       }
     },
+    "/reports/fiado": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "What customers owe: totals, and who owes it, late first, 30 per page.\nTotals and customers agree with `/receivables/late` and the accounts.",
+        "operationId": "fiado_report",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "description": "Only this store.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` from the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiadoReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing reports.view",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/reports/losses": {
       "get": {
         "tags": [
@@ -4307,6 +4386,391 @@
           },
           "422": {
             "description": "Bad dates, or more than 366 days",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reports/month": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "A month's sales, money received and profit against the month before, and\ntoday's sales. Days are the business dates (`sold_on`, `received_on`, the\nday of a cancellation) in America/Fortaleza.",
+        "operationId": "month_report",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "`YYYY-MM`, up to the current month (the default).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-12"
+          },
+          {
+            "name": "store_id",
+            "in": "query",
+            "description": "Only this store.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing reports.view",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a month, or one that hasn't started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reports/running-low": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Variants to buy again: sold in the last 60 days against what is left in\nthe store, 30 per page.",
+        "operationId": "running_low",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "description": "Only this store.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` from the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunningLow"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing reports.view",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reports/sales-by-brand": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "What was sold in a period, by brand (every brand, unpaged).",
+        "operationId": "sales_by_brand",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day, `YYYY-MM-DD`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2026-12-01"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day, included; at most 366 days in all.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2026-12-31"
+          },
+          {
+            "name": "store_id",
+            "in": "query",
+            "description": "Only this store.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "order_by",
+            "in": "query",
+            "description": "The most first; `net` by default. `profit` needs `costs.view`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What a sales ranking is ordered by, the most first.",
+              "enum": [
+                "net",
+                "units",
+                "profit"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesByBrand"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing reports.view, or costs.view to order by profit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Bad dates, or more than 366 days",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reports/sales-by-product": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "What was sold in a period, by product variant, 30 per page.",
+        "operationId": "sales_by_product",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day, `YYYY-MM-DD`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2026-12-01"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day, included; at most 366 days in all.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2026-12-31"
+          },
+          {
+            "name": "store_id",
+            "in": "query",
+            "description": "Only this store.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "order_by",
+            "in": "query",
+            "description": "The most first; `net` by default. `profit` needs `costs.view`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What a sales ranking is ordered by, the most first.",
+              "enum": [
+                "net",
+                "units",
+                "profit"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` from the previous page, with the same `order_by`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesByProduct"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing reports.view, or costs.view to order by profit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Bad dates or cursor, or more than 366 days",
             "content": {
               "application/json": {
                 "schema": {
@@ -7796,6 +8260,28 @@
           }
         }
       },
+      "BrandSales": {
+        "type": "object",
+        "required": [
+          "sold"
+        ],
+        "properties": {
+          "brand": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NamedRef",
+                "description": "`null` = products without a brand."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sold": {
+            "$ref": "#/components/schemas/SoldTotals"
+          }
+        }
+      },
       "BrandWorth": {
         "type": "object",
         "required": [
@@ -8999,6 +9485,30 @@
           }
         }
       },
+      "DaySales": {
+        "type": "object",
+        "required": [
+          "on",
+          "sold_cents",
+          "sale_count"
+        ],
+        "properties": {
+          "on": {
+            "type": "string",
+            "format": "date",
+            "description": "America/Fortaleza.",
+            "example": "2026-12-25"
+          },
+          "sale_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sold_cents": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "DiscountRequest": {
         "oneOf": [
           {
@@ -9339,6 +9849,111 @@
           "within_60_days",
           "within_90_days"
         ]
+      },
+      "FiadoCustomer": {
+        "type": "object",
+        "description": "A customer who owes something.",
+        "required": [
+          "customer",
+          "balance_cents",
+          "late_cents",
+          "late_installments",
+          "days_late"
+        ],
+        "properties": {
+          "balance_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Everything still owed, late or not."
+          },
+          "customer": {
+            "$ref": "#/components/schemas/CustomerRef"
+          },
+          "days_late": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Days since that date; 0 when nothing is late."
+          },
+          "late_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Still owed on installments past due."
+          },
+          "late_installments": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "next_due_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The first unpaid date from today on; `null` when all of it is late.",
+            "example": "2027-01-10"
+          },
+          "oldest_due_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The oldest unpaid date already past; `null` when nothing is late.",
+            "example": "2026-11-10"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "FiadoReport": {
+        "type": "object",
+        "description": "What customers owe in the stores asked for; voided installments out.",
+        "required": [
+          "balance_cents",
+          "late_cents",
+          "due_soon",
+          "due_soon_cents",
+          "items"
+        ],
+        "properties": {
+          "balance_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Over every customer, not only this page's."
+          },
+          "due_soon": {
+            "$ref": "#/components/schemas/ReportPeriod",
+            "description": "The next 7 days, today included."
+          },
+          "due_soon_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The part of it due on those days."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FiadoCustomer"
+            },
+            "description": "Every customer who owes something, 30 per page: the late ones, the\nlongest overdue first; then the others, the next due first."
+          },
+          "late_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The part of it past due."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; `null` on the last page."
+          }
+        }
       },
       "FiadoSummary": {
         "type": "object",
@@ -9758,6 +10373,38 @@
           }
         }
       },
+      "MethodReceived": {
+        "type": "object",
+        "required": [
+          "method",
+          "total_cents",
+          "from_sales_cents",
+          "from_fiado_cents",
+          "refunded_cents"
+        ],
+        "properties": {
+          "from_fiado_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "from_sales_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethodView",
+            "description": "Never `fiado`."
+          },
+          "refunded_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total_cents": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "MoneyRowRequest": {
         "type": "object",
         "description": "A payment or a refund: method and amount (> 0). A fiado payment\ncarries its `installments` (and needs the sale's customer); no other\nrow does. A card payment may name the approved charge it was made with\nin InfinitePay's app (`charge_id`): same store, method and amount; a\ncredit card payment without one says its `card_installments`.",
@@ -9798,6 +10445,47 @@
           },
           "method": {
             "$ref": "#/components/schemas/PaymentMethodView"
+          }
+        }
+      },
+      "MonthReport": {
+        "type": "object",
+        "required": [
+          "month",
+          "finished",
+          "current",
+          "previous",
+          "today"
+        ],
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/PeriodFigures"
+          },
+          "finished": {
+            "type": "boolean",
+            "description": "False for the current month, which runs until today."
+          },
+          "first_sale_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day of the first sale (not cancelled) ever made in the stores\nasked for; `null` without any. Later than `previous.period.from`, the\ncomparison isn't fair yet.",
+            "example": "2026-10-03"
+          },
+          "month": {
+            "type": "string",
+            "description": "`YYYY-MM`.",
+            "example": "2026-12"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/PeriodFigures",
+            "description": "The month before: as many days as `current` for the current month\n(all of it when it is shorter), whole for a finished one."
+          },
+          "today": {
+            "$ref": "#/components/schemas/DaySales",
+            "description": "Today's sales, whatever the month asked for."
           }
         }
       },
@@ -10441,6 +11129,44 @@
           }
         }
       },
+      "PeriodFigures": {
+        "type": "object",
+        "required": [
+          "period",
+          "sold_cents",
+          "sale_count",
+          "cancelled_count",
+          "profit_cents",
+          "received"
+        ],
+        "properties": {
+          "cancelled_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sales made in the period and cancelled since (whenever that was)."
+          },
+          "period": {
+            "$ref": "#/components/schemas/ReportPeriod"
+          },
+          "profit_cents": {
+            "$ref": "#/components/schemas/ShownCost",
+            "description": "`sold_cents` minus what the units cost; card fees, freight and rent\naren't deducted."
+          },
+          "received": {
+            "$ref": "#/components/schemas/Received"
+          },
+          "sale_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many sales those are."
+          },
+          "sold_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Totals of the sales made in the period and not cancelled, fiado\nincluded."
+          }
+        }
+      },
       "Photo": {
         "type": "object",
         "required": [
@@ -10757,6 +11483,21 @@
           }
         }
       },
+      "ProductSales": {
+        "type": "object",
+        "required": [
+          "variant",
+          "sold"
+        ],
+        "properties": {
+          "sold": {
+            "$ref": "#/components/schemas/SoldTotals"
+          },
+          "variant": {
+            "$ref": "#/components/schemas/VariantRef"
+          }
+        }
+      },
       "ProductStock": {
         "type": "object",
         "description": "One product's stock in the caller's stores (the product list).",
@@ -10899,6 +11640,52 @@
               "type": "string"
             },
             "description": "1..200 codes of this transfer; codes already received are ignored."
+          }
+        }
+      },
+      "Received": {
+        "type": "object",
+        "description": "Money that came in, less what was given back.",
+        "required": [
+          "total_cents",
+          "from_sales_cents",
+          "from_fiado_cents",
+          "refunded_cents",
+          "by_card_cents",
+          "by_method"
+        ],
+        "properties": {
+          "by_card_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Received by debit and credit card, sales and fiado, before refunds.\nThe card fees aren't deducted from it (nobody records them)."
+          },
+          "by_method": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MethodReceived"
+            },
+            "description": "cash, pix, debit_card, credit_card, always the four; each column\nsums to the one above."
+          },
+          "from_fiado_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Paid by customers towards their fiado, by the day they paid."
+          },
+          "from_sales_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Paid with the sales made in the period (all but fiado), those\ncancelled later included."
+          },
+          "refunded_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Given back by the sales cancelled in the period, whenever they were\nmade."
+          },
+          "total_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`from_sales_cents` + `from_fiado_cents` − `refunded_cents`; negative\nwhen more was given back."
           }
         }
       },
@@ -11072,6 +11859,67 @@
             "type": "integer",
             "format": "int64",
             "description": "Users holding this role (active or not). Only unassigned roles can be deleted."
+          }
+        }
+      },
+      "RunningLow": {
+        "type": "object",
+        "required": [
+          "period",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunningLowItem"
+            },
+            "description": "Variants that sold 2 or more in a store and have at most half of that\nleft there (available + incoming); the least left for what sells\nfirst, 30 per page. Archived stores are left out."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; `null` on the last page."
+          },
+          "period": {
+            "$ref": "#/components/schemas/ReportPeriod",
+            "description": "The last 60 days, today included."
+          }
+        }
+      },
+      "RunningLowItem": {
+        "type": "object",
+        "description": "A variant selling faster than its stock in a store lasts.",
+        "required": [
+          "variant",
+          "store",
+          "sold_units",
+          "available_units",
+          "incoming_units"
+        ],
+        "properties": {
+          "available_units": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In stock there and not expired; units a payment link reserves count."
+          },
+          "incoming_units": {
+            "type": "integer",
+            "format": "int64",
+            "description": "On their way there."
+          },
+          "sold_units": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sold there in the period (cancelled sales out)."
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreRef"
+          },
+          "variant": {
+            "$ref": "#/components/schemas/VariantRef"
           }
         }
       },
@@ -11383,6 +12231,53 @@
           }
         }
       },
+      "SalesByBrand": {
+        "type": "object",
+        "required": [
+          "total",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrandSales"
+            },
+            "description": "Every brand with a sale in the period, in the order asked."
+          },
+          "total": {
+            "$ref": "#/components/schemas/SoldTotals",
+            "description": "Over every brand."
+          }
+        }
+      },
+      "SalesByProduct": {
+        "type": "object",
+        "required": [
+          "total",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductSales"
+            },
+            "description": "Variants sold in the period, in the order asked, 30 per page."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` for the next page; `null` on the last page."
+          },
+          "total": {
+            "$ref": "#/components/schemas/SoldTotals",
+            "description": "Over every variant, not only this page's."
+          }
+        }
+      },
       "ScanUnitsRequest": {
         "type": "object",
         "required": [
@@ -11454,6 +12349,30 @@
           },
           "password": {
             "$ref": "#/components/schemas/RawPassword"
+          }
+        }
+      },
+      "SoldTotals": {
+        "type": "object",
+        "description": "Units sold in a period (cancelled sales out).",
+        "required": [
+          "units",
+          "net_cents",
+          "profit_cents"
+        ],
+        "properties": {
+          "net_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What was charged for them, each sale's discount shared among its\nunits in proportion to price. Over every item it is the month\nreport's `sold_cents`."
+          },
+          "profit_cents": {
+            "$ref": "#/components/schemas/ShownCost",
+            "description": "`net_cents` minus what they cost."
+          },
+          "units": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

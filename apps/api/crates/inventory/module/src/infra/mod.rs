@@ -11,6 +11,7 @@ pub mod os_codes;
 pub(crate) mod prices;
 pub(crate) mod report_reads;
 pub(crate) mod selling;
+pub(crate) mod shelf_stock;
 pub(crate) mod stock;
 pub(crate) mod stores;
 pub(crate) mod transfers;

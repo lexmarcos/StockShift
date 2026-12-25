@@ -2,8 +2,9 @@
 //! total, payments, refunds, profit), payment methods, the sale status,
 //! what a valid customer is, fiado (installment plans, late days, how a
 //! customer's payment settles their installments), the day a late record
-//! happened, card charges made in InfinitePay's app and its payment links. Each rule is at least as strict as the matching table
-//! CHECK or trigger (migrations 0020–0033);
+//! happened, card charges made in InfinitePay's app and its payment links;
+//! and the reports' months and what is running low. Each rule is at least
+//! as strict as the matching table CHECK or trigger (migrations 0020–0033);
 //! tests in the sales module run these values through the database.
 
 mod allocation;
@@ -16,6 +17,8 @@ mod installments;
 mod money;
 mod payment;
 mod payment_link;
+mod report_month;
+mod restock;
 mod status;
 
 pub use allocation::{DueOrder, allocate};
@@ -40,6 +43,8 @@ pub use payment_link::{
     HOLD_MARGIN, LINK_LIFETIME, LinkChangeRefused, MAX_LINK_DESCRIPTION_CHARS, MIN_LINK_CENTS,
     PaymentLinkStatus, check_link_total, link_description, parse_link_method,
 };
+pub use report_month::ReportMonth;
+pub use restock::{MIN_SOLD_TO_RESTOCK, RESTOCK_WINDOW_DAYS, RestockNeed};
 pub use status::{SaleAlreadyCancelled, SaleStatus};
 
 use catalog_domain::CatalogRuleError;
@@ -175,6 +180,10 @@ pub enum SalesRuleError {
          underscores, or null"
     )]
     ReturnBrand,
+    #[error("month {0:?} is not a month in YYYY-MM form")]
+    ReportMonth(String),
+    #[error("month is {value}; it must be between 2000-01 and {latest} (this month)")]
+    ReportMonthOutOfRange { value: String, latest: String },
     #[error("amounts overflow: {0}")]
     Overflow(String),
 }

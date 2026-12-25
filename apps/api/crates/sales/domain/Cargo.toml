@@ -11,6 +11,8 @@ publish.workspace = true
 # (catalog_text_ok): one mirror, catalog_domain::FreeText.
 catalog-domain.workspace = true
 kernel.workspace = true
+# What is running low is paged by its urgency (RestockNeed in a cursor).
+serde.workspace = true
 thiserror.workspace = true
 # Installment due dates (calendar dates, month arithmetic).
 time.workspace = true

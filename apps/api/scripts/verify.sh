@@ -524,6 +524,42 @@ done
 charge_listed '[]' || fail "a charge that paid a sale is still listed as unused"
 echo "ok   card charge: listed while open and approved, a wrong answer undone, pays one sale (a second, a refund, a decline -> 409)"
 
+# --- reports: they agree with the sales, the late list and the stock this run made ---
+MONTH="$(api GET 200 /reports/month "$SIGNUP_JAR")"
+PERIOD="from=$(jq -r .current.period.from <<<"$MONTH")&to=$(jq -r .current.period.to <<<"$MONTH")"
+MONTH_SOLD="$(api GET 200 /sales "$SIGNUP_JAR" | jq --argjson month "$MONTH" '[.items[]
+  | select(.status == "completed" and .sold_on >= $month.current.period.from) | .total_cents] | add')"
+jq -e --argjson sold "$MONTH_SOLD" '.current.sold_cents == $sold and .current.sold_cents > 0
+    and .today.sold_cents > 0 and .current.received.by_card_cents >= 14990
+    and (.current.received | .total_cents == .from_sales_cents + .from_fiado_cents - .refunded_cents)' \
+  <<<"$MONTH" >/dev/null || fail "the month report does not add up the run's sales"
+for by in brand product; do
+  api GET 200 "/reports/sales-by-$by?$PERIOD&order_by=profit" "$SIGNUP_JAR" \
+    | jq -e --argjson month "$MONTH" '.total.net_cents == $month.current.sold_cents
+        and .total.profit_cents == $month.current.profit_cents
+        and ([.items[].sold.units] | add) == .total.units' >/dev/null \
+    || fail "the sales by $by do not add up to the month"
+done
+api GET 200 /reports/fiado "$SIGNUP_JAR" \
+  | jq -e '.balance_cents == 0 and .items == []' >/dev/null || fail "a voided fiado is still in the report"
+STOCKED="$(api GET 200 /stock/overview "$SIGNUP_JAR" | jq '[.items[].in_stock] | add')"
+api GET 200 /reports/stock-value "$SIGNUP_JAR" \
+  | jq -e --argjson units "$STOCKED" '.total | .sellable.units + .expired.units == $units
+      and .sellable.cost_cents > 0' >/dev/null || fail "the stock value does not count the units in stock"
+api GET 200 "/reports/losses?$PERIOD" "$SIGNUP_JAR" \
+  | jq -e '.lost.units == ([.reasons[] | select(.is_loss) | .total.units] | add)
+      and .lost.units + .given_or_used.units > 0' >/dev/null || fail "the run's write-off is not in the losses"
+api GET 200 /reports/expiring "$SIGNUP_JAR" \
+  | jq -e '[.groups[].group] == ["expired", "within_30_days", "within_60_days", "within_90_days"]' >/dev/null \
+  || fail "the expiry report does not have its four groups"
+api GET 200 "/reports/running-low?store_id=$STORE_ID" "$SIGNUP_JAR" \
+  | jq -e 'all(.items[]; .sold_units >= 2 and 2 * (.available_units + .incoming_units) <= .sold_units)' >/dev/null \
+  || fail "something not running low is listed"
+api GET 404 "/reports/month?store_id=$(cat /proc/sys/kernel/random/uuid)" "$SIGNUP_JAR" >/dev/null
+api GET 422 "/reports/losses?from=2020-01-01&to=2026-01-01" "$SIGNUP_JAR" >/dev/null
+api GET 401 /reports/month "$NO_JAR" >/dev/null
+echo "ok   reports: month = its sales = by brand = by product; fiado, stock value, losses, expiry, running low"
+
 # --- payment links: off ---
 # The server runs without INFINITEPAY_API_KEY (forced blank at startup):
 # charging by link is off, as the web reads it.

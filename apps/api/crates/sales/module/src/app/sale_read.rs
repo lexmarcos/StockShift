@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use catalog::{UserRef, VariantFacts};
+use catalog::UserRef;
 use inventory::{Lot, StoreRef};
 use platform::auth::cost::{CostCents, CostSight};
 use platform::cursor;
@@ -18,6 +18,7 @@ use super::customer_views::CustomerRef;
 use super::error::{Sales, SalesError};
 use super::fiado_read::{fiado_summary, sale_fiado};
 use super::payment_link_views::PaymentLinkRef;
+use super::variants::Variants;
 use super::views::{
     Cancellation, PaymentMethodView, PaymentView, Sale, SaleLine, SalePage, SalePaymentView,
     SaleStatusView, SaleSummary,
@@ -75,11 +76,7 @@ async fn line_views(
 ) -> Sales<(CostCents, Vec<SaleLine>)> {
     let variant_ids: Vec<Uuid> = rows.iter().map(|row| row.variant_id).collect();
     let lot_ids: Vec<Uuid> = rows.iter().map(|row| row.lot_id).collect();
-    let variants: HashMap<Uuid, VariantFacts> = catalog::variant_facts(tx, &variant_ids)
-        .await?
-        .into_iter()
-        .map(|facts| (facts.reference.id, facts))
-        .collect();
+    let variants = Variants::load(tx, &variant_ids).await?;
     let lots = inventory::lots(tx, &lot_ids).await?;
     let cost = rows.iter().map(|row| row.unit_cost_cents).sum();
     let lines = rows
@@ -91,21 +88,18 @@ async fn line_views(
 
 fn line_view(
     row: LineRow,
-    variants: &HashMap<Uuid, VariantFacts>,
+    variants: &Variants,
     lots: &HashMap<Uuid, Lot>,
     sight: CostSight,
 ) -> Sales<SaleLine> {
-    // Lines reference variants and lots by foreign key: a missing one means
-    // the catalog or the inventory hid a row a sale points to.
-    let variant = variants
-        .get(&row.variant_id)
-        .ok_or_else(|| SalesError::not_found("variant", row.variant_id))?;
+    // Lines reference lots by foreign key: a missing one means the
+    // inventory hid a row a sale points to.
     let lot = lots
         .get(&row.lot_id)
         .ok_or_else(|| SalesError::not_found("lot", row.lot_id))?;
     Ok(SaleLine {
         code: row.code,
-        variant: variant.reference.clone(),
+        variant: variants.reference(row.variant_id)?,
         lot: lot.clone(),
         unit_price_cents: row.unit_price_cents,
         unit_cost_cents: sight.show(row.unit_cost_cents),
@@ -213,7 +207,7 @@ fn method_view(method: &str) -> Sales<PaymentMethodView> {
     Ok(method.into())
 }
 
-fn money(cents: i64) -> Sales<kernel::Money> {
+pub(crate) fn money(cents: i64) -> Sales<kernel::Money> {
     kernel::Money::from_cents(cents).map_err(|_| corrupt("total", &cents.to_string()))
 }
 

@@ -10,5 +10,6 @@ pub(crate) mod fiado;
 pub(crate) mod infinitepay;
 pub(crate) mod payment_link_reads;
 pub(crate) mod payment_links;
+pub(crate) mod report_reads;
 pub(crate) mod sale_reads;
 pub(crate) mod sales;

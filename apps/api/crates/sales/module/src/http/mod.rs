@@ -1,10 +1,11 @@
-//! `/sales/*`, `/customers/*`, `/receivables/*`, `/card-charges/*` and
-//! `/payment-links/*` routes, and the public `/card-charge-returns`.
+//! `/sales/*`, `/customers/*`, `/receivables/*`, `/card-charges/*`,
+//! `/payment-links/*` and the sales' `/reports/*` routes, and the public `/card-charge-returns`.
 
 mod charges;
 mod customers;
 mod fiado;
 mod payment_links;
+mod reports;
 mod sales;
 
 pub use charges::{CardChargeRequest, CardChargeReturnRequest};
@@ -68,4 +69,9 @@ where
         .routes(routes!(payment_links::give_up_payment_link))
         .routes(routes!(payment_links::sell_payment_link))
         .routes(routes!(payment_links::refund_payment_link))
+        .routes(routes!(reports::month_report))
+        .routes(routes!(reports::sales_by_brand))
+        .routes(routes!(reports::sales_by_product))
+        .routes(routes!(reports::fiado_report))
+        .routes(routes!(reports::running_low))
 }

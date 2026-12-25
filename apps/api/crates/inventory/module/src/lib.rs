@@ -13,6 +13,7 @@ pub use app::selling::{
     SaleTime, SaleUnit, SellingError, UnitsForSale, lock_units_for_sale, lots, return_sold_units,
     unit_for_sale,
 };
+pub use app::shelf_stock::{ShelfStock, shelf_stock};
 pub use app::views::{Lot, StoreRef};
 pub use codes::{CodeSourceError, UnitCodeSource};
 pub use infra::local_date::local_date;

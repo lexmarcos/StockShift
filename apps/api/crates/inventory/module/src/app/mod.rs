@@ -20,6 +20,7 @@ pub(crate) mod product_stock;
 pub(crate) mod refs;
 pub(crate) mod report_views;
 pub(crate) mod selling;
+pub(crate) mod shelf_stock;
 pub(crate) mod stock;
 pub(crate) mod stock_value;
 pub(crate) mod stores;

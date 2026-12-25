@@ -7,6 +7,7 @@
 use catalog::CatalogLookupError;
 use inventory::SellingError;
 use inventory_domain::{InventoryRuleError, UnitCodeError};
+use platform::auth::permission::Permission;
 use platform::cursor::InvalidCursor;
 use platform::db::DbError;
 use platform::http::AppError;
@@ -66,6 +67,9 @@ pub(crate) enum SalesError {
     TooManyReturns,
     #[error("OS random source failed: {0}")]
     Entropy(String),
+    /// Asked to order by profit without `costs.view`: the order would tell it.
+    #[error("ordering by profit needs costs.view")]
+    CostsHidden,
     #[error("idempotency key {0} was already used by another request")]
     KeyReused(uuid::Uuid),
     #[error(transparent)]
@@ -178,6 +182,7 @@ impl From<SalesError> for AppError {
             SalesError::LinksNotConfigured => {
                 Self::ServiceUnavailable(PAYMENT_LINKS_NOT_CONFIGURED)
             }
+            SalesError::CostsHidden => Self::MissingPermission(Permission::CostsView.code()),
             SalesError::Entropy(_) => Self::Internal(error.to_string()),
             SalesError::Db(db) => Self::Internal(db.to_string()),
         }

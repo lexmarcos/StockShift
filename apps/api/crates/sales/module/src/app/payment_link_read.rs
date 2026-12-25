@@ -2,9 +2,7 @@
 //! still ask for something. Whether a link expired and still reserves its
 //! units is computed here, on the injected clock's instant.
 
-use std::collections::HashMap;
-
-use catalog::{UserRef, VariantRef};
+use catalog::UserRef;
 use inventory::StoreRef;
 use platform::cursor;
 use platform::db::TenantTx;
@@ -19,6 +17,7 @@ use super::payment_link_views::{
     Unsold, UnsoldReason,
 };
 use super::sale_read::{corrupt, micros};
+use super::variants::Variants;
 use super::{CreateProof, PAGE_SIZE, SalesDeps, begin};
 use crate::infra::payment_link_reads::{self as reads, LinkFilter, LinkRow, LinkUnitRow};
 
@@ -116,17 +115,11 @@ pub(crate) async fn link_view(
 
 async fn line_views(tx: &mut TenantTx, units: Vec<LinkUnitRow>) -> Sales<Vec<PaymentLinkLine>> {
     let ids: Vec<Uuid> = units.iter().map(|unit| unit.variant_id).collect();
-    let variants: HashMap<Uuid, VariantRef> = catalog::variant_facts(tx, &ids)
-        .await?
-        .into_iter()
-        .map(|facts| (facts.reference.id, facts.reference))
-        .collect();
+    let variants = Variants::load(tx, &ids).await?;
     let line = |unit: LinkUnitRow| {
-        let variant = variants.get(&unit.variant_id);
-        let variant = variant.ok_or_else(|| SalesError::not_found("variant", unit.variant_id))?;
         Ok(PaymentLinkLine {
             code: unit.code,
-            variant: variant.clone(),
+            variant: variants.reference(unit.variant_id)?,
             unit_price_cents: unit.unit_price_cents,
         })
     };

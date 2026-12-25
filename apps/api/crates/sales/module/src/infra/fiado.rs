@@ -1,21 +1,13 @@
 //! Reading installments (migration 0024): of one sale, or of one customer
 //! over the caller's stores, with what customer payments settled of each.
-//! "Today" comes from `inventory_local_date` with the API clock's instant.
+//! "Today" is a parameter: `inventory::local_date` of the API clock's instant.
 
+use kernel::DatePeriod;
 use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::app::error::Sales;
-
-/// The calendar date of `at` in the company's timezone (America/Fortaleza).
-pub(crate) async fn local_date(conn: &mut PgConnection, at: OffsetDateTime) -> Sales<Date> {
-    let (date,): (Date,) = sqlx::query_as("SELECT inventory_local_date($1)")
-        .bind(at)
-        .fetch_one(conn)
-        .await?;
-    Ok(date)
-}
 
 #[derive(sqlx::FromRow)]
 pub(crate) struct InstallmentRow {
@@ -71,6 +63,35 @@ pub(crate) async fn of_customer(
     Ok(rows)
 }
 
+/// The next 7 days, today included.
+pub(crate) fn due_soon(today: Date) -> DatePeriod {
+    DatePeriod::starting_on(today, 7)
+}
+
+/// What each customer still owes in the caller's stores, voided and paid
+/// installments out; $1 = today, $2 = the last day of what is due soon, $3 =
+/// only this store. The one definition of owed and late behind the late list
+/// and the fiado report.
+const OWING: &str = "
+    WITH open AS (
+      SELECT i.customer_id, i.due_on,
+             i.amount_cents - coalesce((SELECT sum(a.amount_cents)
+                                        FROM customer_payment_allocations a
+                                        WHERE a.tenant_id = i.tenant_id
+                                          AND a.payment_id = i.payment_id
+                                          AND a.number = i.number), 0)::bigint AS owed
+      FROM sale_installments i
+      WHERE i.voided_at IS NULL AND ($3::uuid IS NULL OR i.store_id = $3)),
+    owing AS (
+      SELECT customer_id, sum(owed)::bigint AS balance_cents,
+             coalesce(sum(owed) FILTER (WHERE due_on < $1), 0)::bigint AS late_cents,
+             count(*) FILTER (WHERE due_on < $1) AS late_installments,
+             min(due_on) FILTER (WHERE due_on < $1) AS oldest_due_on,
+             coalesce(sum(owed) FILTER (WHERE due_on BETWEEN $1 AND $2), 0)::bigint
+               AS due_soon_cents,
+             min(due_on) FILTER (WHERE due_on >= $1) AS next_due_on
+      FROM open WHERE owed > 0 GROUP BY customer_id)";
+
 #[derive(sqlx::FromRow)]
 pub(crate) struct LateRow {
     pub customer_id: Uuid,
@@ -84,7 +105,7 @@ pub(crate) struct LateRow {
 
 /// What a late listing asks for; `after` = (oldest due date, customer id).
 pub(crate) struct LateFilter {
-    pub at: OffsetDateTime,
+    pub today: Date,
     pub after: Option<(Date, Uuid)>,
     pub limit: i64,
 }
@@ -93,34 +114,58 @@ pub(crate) struct LateFilter {
 /// longest overdue first (keyset on the oldest unpaid due date, then id).
 pub(crate) async fn late(conn: &mut PgConnection, filter: &LateFilter) -> Sales<Vec<LateRow>> {
     let (after_due, after_id) = filter.after.unzip();
-    let rows = sqlx::query_as(
-        "WITH open AS (
-           SELECT i.customer_id, i.due_on,
-                  i.amount_cents - coalesce((SELECT sum(a.amount_cents)
-                                             FROM customer_payment_allocations a
-                                             WHERE a.tenant_id = i.tenant_id
-                                               AND a.payment_id = i.payment_id
-                                               AND a.number = i.number), 0)::bigint AS owed
-           FROM sale_installments i WHERE i.voided_at IS NULL),
-         owing AS (
-           SELECT customer_id, sum(owed)::bigint AS balance_cents,
-                  coalesce(sum(owed) FILTER (WHERE due_on < inventory_local_date($1)), 0)::bigint
-                    AS late_cents,
-                  count(*) FILTER (WHERE due_on < inventory_local_date($1)) AS late_installments,
-                  min(due_on) FILTER (WHERE due_on < inventory_local_date($1)) AS oldest_due_on
-           FROM open WHERE owed > 0 GROUP BY customer_id)
+    let sql = format!(
+        "{OWING}
          SELECT o.customer_id, c.name, c.phone, o.balance_cents, o.late_cents,
                 o.late_installments, o.oldest_due_on
          FROM owing o JOIN customers c ON c.id = o.customer_id
          WHERE o.late_installments > 0
-           AND ($2::date IS NULL OR (o.oldest_due_on, o.customer_id) > ($2, $3::uuid))
-         ORDER BY o.oldest_due_on, o.customer_id LIMIT $4",
-    )
-    .bind(filter.at)
-    .bind(after_due)
-    .bind(after_id)
-    .bind(filter.limit)
-    .fetch_all(conn)
-    .await?;
+           AND ($4::date IS NULL OR (o.oldest_due_on, o.customer_id) > ($4, $5::uuid))
+         ORDER BY o.oldest_due_on, o.customer_id LIMIT $6"
+    );
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(filter.today)
+        .bind(due_soon(filter.today).to())
+        .bind(None::<Uuid>)
+        .bind(after_due)
+        .bind(after_id)
+        .bind(filter.limit)
+        .fetch_all(conn)
+        .await?;
+    Ok(rows)
+}
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct OwingRow {
+    pub customer_id: Uuid,
+    pub name: String,
+    pub phone: Option<String>,
+    pub balance_cents: i64,
+    pub late_cents: i64,
+    pub late_installments: i64,
+    /// The oldest unpaid date already past.
+    pub oldest_due_on: Option<Date>,
+    /// Due in the days of [`due_soon`].
+    pub due_soon_cents: i64,
+    /// The first unpaid date still to come, today included.
+    pub next_due_on: Option<Date>,
+}
+
+/// Every customer who owes something in the caller's stores, or in `store`.
+pub(crate) async fn owing(
+    conn: &mut PgConnection,
+    today: Date,
+    store: Option<Uuid>,
+) -> Sales<Vec<OwingRow>> {
+    let sql = format!(
+        "{OWING}
+         SELECT o.*, c.name, c.phone FROM owing o JOIN customers c ON c.id = o.customer_id"
+    );
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(today)
+        .bind(due_soon(today).to())
+        .bind(store)
+        .fetch_all(conn)
+        .await?;
     Ok(rows)
 }

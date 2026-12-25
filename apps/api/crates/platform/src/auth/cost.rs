@@ -4,7 +4,8 @@
 //! [`CostCents`] has no `Serialize`, `Display` or getter: the only way into a
 //! response is [`CostSight::show`], which yields a [`ShownCost`] (`null` for
 //! everyone without the permission), and a `CostSight` is only made from the
-//! caller's `AuthContext`. A response field typed `i64` for a cost can't be
+//! caller's `AuthContext`. Ordering by a cost takes a [`SeenCosts`], which
+//! only exists for a caller who sees them. A response field typed `i64` for a cost can't be
 //! filled from a `CostCents`, and `bin/server/tests/cost_fields.rs` fails on
 //! any cost or profit property of a response that isn't a `ShownCost`.
 
@@ -108,6 +109,28 @@ impl CostSight {
     pub fn show(self, cost: CostCents) -> ShownCost {
         ShownCost(self.visible.then_some(cost.0))
     }
+
+    /// Proof that the caller sees costs, to order by one; `None` for
+    /// everyone else, to whom the order alone would tell them.
+    pub fn seen(self) -> Option<SeenCosts> {
+        self.visible.then_some(SeenCosts(()))
+    }
+}
+
+/// Held only by a caller with `costs.view` ([`CostSight::seen`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SeenCosts(());
+
+impl SeenCosts {
+    /// The cost as a number, to sort and page by.
+    ///
+    /// ```ignore
+    /// let seen = CostSight::of(proof.context()).seen().ok_or(CostsHidden)?;
+    /// rows.sort_by_key(|row| seen.cents(row.cost));
+    /// ```
+    pub const fn cents(self, cost: CostCents) -> i64 {
+        cost.0
+    }
 }
 
 /// Cents, only for callers holding `costs.view`; `null` for everyone else.
@@ -127,6 +150,14 @@ mod tests {
         let shown = CostSight { visible: true }.show(cost);
         assert_eq!(serde_json::to_string(&hidden).ok(), Some("null".into()));
         assert_eq!(serde_json::to_string(&shown).ok(), Some("4990".into()));
+    }
+
+    #[test]
+    fn only_a_caller_who_sees_costs_can_order_by_them() {
+        let cost = CostCents::from_cents(4_990);
+        assert!(CostSight { visible: false }.seen().is_none());
+        let seen = CostSight { visible: true }.seen();
+        assert_eq!(seen.map(|seen| seen.cents(cost)), Some(4_990));
     }
 
     #[test]

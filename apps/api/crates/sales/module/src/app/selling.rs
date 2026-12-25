@@ -31,7 +31,6 @@ use super::error::{Sales, SalesError};
 use super::sale_read::sale_view;
 use super::views::Sale;
 use super::{CreateProof, Outcome, SalesDeps, begin};
-use crate::infra::fiado;
 use crate::infra::sales::{self, SaleHeader};
 
 pub(crate) struct NewSale<'a> {
@@ -130,7 +129,7 @@ pub(crate) async fn sale_time(
     date: BusinessDate,
     at: OffsetDateTime,
 ) -> Sales<SaleTime> {
-    let today = fiado::local_date(tx.conn(), at).await?;
+    let today = inventory::local_date(tx.conn(), at).await?;
     Ok(SaleTime {
         at,
         on: date.recorded_on(today)?,

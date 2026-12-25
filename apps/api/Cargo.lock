@@ -1697,6 +1697,7 @@ dependencies = [
  "catalog-domain",
  "kernel",
  "proptest",
+ "serde",
  "thiserror",
  "time",
  "uuid",

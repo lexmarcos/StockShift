@@ -1001,6 +1001,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/reports/fiado": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * What customers owe: totals, and who owes it, late first, 30 per page.
+     *     Totals and customers agree with `/receivables/late` and the accounts.
+     */
+    get: operations["fiado_report"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/reports/losses": {
     parameters: {
       query?: never
@@ -1013,6 +1033,81 @@ export interface paths {
      *     company apart from losses.
      */
     get: operations["losses"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/reports/month": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * A month's sales, money received and profit against the month before, and
+     *     today's sales. Days are the business dates (`sold_on`, `received_on`, the
+     *     day of a cancellation) in America/Fortaleza.
+     */
+    get: operations["month_report"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/reports/running-low": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Variants to buy again: sold in the last 60 days against what is left in
+     *     the store, 30 per page.
+     */
+    get: operations["running_low"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/reports/sales-by-brand": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** What was sold in a period, by brand (every brand, unpaged). */
+    get: operations["sales_by_brand"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/reports/sales-by-product": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** What was sold in a period, by product variant, 30 per page. */
+    get: operations["sales_by_product"]
     put?: never
     post?: never
     delete?: never
@@ -1762,6 +1857,10 @@ export interface components {
        */
       product_count: number
     }
+    BrandSales: {
+      brand?: components["schemas"]["NamedRef"] | null
+      sold: components["schemas"]["SoldTotals"]
+    }
     BrandWorth: {
       brand?: components["schemas"]["NamedRef"] | null
       worth: components["schemas"]["StockWorth"]
@@ -2222,6 +2321,18 @@ export interface components {
       id: string
       name: string
     }
+    DaySales: {
+      /**
+       * Format: date
+       * @description America/Fortaleza.
+       * @example 2026-12-25
+       */
+      on: string
+      /** Format: int64 */
+      sale_count: number
+      /** Format: int64 */
+      sold_cents: number
+    }
     /**
      * @description The discount on the total: cents, or a percent (0..100, at most 2
      *     decimals) resolved to cents rounding half up.
@@ -2363,6 +2474,67 @@ export interface components {
       | "within_30_days"
       | "within_60_days"
       | "within_90_days"
+    /** @description A customer who owes something. */
+    FiadoCustomer: {
+      /**
+       * Format: int64
+       * @description Everything still owed, late or not.
+       */
+      balance_cents: number
+      customer: components["schemas"]["CustomerRef"]
+      /**
+       * Format: int64
+       * @description Days since that date; 0 when nothing is late.
+       */
+      days_late: number
+      /**
+       * Format: int64
+       * @description Still owed on installments past due.
+       */
+      late_cents: number
+      /** Format: int64 */
+      late_installments: number
+      /**
+       * Format: date
+       * @description The first unpaid date from today on; `null` when all of it is late.
+       * @example 2027-01-10
+       */
+      next_due_on?: string | null
+      /**
+       * Format: date
+       * @description The oldest unpaid date already past; `null` when nothing is late.
+       * @example 2026-11-10
+       */
+      oldest_due_on?: string | null
+      phone?: string | null
+    }
+    /** @description What customers owe in the stores asked for; voided installments out. */
+    FiadoReport: {
+      /**
+       * Format: int64
+       * @description Over every customer, not only this page's.
+       */
+      balance_cents: number
+      /** @description The next 7 days, today included. */
+      due_soon: components["schemas"]["ReportPeriod"]
+      /**
+       * Format: int64
+       * @description The part of it due on those days.
+       */
+      due_soon_cents: number
+      /**
+       * @description Every customer who owes something, 30 per page: the late ones, the
+       *     longest overdue first; then the others, the next due first.
+       */
+      items: components["schemas"]["FiadoCustomer"][]
+      /**
+       * Format: int64
+       * @description The part of it past due.
+       */
+      late_cents: number
+      /** @description Pass as `cursor` for the next page; `null` on the last page. */
+      next_cursor?: string | null
+    }
     /** @description The fiado part of a sale, in a listing. */
     FiadoSummary: {
       /** Format: int64 */
@@ -2551,6 +2723,18 @@ export interface components {
        */
       user_ids: string[]
     }
+    MethodReceived: {
+      /** Format: int64 */
+      from_fiado_cents: number
+      /** Format: int64 */
+      from_sales_cents: number
+      /** @description Never `fiado`. */
+      method: components["schemas"]["PaymentMethodView"]
+      /** Format: int64 */
+      refunded_cents: number
+      /** Format: int64 */
+      total_cents: number
+    }
     /**
      * @description A payment or a refund: method and amount (> 0). A fiado payment
      *     carries its `installments` (and needs the sale's customer); no other
@@ -2576,6 +2760,31 @@ export interface components {
       charge_id?: string | null
       installments?: components["schemas"]["InstallmentsRequest"] | null
       method: components["schemas"]["PaymentMethodView"]
+    }
+    MonthReport: {
+      current: components["schemas"]["PeriodFigures"]
+      /** @description False for the current month, which runs until today. */
+      finished: boolean
+      /**
+       * Format: date
+       * @description The day of the first sale (not cancelled) ever made in the stores
+       *     asked for; `null` without any. Later than `previous.period.from`, the
+       *     comparison isn't fair yet.
+       * @example 2026-10-03
+       */
+      first_sale_on?: string | null
+      /**
+       * @description `YYYY-MM`.
+       * @example 2026-12
+       */
+      month: string
+      /**
+       * @description The month before: as many days as `current` for the current month
+       *     (all of it when it is shorter), whole for a finished one.
+       */
+      previous: components["schemas"]["PeriodFigures"]
+      /** @description Today's sales, whatever the month asked for. */
+      today: components["schemas"]["DaySales"]
     }
     Movement: {
       /** Format: date-time */
@@ -2800,6 +3009,31 @@ export interface components {
       amount_cents: number
       method: components["schemas"]["PaymentMethodView"]
     }
+    PeriodFigures: {
+      /**
+       * Format: int64
+       * @description Sales made in the period and cancelled since (whenever that was).
+       */
+      cancelled_count: number
+      period: components["schemas"]["ReportPeriod"]
+      /**
+       * @description `sold_cents` minus what the units cost; card fees, freight and rent
+       *     aren't deducted.
+       */
+      profit_cents: components["schemas"]["ShownCost"]
+      received: components["schemas"]["Received"]
+      /**
+       * Format: int64
+       * @description How many sales those are.
+       */
+      sale_count: number
+      /**
+       * Format: int64
+       * @description Totals of the sales made in the period and not cancelled, fiado
+       *     included.
+       */
+      sold_cents: number
+    }
     Photo: {
       content_type: string
       /** Format: int32 */
@@ -2896,6 +3130,10 @@ export interface components {
       id: string
       name: string
     }
+    ProductSales: {
+      sold: components["schemas"]["SoldTotals"]
+      variant: components["schemas"]["VariantRef"]
+    }
     /** @description One product's stock in the caller's stores (the product list). */
     ProductStock: {
       /**
@@ -2961,6 +3199,43 @@ export interface components {
     ReceiveUnitsRequest: {
       /** @description 1..200 codes of this transfer; codes already received are ignored. */
       unit_codes: string[]
+    }
+    /** @description Money that came in, less what was given back. */
+    Received: {
+      /**
+       * Format: int64
+       * @description Received by debit and credit card, sales and fiado, before refunds.
+       *     The card fees aren't deducted from it (nobody records them).
+       */
+      by_card_cents: number
+      /**
+       * @description cash, pix, debit_card, credit_card, always the four; each column
+       *     sums to the one above.
+       */
+      by_method: components["schemas"]["MethodReceived"][]
+      /**
+       * Format: int64
+       * @description Paid by customers towards their fiado, by the day they paid.
+       */
+      from_fiado_cents: number
+      /**
+       * Format: int64
+       * @description Paid with the sales made in the period (all but fiado), those
+       *     cancelled later included.
+       */
+      from_sales_cents: number
+      /**
+       * Format: int64
+       * @description Given back by the sales cancelled in the period, whenever they were
+       *     made.
+       */
+      refunded_cents: number
+      /**
+       * Format: int64
+       * @description `from_sales_cents` + `from_fiado_cents` − `refunded_cents`; negative
+       *     when more was given back.
+       */
+      total_cents: number
     }
     /** @description A payment a customer made towards their fiado, and what it settled. */
     ReceivedPayment: {
@@ -3043,6 +3318,38 @@ export interface components {
        * @description Users holding this role (active or not). Only unassigned roles can be deleted.
        */
       user_count: number
+    }
+    RunningLow: {
+      /**
+       * @description Variants that sold 2 or more in a store and have at most half of that
+       *     left there (available + incoming); the least left for what sells
+       *     first, 30 per page. Archived stores are left out.
+       */
+      items: components["schemas"]["RunningLowItem"][]
+      /** @description Pass as `cursor` for the next page; `null` on the last page. */
+      next_cursor?: string | null
+      /** @description The last 60 days, today included. */
+      period: components["schemas"]["ReportPeriod"]
+    }
+    /** @description A variant selling faster than its stock in a store lasts. */
+    RunningLowItem: {
+      /**
+       * Format: int64
+       * @description In stock there and not expired; units a payment link reserves count.
+       */
+      available_units: number
+      /**
+       * Format: int64
+       * @description On their way there.
+       */
+      incoming_units: number
+      /**
+       * Format: int64
+       * @description Sold there in the period (cancelled sales out).
+       */
+      sold_units: number
+      store: components["schemas"]["StoreRef"]
+      variant: components["schemas"]["VariantRef"]
     }
     Sale: {
       cancellation?: components["schemas"]["Cancellation"] | null
@@ -3153,6 +3460,20 @@ export interface components {
       /** Format: int64 */
       unit_count: number
     }
+    SalesByBrand: {
+      /** @description Every brand with a sale in the period, in the order asked. */
+      items: components["schemas"]["BrandSales"][]
+      /** @description Over every brand. */
+      total: components["schemas"]["SoldTotals"]
+    }
+    SalesByProduct: {
+      /** @description Variants sold in the period, in the order asked, 30 per page. */
+      items: components["schemas"]["ProductSales"][]
+      /** @description Pass as `cursor` for the next page; `null` on the last page. */
+      next_cursor?: string | null
+      /** @description Over every variant, not only this page's. */
+      total: components["schemas"]["SoldTotals"]
+    }
     ScanUnitsRequest: {
       /** @description 1..200 codes, bare or `SS1:`-prefixed; a code scanned before is ignored. */
       unit_codes: string[]
@@ -3174,6 +3495,20 @@ export interface components {
       display_name: string
       email: string
       password: components["schemas"]["RawPassword"]
+    }
+    /** @description Units sold in a period (cancelled sales out). */
+    SoldTotals: {
+      /**
+       * Format: int64
+       * @description What was charged for them, each sale's discount shared among its
+       *     units in proportion to price. Over every item it is the month
+       *     report's `sold_cents`.
+       */
+      net_cents: number
+      /** @description `net_cents` minus what they cost. */
+      profit_cents: components["schemas"]["ShownCost"]
+      /** Format: int64 */
+      units: number
     }
     /** @description Units in stock now or on their way to the stores asked for. */
     StockValue: {
@@ -6967,6 +7302,64 @@ export interface operations {
       }
     }
   }
+  fiado_report: {
+    parameters: {
+      query?: {
+        /** @description Only this store. */
+        store_id?: string
+        /** @description `next_cursor` from the previous page. */
+        cursor?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["FiadoReport"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing reports.view */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown store */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
   losses: {
     parameters: {
       query: {
@@ -7024,6 +7417,266 @@ export interface operations {
         }
       }
       /** @description Bad dates, or more than 366 days */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  month_report: {
+    parameters: {
+      query?: {
+        /**
+         * @description `YYYY-MM`, up to the current month (the default).
+         * @example 2026-12
+         */
+        month?: string
+        /** @description Only this store. */
+        store_id?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["MonthReport"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing reports.view */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown store */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Not a month, or one that hasn't started */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  running_low: {
+    parameters: {
+      query?: {
+        /** @description Only this store. */
+        store_id?: string
+        /** @description `next_cursor` from the previous page. */
+        cursor?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["RunningLow"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing reports.view */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown store */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  sales_by_brand: {
+    parameters: {
+      query: {
+        /**
+         * @description First day, `YYYY-MM-DD`.
+         * @example 2026-12-01
+         */
+        from: string
+        /**
+         * @description Last day, included; at most 366 days in all.
+         * @example 2026-12-31
+         */
+        to: string
+        /** @description Only this store. */
+        store_id?: string
+        /** @description The most first; `net` by default. `profit` needs `costs.view`. */
+        order_by?: "net" | "units" | "profit"
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["SalesByBrand"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing reports.view, or costs.view to order by profit */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown store */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Bad dates, or more than 366 days */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  sales_by_product: {
+    parameters: {
+      query: {
+        /**
+         * @description First day, `YYYY-MM-DD`.
+         * @example 2026-12-01
+         */
+        from: string
+        /**
+         * @description Last day, included; at most 366 days in all.
+         * @example 2026-12-31
+         */
+        to: string
+        /** @description Only this store. */
+        store_id?: string
+        /** @description The most first; `net` by default. `profit` needs `costs.view`. */
+        order_by?: "net" | "units" | "profit"
+        /** @description `next_cursor` from the previous page, with the same `order_by`. */
+        cursor?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["SalesByProduct"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing reports.view, or costs.view to order by profit */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown store */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Bad dates or cursor, or more than 366 days */
       422: {
         headers: {
           [name: string]: unknown

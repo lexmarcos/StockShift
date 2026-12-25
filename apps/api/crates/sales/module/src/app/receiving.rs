@@ -21,7 +21,7 @@ use super::sale_read::corrupt;
 use super::views::PaymentMethodView;
 use super::{CreateProof, Outcome, SalesDeps, begin};
 use crate::infra::customer_payments::{self as payments, AllocationRow, PaymentHeader, PaymentRow};
-use crate::infra::{fiado, sales};
+use crate::infra::sales;
 
 pub(crate) struct NewCustomerPayment<'a> {
     pub store_id: Uuid,
@@ -49,7 +49,7 @@ pub(crate) async fn receive_payment(
         return replay(tx, existing, (customer, key)).await;
     }
     let received_at = deps.clock.now();
-    let today = fiado::local_date(tx.conn(), received_at).await?;
+    let today = inventory::local_date(tx.conn(), received_at).await?;
     let received_on = received_on.recorded_on(today)?;
     require_visible(&mut tx, customer, input.store_id).await?;
     let header = PaymentHeader {
