@@ -10,6 +10,7 @@ import { useReachesStore } from "@/components/layouts/use-reaches-store"
 import { buttonVariants } from "@/components/ui/button"
 import { paths } from "@/config/paths"
 import { START_SCANNING_STATE } from "@/features/inventory/utils/entry-scan-state"
+import { HomeSummary } from "@/features/reports/components/home-summary"
 import { ChargeReminder } from "@/features/sales/components/charge-reminder"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
@@ -75,11 +76,14 @@ function HomeActions({ actions }: { actions: readonly HomeAction[] }) {
   )
 }
 
-// "Início": whose company this is and the day's two jobs, at the bottom on
-// phones (the account and its administration live under "Conta"). A card
-// charge without an answer comes first: the installed app reopens here.
+// "Início": whose company this is, how the current store is doing (for who
+// reads the reports) and the day's two jobs, at the bottom on phones (the
+// account and its administration live under "Conta"). A card charge without
+// an answer comes first: the installed app reopens here. The buttons are the
+// page's own: they work while the summary loads and when it fails.
 export default function HomeRoute() {
   const user = useUser()
+  const { store } = useCurrentStore()
   const actions = useHomeActions()
   return (
     <Page
@@ -90,6 +94,9 @@ export default function HomeRoute() {
     >
       {hasPermission(user, PERMISSIONS.salesCreate) && (
         <ChargeReminder userId={user.user_id} />
+      )}
+      {hasPermission(user, PERMISSIONS.reportsView) && store !== null && (
+        <HomeSummary store={store} />
       )}
     </Page>
   )

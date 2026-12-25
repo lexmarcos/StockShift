@@ -124,6 +124,23 @@ function NewEntryLink() {
 }
 
 /**
+ * The report that goes with what the list shows: what to buy again, or,
+ * while it is filtered by expiry, the lots by how soon they expire.
+ */
+function ReportLink(props: { expiring: boolean; all: boolean }) {
+  const { expiring, runningLow } = paths.reports
+  const report = props.expiring ? expiring : runningLow
+  return (
+    <Link
+      to={report.getHref({ allStores: props.all })}
+      className={buttonVariants({ variant: "link" })}
+    >
+      {props.expiring ? "Ver por prazo" : "O que está acabando"}
+    </Link>
+  )
+}
+
+/**
  * "Estoque": the current store's stock ("Todas as lojas" with two or more),
  * search and "Vence em breve", the variants in stock, and the day's
  * actions — "Dar entrada" (the primary one, at the bottom on phones),
@@ -135,6 +152,7 @@ function NewEntryLink() {
 export function StockHomeScreen({ catalog }: { catalog: CatalogLookup }) {
   const user = useUser()
   const canManage = hasPermission(user, PERMISSIONS.stockManage)
+  const readsReports = hasPermission(user, PERMISSIONS.reportsView)
   const { store, stores } = useCurrentStore()
   const scope = useStoreScope()
   const { search, expiring, update } = useStockSearch()
@@ -203,14 +221,16 @@ export function StockHomeScreen({ catalog }: { catalog: CatalogLookup }) {
           value={search}
           onSearch={(text) => update({ search: text })}
         />
-        <Button
-          variant={expiring ? "secondary" : "outline"}
-          className="self-start"
-          aria-pressed={expiring}
-          onClick={() => update({ expiring: !expiring })}
-        >
-          Vence em breve ({EXPIRING_SOON_DAYS} dias)
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant={expiring ? "secondary" : "outline"}
+            aria-pressed={expiring}
+            onClick={() => update({ expiring: !expiring })}
+          >
+            Vence em breve ({EXPIRING_SOON_DAYS} dias)
+          </Button>
+          {readsReports && <ReportLink expiring={expiring} all={scope.all} />}
+        </div>
       </div>
       <StockList
         stores={stores}

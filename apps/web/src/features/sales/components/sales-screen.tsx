@@ -33,6 +33,7 @@ function NewSaleLink() {
  * every store she reaches), each opening its page; above them "Clientes",
  * "Fiado atrasado" and, for who sells, the payment links still open (when
  * there are some) and "Cobranças sem venda".
+ * "Resumo do mês", beside the list's title, for who reads the reports.
  * "Nova venda" (pinned at the bottom on phones) with `sales.create`.
  *
  * @example <SalesScreen />
@@ -40,6 +41,7 @@ function NewSaleLink() {
 export function SalesScreen() {
   const user = useUser()
   const canSell = hasPermission(user, PERMISSIONS.salesCreate)
+  const readsReports = hasPermission(user, PERMISSIONS.reportsView)
   const { store } = useCurrentStore()
   const scope = useStoreScope()
   const page = (content: ReactNode) => (
@@ -75,9 +77,19 @@ export function SalesScreen() {
       {canSell && <PaymentLinksLink storeId={store.id} />}
       {canSell && <ChargesLink storeId={store.id} />}
       <section aria-labelledby="sales-recent" className="flex flex-col gap-3">
-        <h2 id="sales-recent" className="text-lg font-medium">
-          Vendas recentes
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="sales-recent" className="text-lg font-medium">
+            Vendas recentes
+          </h2>
+          {readsReports && (
+            <Link
+              to={paths.reports.month.getHref({ allStores: scope.all })}
+              className={buttonVariants({ variant: "link", size: "sm" })}
+            >
+              Resumo do mês
+            </Link>
+          )}
+        </div>
         <StoreScope all={scope.all} onShowAll={scope.showAll} />
         <SaleList
           filters={{ storeId: scope.storeId }}
