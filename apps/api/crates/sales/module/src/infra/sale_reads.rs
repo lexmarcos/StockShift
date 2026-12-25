@@ -5,7 +5,7 @@
 
 use platform::auth::cost::CostCents;
 use sqlx::PgConnection;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::app::error::Sales;
@@ -17,6 +17,7 @@ pub(crate) struct HeaderRow {
     pub store_name: String,
     pub status: String,
     pub sold_at: OffsetDateTime,
+    pub sold_on: Date,
     pub created_by: Uuid,
     pub seller_name: String,
     pub customer_id: Option<Uuid>,
@@ -40,8 +41,8 @@ pub(crate) struct HeaderRow {
 }
 
 const HEADER: &str = "
-    SELECT s.id, s.store_id, d.name AS store_name, s.status, s.sold_at, s.created_by,
-           seller.display_name AS seller_name, s.customer_id, c.name AS customer_name, s.note,
+    SELECT s.id, s.store_id, d.name AS store_name, s.status, s.sold_at, s.sold_on,
+           s.created_by, seller.display_name AS seller_name, s.customer_id, c.name AS customer_name, s.note,
            s.subtotal_cents, s.discount_cents, s.total_cents, s.cancelled_by,
            canceller.display_name AS canceller_name, s.cancelled_at, s.cancel_reason,
            (SELECT count(*) FROM sale_lines l WHERE l.sale_id = s.id) AS unit_count,
@@ -67,31 +68,39 @@ pub(crate) async fn header(conn: &mut PgConnection, id: Uuid) -> Sales<Option<He
     Ok(row)
 }
 
-/// What a listing asks for; `after` = (sold_at in µs, id) of the last row.
+/// A listing's place: (sold_on, sold_at in µs, id) of the last row.
+pub(crate) type SaleKey = (Date, i64, Uuid);
+
+/// What a listing asks for; `after` = the last row's key.
 pub(crate) struct SaleFilter {
     pub store: Option<Uuid>,
     pub customer: Option<Uuid>,
     pub status: Option<&'static str>,
-    pub after: Option<(i64, Uuid)>,
+    pub after: Option<SaleKey>,
     pub limit: i64,
 }
 
-/// Newest first, keyset on (sold_at, id).
+/// The latest day first, then the last recorded; keyset on (sold_on,
+/// sold_at, id), `sales_listing_idx` (0033).
 pub(crate) async fn headers(conn: &mut PgConnection, filter: &SaleFilter) -> Sales<Vec<HeaderRow>> {
-    let (micros, id) = filter.after.unzip();
+    let day = filter.after.map(|(day, _, _)| day);
+    let micros = filter.after.map(|(_, micros, _)| micros);
+    let id = filter.after.map(|(_, _, id)| id);
     let sql = format!(
         "{HEADER}
          WHERE ($1::uuid IS NULL OR s.store_id = $1)
            AND ($2::uuid IS NULL OR s.customer_id = $2)
            AND ($3::text IS NULL OR s.status = $3)
-           AND ($4::bigint IS NULL
-                OR (s.sold_at, s.id) < (timestamptz 'epoch' + $4 * interval '1 microsecond', $5::uuid))
-         ORDER BY s.sold_at DESC, s.id DESC LIMIT $6"
+           AND ($4::date IS NULL
+                OR (s.sold_on, s.sold_at, s.id)
+                   < ($4, timestamptz 'epoch' + $5 * interval '1 microsecond', $6::uuid))
+         ORDER BY s.sold_on DESC, s.sold_at DESC, s.id DESC LIMIT $7"
     );
     let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(filter.store)
         .bind(filter.customer)
         .bind(filter.status)
+        .bind(day)
         .bind(micros)
         .bind(id)
         .bind(filter.limit)

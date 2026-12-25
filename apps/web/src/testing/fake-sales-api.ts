@@ -24,7 +24,8 @@ import {
 } from "@/testing/fake-sales-fiado"
 import type { PaymentLinkFixture } from "@/testing/fake-sales-link-rules"
 import type { SalesLinkBook } from "@/testing/fake-sales-links"
-import { SalesSaleRoutes, type SaleFixture } from "@/testing/fake-sales-sales"
+import { SalesSaleRoutes } from "@/testing/fake-sales-sales"
+import type { SaleFixture } from "@/testing/fake-sales-views"
 
 export type { SalesRoute }
 

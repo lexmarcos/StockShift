@@ -10,11 +10,11 @@ import type {
   CustomerAccount,
   ReceivedPayment,
 } from "@/types/api"
-import { formatMoment } from "@/utils/dates"
-import { companyToday, formatDay } from "@/utils/expiry"
+import { formatDay } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
 
 import { allocationWords } from "../utils/account-words"
+import { happenedWhen, recordedLater } from "../utils/business-day"
 import { salesErrorMessage } from "../utils/describe-sales-error"
 import { installmentName } from "../utils/installment-words"
 import { cardWords } from "../utils/payment-methods"
@@ -123,7 +123,7 @@ function Installments(props: {
 
 /** The sale an installment belongs to: its day and store. */
 function SaleLink({ line }: { line: AccountInstallment }) {
-  const day = formatDay(companyToday(new Date(line.sold_at)))
+  const day = formatDay(line.sold_on)
   return (
     <Link
       to={paths.sales.sale.getHref(line.sale_id)}
@@ -171,6 +171,8 @@ function PaymentItem(props: {
   onReceipt: () => void
 }) {
   const { payment } = props
+  const when = happenedWhen(payment.received_on, payment.received_at)
+  const later = recordedLater(payment.received_on, payment.received_at)
   return (
     <li className="flex flex-col gap-1 border-b px-4 py-3 last:border-b-0">
       <span className="flex justify-between gap-3 text-base font-medium tabular-nums">
@@ -178,8 +180,8 @@ function PaymentItem(props: {
         <span>{formatBrl(payment.amount_cents)}</span>
       </span>
       <span className="text-sm text-muted-foreground">
-        {formatMoment(payment.received_at)} · {payment.store.name} ·{" "}
-        {payment.received_by.display_name}
+        {when} · {payment.store.name} · {payment.received_by.display_name}
+        {later && ` · Registrado em ${later}`}
       </span>
       {payment.note && <span className="text-sm">{payment.note}</span>}
       <ul
@@ -198,7 +200,7 @@ function PaymentItem(props: {
       <Button
         variant="outline"
         className="self-start"
-        aria-label={`Recibo do pagamento de ${formatBrl(payment.amount_cents)} em ${formatMoment(payment.received_at)}`}
+        aria-label={`Recibo do pagamento de ${formatBrl(payment.amount_cents)} em ${when}`}
         onClick={props.onReceipt}
       >
         Recibo

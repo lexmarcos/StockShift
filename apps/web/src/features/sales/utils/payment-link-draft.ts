@@ -1,9 +1,11 @@
 import { ApiError } from "@/lib/api-client"
 import { outcomeUnknown } from "@/lib/outcome-unknown"
 import type { CreatePaymentLinkRequest } from "@/types/api"
+import { companyToday } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
 import { randomUuid } from "@/utils/random-uuid"
 
+import { businessDay } from "./business-day"
 import { MIN_CHARGE_CENTS, saleTotal } from "./charge-terms"
 import { linksNotConfigured } from "./describe-payment-link-error"
 import { DEFAULT_METHOD } from "./payment-methods"
@@ -21,14 +23,18 @@ const WHOLE_TOTAL: PaymentRow[] = [{ method: DEFAULT_METHOD, amount: "" }]
 
 /**
  * The request for `draft`, or what stops it (in pt-BR). Never a price: the
- * server prices the codes.
+ * server prices the codes. Never a day: the sale happens when it is paid.
  *
  * @example linkRequest(newSaleDraft()) // "Leia a etiqueta de cada item vendido."
  */
 export function linkRequest(
   draft: SaleDraft
 ): CreatePaymentLinkRequest | string {
-  const sale = saleRequest({ ...draft, payments: WHOLE_TOTAL })
+  const sale = saleRequest({
+    ...draft,
+    payments: WHOLE_TOTAL,
+    soldOn: undefined,
+  })
   if (typeof sale === "string") return sale
   return {
     store_id: sale.store_id,
@@ -48,13 +54,18 @@ export function linkRequest(
  *
  * @example linkProblem(draft) // "Leia a etiqueta de cada item vendido."
  */
-export function linkProblem(draft: SaleDraft): string | null {
+export function linkProblem(
+  draft: SaleDraft,
+  today: string = companyToday()
+): string | null {
   const charged = draft.payments.some((row) => {
     const status = rowCharge(row)?.status
     return status === "open" || status === "approved"
   })
   if (charged)
     return "Esta venda já tem uma cobrança no app do InfinitePay. Finalize a venda com ela ou tire a cobrança antes."
+  if (businessDay(draft.soldOn, today) !== today)
+    return "Um link é pago a partir de agora. Volte a data da venda para hoje."
   const request = linkRequest(draft)
   if (typeof request === "string") return request
   if (saleTotal(draft) < MIN_CHARGE_CENTS)

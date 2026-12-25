@@ -39,7 +39,10 @@ export type StoredSale = {
   key: string
   storeId: string
   status: "completed" | "cancelled"
+  /** When it was recorded. */
   soldAt: string
+  /** The day it was made. */
+  soldOn: string
   seller: UserRef
   customerId: string | null
   note: string | null
@@ -54,6 +57,23 @@ export type StoredSale = {
     reason: string | null
     refunds: MoneyRow[]
   } | null
+}
+
+/**
+ * A sale to seed: units in stock in `store` sold at the store's price, on
+ * `day` (today by default). A fiado row gets its installments.
+ */
+export type SaleFixture = {
+  id?: string
+  store: string
+  codes: readonly string[]
+  payments?: MoneyRow[]
+  customerId?: string | null
+  discountCents?: number
+  by?: UserRef
+  day?: string
+  /** The day it was made, when typed in later on `day`. */
+  soldOn?: string
 }
 
 const PAYMENT_VIEWS: readonly PaymentMethodView[] = [
@@ -97,6 +117,7 @@ export class SaleViews {
       },
       status: sale.status,
       sold_at: sale.soldAt,
+      sold_on: sale.soldOn,
       seller: sale.seller,
       customer: customer ? { id: customer.id, name: customer.name } : null,
       unit_count: sale.lines.length,

@@ -5,11 +5,11 @@ import { LoadMoreButton } from "@/components/feedback/load-more-button"
 import { ROW_LINK_CLASS } from "@/components/row-link"
 import { paths } from "@/config/paths"
 import type { SaleSummary } from "@/types/api"
-import { formatMoment } from "@/utils/dates"
 import { formatBrl } from "@/utils/money"
 import { unitCount } from "@/utils/variant-words"
 
 import { useSales, type SaleFilters } from "../api/get-sales"
+import { happenedWhen } from "../utils/business-day"
 import { salesErrorMessage } from "../utils/describe-sales-error"
 
 function SaleRow(props: { sale: SaleSummary; showStore: boolean }) {
@@ -25,7 +25,7 @@ function SaleRow(props: { sale: SaleSummary; showStore: boolean }) {
       <Link to={paths.sales.sale.getHref(sale.id)} className={ROW_LINK_CLASS}>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-base font-medium tabular-nums">
-            {formatMoment(sale.sold_at)}
+            {happenedWhen(sale.sold_on, sale.sold_at)}
           </span>
           <span className="truncate text-sm text-muted-foreground">
             {who.join(" · ")}
@@ -51,8 +51,8 @@ function SaleRow(props: { sale: SaleSummary; showStore: boolean }) {
 }
 
 /**
- * Sales matching `filters`, newest first, 30 at a time ("Carregar mais"):
- * when, who bought and who sold, the total and the units (or "Cancelada",
+ * Sales matching `filters`, the latest day first (a sale typed in later is
+ * among those of its day), 30 at a time ("Carregar mais"): when, who bought and who sold, the total and the units (or "Cancelada",
  * in words).
  *
  * @example <SaleList filters={{ storeId }} label="Vendas" empty="Nenhuma venda ainda." showStore={false} />

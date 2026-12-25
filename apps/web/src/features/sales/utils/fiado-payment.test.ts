@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { ApiError } from "@/lib/api-client"
 import type { CustomerAccount } from "@/types/api"
 
-import { allocationWords, amountChoices } from "./account-words"
+import { accountUntil, allocationWords, amountChoices } from "./account-words"
 import { fiadoMessage, owedCents } from "./describe-fiado-error"
 import { receiveErrorMessage, salesErrorMessage } from "./describe-sales-error"
 import { installmentStateWords } from "./installment-words"
@@ -249,6 +249,7 @@ function line(
     sale_id: "sale-1",
     store: { id: "store-natal", name: "Natal" },
     sold_at: "2026-10-01T12:00:00Z",
+    sold_on: "2026-10-01",
     installment_count: 3,
     installment: {
       number,
@@ -289,6 +290,28 @@ describe("account words", () => {
     expect(
       amountChoices({ ...account, late_cents: 0, balance_cents: 3333 })
     ).toEqual([{ label: "Próxima parcela", cents: 3333 }])
+  })
+
+  it("counts only the sales made until the day of the payment", () => {
+    const later = { ...line(1, "late", 1000), sale_id: "sale-2" }
+    const both = {
+      ...account,
+      installments: [
+        ...account.installments,
+        { ...later, sold_on: "2026-10-20" },
+      ],
+      balance_cents: 7333,
+      late_cents: 3999,
+    }
+    const then = accountUntil(both, "2026-10-19")
+    expect(then.installments.map((each) => each.sale_id)).toEqual([
+      "sale-1",
+      "sale-1",
+      "sale-1",
+    ])
+    expect([then.balance_cents, then.late_cents]).toEqual([4999, 1666])
+    expect(accountUntil(both, "2026-10-20")).toBe(both)
+    expect(accountUntil(both, "2026-09-30").balance_cents).toBe(0)
   })
 
   it("says which installment a payment settled, and when only part of it", () => {

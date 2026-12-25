@@ -9,10 +9,14 @@ import { FIADO_NEEDS_CUSTOMER } from "./installment-plan"
 // (SalesRuleError: InstallmentCount, DueDate, FirstDueOutOfRange,
 // FiadoTooSmall, FiadoNeedsCustomer, TooManyFiado, FiadoTerms,
 // TermsWithoutFiado, ReceivedMethod, ReceivedAmount, Overpayment) and the
-// SSFIA / SSPAY RAISEs of migration 0024 (same words). The tests quote them.
+// SSFIA / SSPAY RAISEs of migrations 0024 and 0033 (same words). The tests quote them.
 
 const OVERPAYMENT =
   /^a payment of \d+ cents is more than the (\d+) cents the customer owes$/
+
+/** Received on an earlier day: more than the sales made until then owe. */
+const OVERPAYMENT_THEN =
+  /^a payment of \d+ cents on (\S+) is more than the (\d+) cents owed of sales made until then$/
 
 /**
  * What the customer owes in her stores, when a payment was refused for
@@ -35,6 +39,18 @@ export function owedCents(error: unknown): number | null {
 export function overpaymentWords(owed: number): string {
   if (owed === 0) return "Este cliente não deve nada no fiado das suas lojas."
   return `O valor passa do que o cliente deve: ${formatBrl(owed)}. Receba no máximo isso.`
+}
+
+/**
+ * A payment dated `day` for more than the sales made until then owe.
+ *
+ * @example overpaymentThenWords(1000, "2026-11-30") // "Das vendas feitas até 30/11/2026, o cliente deve R$ 10,00. …"
+ */
+export function overpaymentThenWords(owed: number, day: string): string {
+  const until = `Das vendas feitas até ${formatDay(day)}, o cliente`
+  return owed === 0
+    ? `${until} não deve nada. Confira a data do pagamento.`
+    : `${until} deve ${formatBrl(owed)}. Confira a data ou receba no máximo isso.`
 }
 
 /**
@@ -77,6 +93,9 @@ function termsMessage(detail: string): string | null {
 function receivedMessage(detail: string): string | null {
   const owed = OVERPAYMENT.exec(detail)?.[1]
   if (owed !== undefined) return overpaymentWords(Number(owed))
+  const then = OVERPAYMENT_THEN.exec(detail)
+  if (then?.[1] && then[2])
+    return overpaymentThenWords(Number(then[2]), then[1])
   if (detail.startsWith("amount_cents must be > 0"))
     return "Informe um valor maior que zero."
   if (

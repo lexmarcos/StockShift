@@ -27,16 +27,16 @@ pub(crate) struct SaleUnitRow {
 }
 
 /// The visible units with these codes, in code order, priced for `store`;
-/// `expired` judged on `at`'s date in the company's timezone.
+/// `expired` judged on `on`, the day of the sale, and reservations at `at`.
 pub(crate) async fn sale_units(
     conn: &mut PgConnection,
     codes: &[String],
     store: Uuid,
-    at: OffsetDateTime,
+    (at, on): (OffsetDateTime, Date),
 ) -> Inventory<Vec<SaleUnitRow>> {
     let rows = sqlx::query_as(
         "SELECT u.id, u.code, u.status, u.store_id, u.variant_id, u.lot_id, l.code AS lot_code,
-                l.expires_on, coalesce(l.expires_on < inventory_local_date($3), false) AS expired,
+                l.expires_on, coalesce(l.expires_on < $4, false) AS expired,
                 sp.sale_price_cents AS price_override, u.cost_cents,
                 sales_unit_held_until(u.id, $3) AS held_until
          FROM units u
@@ -47,6 +47,7 @@ pub(crate) async fn sale_units(
     .bind(codes)
     .bind(store)
     .bind(at)
+    .bind(on)
     .fetch_all(conn)
     .await?;
     Ok(rows)

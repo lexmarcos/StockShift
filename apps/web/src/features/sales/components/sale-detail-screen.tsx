@@ -12,6 +12,7 @@ import { formatMoment } from "@/utils/dates"
 import { formatBrl } from "@/utils/money"
 
 import { useSale } from "../api/get-sale"
+import { happenedWhen, recordedLater } from "../utils/business-day"
 import { salesErrorMessage } from "../utils/describe-sales-error"
 import {
   chargeNote,
@@ -26,6 +27,13 @@ import { SaleLineText } from "./sale-line-text"
 import { SaleTotals } from "./sale-totals"
 
 const BACK = { to: paths.sales.list.getHref(), label: "Vendas" }
+
+/** When it was made and, typed in later, the day that was: "20/12/2026 · Registrada em 25/12/2026". */
+function saleMoment(sale: Sale): string {
+  const later = recordedLater(sale.sold_on, sale.sold_at)
+  const when = happenedWhen(sale.sold_on, sale.sold_at)
+  return later ? `${when} · Registrada em ${later}` : when
+}
 
 function Facts({ sale }: { sale: Sale }) {
   return (
@@ -220,7 +228,7 @@ function SaleContent({ sale }: { sale: Sale }) {
     <Page
       title={`Venda de ${formatBrl(sale.total_cents)}`}
       tabTitle="Venda"
-      description={formatMoment(sale.sold_at)}
+      description={saleMoment(sale)}
       back={BACK}
       primaryAction={
         canSell && (

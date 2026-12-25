@@ -51,6 +51,7 @@ pub(crate) async fn sale_view(tx: &mut TenantTx, id: Uuid, at: OffsetDateTime) -
         store: head.store,
         status: head.status,
         sold_at: head.sold_at,
+        sold_on: head.sold_on,
         seller: head.seller,
         customer: head.customer,
         lines,
@@ -148,6 +149,7 @@ fn summary(row: HeaderRow) -> Sales<(SaleSummary, HeaderRest)> {
         },
         status: SaleStatusView::from(status),
         sold_at: row.sold_at,
+        sold_on: row.sold_on,
         seller: UserRef {
             id: row.created_by,
             display_name: row.seller_name,
@@ -230,8 +232,8 @@ pub(crate) struct SaleQuery<'a> {
     pub cursor: Option<&'a str>,
 }
 
-/// One page of the caller's stores' sales, newest first. A store the caller
-/// can't access lists nothing (the store policy hides its sales).
+/// One page of the caller's stores' sales, the latest day first. A store the
+/// caller can't access lists nothing (the store policy hides its sales).
 pub(crate) async fn list_sales(
     deps: &SalesDeps,
     proof: &ReadProof,
@@ -252,7 +254,7 @@ pub(crate) async fn list_sales(
         .map(|row| summary(row).map(|(summary, _)| summary))
         .collect::<Sales<Vec<_>>>()?;
     let (items, next_cursor) = cursor::page(summaries, PAGE_SIZE, |s: &SaleSummary| {
-        (micros(s.sold_at), s.id)
+        (s.sold_on, micros(s.sold_at), s.id)
     });
     Ok(SalePage { items, next_cursor })
 }

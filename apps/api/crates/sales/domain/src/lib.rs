@@ -1,12 +1,13 @@
 //! Sales rules with no I/O: money arithmetic of a sale (subtotal, discount,
 //! total, payments, refunds, profit), payment methods, the sale status,
 //! what a valid customer is, fiado (installment plans, late days, how a
-//! customer's payment settles their installments), card charges made in
-//! InfinitePay's app and its payment links. Each rule is at least as strict as the matching table
-//! CHECK or trigger (migrations 0020–0032);
+//! customer's payment settles their installments), the day a late record
+//! happened, card charges made in InfinitePay's app and its payment links. Each rule is at least as strict as the matching table
+//! CHECK or trigger (migrations 0020–0033);
 //! tests in the sales module run these values through the database.
 
 mod allocation;
+mod business_date;
 mod card_charge;
 mod card_installments;
 mod charge_return;
@@ -18,6 +19,7 @@ mod payment_link;
 mod status;
 
 pub use allocation::{DueOrder, allocate};
+pub use business_date::{BusinessDate, MAX_DAYS_BACK};
 pub use card_charge::{
     ChargeChangeRefused, ChargeStatus, ChargeTerms, MAX_CHARGE_INSTALLMENTS, MIN_CHARGE_CENTS,
     check_charge_fits,
@@ -88,13 +90,25 @@ pub enum SalesRuleError {
     )]
     DueDate { index: usize, value: String },
     #[error(
-        "the first installment is due on {first}; it must be between {today} (the sale's date) \
+        "the first installment is due on {first}; it must be between {sold_on} (the sale's date) \
          and {latest}"
     )]
     FirstDueOutOfRange {
         first: String,
-        today: String,
+        sold_on: String,
         latest: String,
+    },
+    #[error("{field} {value:?} is not a date in YYYY-MM-DD form")]
+    BusinessDate { field: &'static str, value: String },
+    #[error(
+        "{field} is {value}; it must be between {earliest} ({MAX_DAYS_BACK} days back) and \
+         {today} (today)"
+    )]
+    BusinessDateOutOfRange {
+        field: &'static str,
+        value: String,
+        earliest: String,
+        today: String,
     },
     #[error("fiado of {amount} cents can't be split into {count} installments of at least 1 cent")]
     FiadoTooSmall { amount: i64, count: u8 },

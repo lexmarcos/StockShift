@@ -1,8 +1,8 @@
 import type { FiadoView, Sale, SalePaymentView } from "@/types/api"
-import { formatMoment } from "@/utils/dates"
 import { formatDay } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
 
+import { happenedWhen } from "./business-day"
 import { installmentName, installmentStateWords } from "./installment-words"
 import { cardWords } from "./payment-methods"
 import {
@@ -31,7 +31,7 @@ export function saleReceipt(sale: Sale, company: string): ReceiptDocument {
     company,
     store: storeWords(sale.store.name),
     title: `Recibo de venda nº ${reference}`,
-    moment: formatMoment(sale.sold_at),
+    moment: happenedWhen(sale.sold_on, sale.sold_at),
     customer: sale.customer?.name ?? null,
     sections: [
       { kind: "items", items: groupItems(sale.lines) },

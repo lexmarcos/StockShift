@@ -21,6 +21,7 @@ import { useSaleDraft, type ChangeSaleDraft } from "../hooks/use-sale-draft"
 import { useSaleLink, type SaleLink } from "../hooks/use-sale-payment-link"
 import { useSaleScans, type RefusedRead } from "../hooks/use-sale-scans"
 import { useSubmitSale } from "../hooks/use-submit-sale"
+import { businessDay } from "../utils/business-day"
 import { approvedCents } from "../utils/charge-rows"
 import { paidSaleId } from "../utils/describe-charge-error"
 import {
@@ -35,6 +36,7 @@ import {
 } from "../utils/sale-draft"
 import { PAYMENT_WORDS, resolveDiscount, settleRows } from "../utils/sale-money"
 import { saleProblem } from "../utils/sale-request"
+import { BusinessDayField } from "./business-day-field"
 import { SaleCustomer, useCustomerPicker } from "./sale-customer"
 import { SaleLines } from "./sale-lines"
 import { SaleNoStore } from "./sale-no-store"
@@ -223,12 +225,15 @@ function SaleForm() {
   const [scanning, setScanning] = useState(false)
   const [tried, setTried] = useState(false)
   const submission = useSubmitSale({ draft, change, finish })
+  // Read each time: the app may stay open past midnight.
+  const today = companyToday()
+  const soldOn = businessDay(draft.soldOn, today)
   const scans = useSaleScans({
     storeId: draft.storeId,
     codes: draft.lines.map((line) => line.code),
+    soldOn: soldOn === today ? undefined : soldOn,
     onSellable: (line) => change((d) => addSaleLine(d, line)),
   })
-  const [today] = useState(companyToday)
   const money = useSaleMoney(draft, tried, today)
   const picker = useCustomerPicker((customer) =>
     change((d) => ({ ...d, customer }))
@@ -296,6 +301,18 @@ function SaleForm() {
           {storeName}
         </p>
       )}
+      {!link.awaiting && (
+        <BusinessDayField
+          label="Data da venda"
+          day={draft.soldOn}
+          today={today}
+          pastWords={(when) =>
+            `Esta venda vai ser registrada ${when}, não hoje.`
+          }
+          disabled={locked}
+          onChange={(day) => change((d) => ({ ...d, soldOn: day }))}
+        />
+      )}
       <ItemsSection
         draft={draft}
         change={change}
@@ -328,7 +345,7 @@ function SaleForm() {
         money={money}
         locked={locked}
         fiado={{
-          today,
+          today: soldOn,
           hasCustomer: draft.customer !== null,
           onChooseCustomer: picker.choose,
         }}
@@ -373,7 +390,8 @@ function SaleForm() {
  * whole sale by a payment link, where the API offers it) and "Finalizar
  * venda", pinned at the bottom. The draft and its idempotency key survive a call
  * or a reload; a lost answer locks it to "Tentar de novo" with the same
- * key. A sale with nothing read happens in the current store (the route
+ * key. "Data: Hoje" can be another day for a sale typed in later. A sale
+ * with nothing read happens in the current store (the route
  * remounts the screen when it switches).
  *
  * @example <NewSaleScreen />

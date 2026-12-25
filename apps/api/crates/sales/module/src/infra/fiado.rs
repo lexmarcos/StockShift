@@ -23,6 +23,7 @@ pub(crate) struct InstallmentRow {
     pub store_id: Uuid,
     pub store_name: String,
     pub sold_at: OffsetDateTime,
+    pub sold_on: Date,
     pub installment_count: i16,
     pub number: i16,
     pub due_on: Date,
@@ -32,8 +33,8 @@ pub(crate) struct InstallmentRow {
 }
 
 const INSTALLMENTS: &str = "
-    SELECT i.sale_id, i.store_id, d.name AS store_name, s.sold_at, p.installment_count, i.number,
-           i.due_on, i.amount_cents,
+    SELECT i.sale_id, i.store_id, d.name AS store_name, s.sold_at, s.sold_on,
+           p.installment_count, i.number, i.due_on, i.amount_cents,
            coalesce((SELECT sum(a.amount_cents) FROM customer_payment_allocations a
                      WHERE a.tenant_id = i.tenant_id AND a.payment_id = i.payment_id
                        AND a.number = i.number), 0)::bigint AS paid_cents,

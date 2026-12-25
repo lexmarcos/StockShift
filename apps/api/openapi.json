@@ -3275,7 +3275,7 @@
             }
           },
           "422": {
-            "description": "Bad input, or more than the customer owes (names both)",
+            "description": "Bad input, a received_on in the future or over 60 days back, or more than the customer owes, or owed on that day (names both)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4409,7 +4409,7 @@
         "tags": [
           "sales"
         ],
-        "summary": "Sales of the caller's stores, newest first, 30 per page.",
+        "summary": "Sales of the caller's stores, the latest `sold_on` first (then the last\nrecorded), 30 per page.",
         "operationId": "list_sales",
         "parameters": [
           {
@@ -4566,7 +4566,7 @@
             }
           },
           "422": {
-            "description": "Bad input, a discount over the subtotal, payments not summing to the total, a card charge of another method or amount, or fiado without a customer, with bad installments or a first due date out of range",
+            "description": "Bad input, a discount over the subtotal, payments not summing to the total, a card charge of another method or amount, a sold_on in the future or over 60 days back, or fiado without a customer, with bad installments or a first due date out of range",
             "content": {
               "application/json": {
                 "schema": {
@@ -4604,6 +4604,17 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "sold_on",
+            "in": "query",
+            "description": "The day the sale was made, when typing it in late (like\n`CreateSaleRequest.sold_on`): expiry is judged on it. Absent = today.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2026-12-20"
           }
         ],
         "responses": {
@@ -4646,7 +4657,7 @@
             }
           },
           "422": {
-            "description": "Malformed code",
+            "description": "Malformed code, or sold_on out of range",
             "content": {
               "application/json": {
                 "schema": {
@@ -7444,6 +7455,7 @@
           "sale_id",
           "store",
           "sold_at",
+          "sold_on",
           "installment_count",
           "installment"
         ],
@@ -7463,6 +7475,12 @@
           "sold_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "sold_on": {
+            "type": "string",
+            "format": "date",
+            "description": "The day the sale was made (America/Fortaleza); earlier than `sold_at`'s day when it\nwas typed in late.",
+            "example": "2026-12-20"
           },
           "store": {
             "$ref": "#/components/schemas/StoreRef"
@@ -8416,6 +8434,15 @@
             },
             "description": "0..10 rows summing exactly to the total the server computes (none\nonly for a total of 0); at most one `fiado` row, with its\n`installments` and a `customer_id` on the sale."
           },
+          "sold_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the sale was made, when typing it in late: up to 60 days\nback, never in the future (America/Fortaleza). Absent = today.",
+            "example": "2026-12-20"
+          },
           "store_id": {
             "type": "string",
             "format": "uuid"
@@ -8612,7 +8639,7 @@
             "items": {
               "$ref": "#/components/schemas/ReceivedPayment"
             },
-            "description": "Newest first."
+            "description": "The latest `received_on` first, then the last recorded."
           }
         }
       },
@@ -8674,6 +8701,15 @@
               "string",
               "null"
             ]
+          },
+          "received_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day it was received, when typing it in late: up to 60 days back,\nnever in the future (America/Fortaleza). Absent = today. It settles\nonly sales made until then.",
+            "example": "2026-12-20"
           },
           "store_id": {
             "type": "string",
@@ -10441,6 +10477,7 @@
           "method",
           "amount_cents",
           "received_at",
+          "received_on",
           "received_by",
           "allocations"
         ],
@@ -10483,10 +10520,17 @@
           },
           "received_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "When it was recorded."
           },
           "received_by": {
             "$ref": "#/components/schemas/UserRef"
+          },
+          "received_on": {
+            "type": "string",
+            "format": "date",
+            "description": "The day it was received (America/Fortaleza); earlier than `received_at`'s day when it\nwas typed in late.",
+            "example": "2026-12-20"
           },
           "store": {
             "$ref": "#/components/schemas/StoreRef",
@@ -10583,6 +10627,7 @@
           "store",
           "status",
           "sold_at",
+          "sold_on",
           "seller",
           "lines",
           "subtotal_cents",
@@ -10666,7 +10711,14 @@
           },
           "sold_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "When it was recorded."
+          },
+          "sold_on": {
+            "type": "string",
+            "format": "date",
+            "description": "The day it was made (America/Fortaleza); earlier than `sold_at`'s day when it\nwas typed in late.",
+            "example": "2026-12-20"
           },
           "status": {
             "$ref": "#/components/schemas/SaleStatusView"
@@ -10804,6 +10856,7 @@
           "store",
           "status",
           "sold_at",
+          "sold_on",
           "seller",
           "unit_count",
           "total_cents"
@@ -10850,7 +10903,14 @@
           },
           "sold_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "When it was recorded."
+          },
+          "sold_on": {
+            "type": "string",
+            "format": "date",
+            "description": "The day it was made (America/Fortaleza); earlier than `sold_at`'s day when it\nwas typed in late.",
+            "example": "2026-12-20"
           },
           "status": {
             "$ref": "#/components/schemas/SaleStatusView"

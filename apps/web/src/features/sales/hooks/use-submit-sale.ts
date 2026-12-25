@@ -3,6 +3,7 @@ import { useNavigate } from "react-router"
 import { paths } from "@/config/paths"
 import { outcomeUnknown } from "@/lib/outcome-unknown"
 import { useShowToast } from "@/lib/toasts"
+import { companyToday } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
 import { randomUuid } from "@/utils/random-uuid"
 
@@ -39,7 +40,8 @@ async function refreshPrices(draft: SaleDraft, change: ChangeSaleDraft) {
 /**
  * "Finalizar venda": sends the draft with its own idempotency key. On
  * success forgets the draft and opens the sale; with an unknown outcome
- * marks the draft `uncertain` and keeps the key for the retry; a 4xx
+ * marks the draft `uncertain` and keeps the key and the day for the retry
+ * (tomorrow's "Tentar de novo" is still a sale of today); a 4xx
  * recorded nothing, so the next send gets a new key (a changed price
  * refreshes the lines; a refused card charge, its row).
  *
@@ -57,6 +59,7 @@ export function useSubmitSale(options: {
     const { draft, change } = options
     const request = saleRequest(draft)
     if (typeof request === "string") return
+    const sentOn = draft.soldOn ?? companyToday()
     create.mutate(request, {
       onSuccess: (sale) => {
         options.finish()
@@ -71,6 +74,7 @@ export function useSubmitSale(options: {
         change((d) => ({
           ...d,
           uncertain,
+          soldOn: uncertain ? sentOn : d.soldOn,
           idempotencyKey: uncertain ? d.idempotencyKey : randomUuid(),
         }))
         if (serverTotal(failure) !== null) void refreshPrices(draft, change)

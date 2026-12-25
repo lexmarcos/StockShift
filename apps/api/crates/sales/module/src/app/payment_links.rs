@@ -15,8 +15,8 @@ use kernel::Money;
 use platform::auth::AuthContext;
 use platform::db::TenantTx;
 use sales_domain::{
-    Discount, LINK_LIFETIME, OrderRef, PaymentLinkStatus, SaleTotals, check_link_total,
-    link_description, parse_note,
+    BusinessDate, Discount, LINK_LIFETIME, OrderRef, PaymentLinkStatus, SaleTotals,
+    check_link_total, link_description, parse_note,
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -25,7 +25,7 @@ use super::error::{Sales, SalesError};
 use super::payment_link_read::{LINK, find, is_expired, link_view, status_of};
 use super::payment_link_views::{PaymentLink, PaymentLinkAvailability, UrlProblem};
 use super::sale_read::corrupt;
-use super::selling::require_customer;
+use super::selling::{require_customer, sale_time};
 use super::{CreateProof, Outcome, SalesDeps, begin};
 use crate::gateway::{CheckoutUrl, GatewayError, LinkOrder, PaymentLinkAccount};
 use crate::infra::card_charges::fresh_order_ref;
@@ -98,7 +98,8 @@ async fn store_link(deps: &SalesDeps, proof: &CreateProof, asked: &Asked) -> Sal
     if let Some(existing) = reads::by_key(tx.conn(), asked.key).await? {
         return replay(&mut tx, existing, asked).await;
     }
-    let units = inventory::lock_units_for_sale(&mut tx, asked.store, &asked.codes, now).await?;
+    let time = sale_time(&mut tx, BusinessDate::today(), now).await?;
+    let units = inventory::lock_units_for_sale(&mut tx, asked.store, &asked.codes, time).await?;
     if let Some(existing) = reads::by_key(tx.conn(), asked.key).await? {
         return replay(&mut tx, existing, asked).await;
     }

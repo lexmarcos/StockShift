@@ -53,6 +53,7 @@ fn account_line(row: &InstallmentRow, today: Date) -> AccountInstallment {
             name: row.store_name.clone(),
         },
         sold_at: row.sold_at,
+        sold_on: row.sold_on,
         installment_count: row.installment_count,
         installment: installment_view(row, today),
     }

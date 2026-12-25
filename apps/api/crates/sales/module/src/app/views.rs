@@ -6,7 +6,7 @@ use inventory::{Lot, StoreRef};
 use platform::auth::cost::ShownCost;
 use sales_domain::{PaymentMethod, SaleStatus};
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -115,8 +115,14 @@ pub struct Sale {
     pub id: Uuid,
     pub store: StoreRef,
     pub status: SaleStatusView,
+    /// When it was recorded.
     #[serde(with = "time::serde::rfc3339")]
     pub sold_at: OffsetDateTime,
+    /// The day it was made (America/Fortaleza); earlier than `sold_at`'s day when it
+    /// was typed in late.
+    #[serde(serialize_with = "kernel::calendar_date::serialize")]
+    #[schema(value_type = String, format = Date, example = "2026-12-20")]
+    pub sold_on: Date,
     pub seller: UserRef,
     pub customer: Option<CustomerRef>,
     pub note: Option<String>,
@@ -145,8 +151,14 @@ pub struct SaleSummary {
     pub id: Uuid,
     pub store: StoreRef,
     pub status: SaleStatusView,
+    /// When it was recorded.
     #[serde(with = "time::serde::rfc3339")]
     pub sold_at: OffsetDateTime,
+    /// The day it was made (America/Fortaleza); earlier than `sold_at`'s day when it
+    /// was typed in late.
+    #[serde(serialize_with = "kernel::calendar_date::serialize")]
+    #[schema(value_type = String, format = Date, example = "2026-12-20")]
+    pub sold_on: Date,
     pub seller: UserRef,
     pub customer: Option<CustomerRef>,
     pub unit_count: i64,

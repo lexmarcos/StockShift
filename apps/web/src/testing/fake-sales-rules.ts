@@ -188,6 +188,7 @@ export const createSaleBody = z.strictObject({
   discount: discountBody,
   payments: z.array(rowSchema),
   note: z.string().nullable().optional(),
+  sold_on: z.string().nullable().optional(),
 })
 /** `POST /sales/{id}/cancel`. */
 export const cancelSaleBody = z.strictObject({

@@ -2,7 +2,11 @@
 //! store's effective price now), discount on the total, payments summing to
 //! it, at most one of them fiado (its installments are written by the
 //! database from its terms). Idempotent by key: the same key again returns
-//! the sale it made (200).
+//! the sale it made (200), judged before the date's range: a request
+//! repeated days later still finds its sale.
+//!
+//! A sale may be typed in late: `sold_on` is the day it was made (0033),
+//! which judges expiry and fiado's first due date; `sold_at` is always now.
 //!
 //! Order: the units are locked first (in code order, by inventory), so a
 //! repeat of a request still in flight waits for it on the same units and
@@ -12,12 +16,12 @@
 //! can't be sold, inventory names the unit), the lines and the payments.
 //! The database checks it all adds up at commit.
 
-use inventory::UnitsForSale;
+use inventory::{SaleTime, UnitsForSale};
 use inventory_domain::parse_unit_codes;
 use platform::db::TenantTx;
 use sales_domain::{
-    Discount, Payment, RawPayment, SaleTotals, check_fiado, fiado_of, parse_note, parse_payments,
-    settle_payments,
+    BusinessDate, Discount, Payment, RawPayment, SaleTotals, check_fiado, parse_note,
+    parse_payments, settle_payments,
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -38,12 +42,15 @@ pub(crate) struct NewSale<'a> {
     pub discount: Discount,
     pub payments: Vec<RawPayment<'a>>,
     pub note: Option<&'a str>,
+    /// The day it was made; absent = today.
+    pub sold_on: Option<&'a str>,
 }
 
 /// The parts of the request that don't need the database.
 struct Checked {
     payments: Vec<Payment>,
     note: Option<String>,
+    sold_on: BusinessDate,
 }
 
 pub(crate) async fn create_sale(
@@ -55,18 +62,20 @@ pub(crate) async fn create_sale(
     let checked = Checked {
         payments: parse_payments(&input.payments)?,
         note: parse_note("note", input.note)?.map(|note| note.as_str().to_owned()),
+        sold_on: BusinessDate::parse("sold_on", input.sold_on)?,
     };
     let sold_at = deps.clock.now();
     let mut tx = begin(deps, proof.context()).await?;
     if let Some(existing) = sales::by_key(tx.conn(), input.idempotency_key).await? {
         return replay(tx, existing, sold_at).await;
     }
-    let units = inventory::lock_units_for_sale(&mut tx, input.store_id, &codes, sold_at).await?;
+    let time = sale_time(&mut tx, checked.sold_on, sold_at).await?;
+    let units = inventory::lock_units_for_sale(&mut tx, input.store_id, &codes, time).await?;
     if let Some(existing) = sales::by_key(tx.conn(), input.idempotency_key).await? {
         return replay(tx, existing, sold_at).await;
     }
     require_customer(&mut tx, input.customer_id).await?;
-    check_fiado_terms(&mut tx, &checked.payments, input.customer_id, sold_at).await?;
+    check_fiado(&checked.payments, input.customer_id.is_some(), time.on)?;
     take_charges(&mut tx, input.store_id, &checked.payments).await?;
     let totals = SaleTotals::compute(units.units().iter().map(|u| u.price), input.discount)?;
     settle_payments(totals.total, &checked.payments)?;
@@ -78,6 +87,7 @@ pub(crate) async fn create_sale(
         totals,
         note: checked.note.as_deref(),
         sold_at,
+        sold_on: time.on,
     };
     record(tx, proof, &header, units, &checked.payments).await
 }
@@ -113,19 +123,18 @@ async fn replay(mut tx: TenantTx, id: Uuid, at: OffsetDateTime) -> Sales<Outcome
     Ok(Outcome::Replayed(sale))
 }
 
-/// A fiado payment needs a customer and a first due date from the sale's
-/// date to a year later (the database checks both again, SSFIA).
-async fn check_fiado_terms(
+/// The sale's record instant with the day it was made: `date` as asked, in
+/// range of the clock's day (422 otherwise; 0033's CHECK too).
+pub(crate) async fn sale_time(
     tx: &mut TenantTx,
-    payments: &[Payment],
-    customer: Option<Uuid>,
-    sold_at: OffsetDateTime,
-) -> Sales<()> {
-    if fiado_of(payments).is_none() {
-        return Ok(());
-    }
-    let today = fiado::local_date(tx.conn(), sold_at).await?;
-    Ok(check_fiado(payments, customer.is_some(), today)?)
+    date: BusinessDate,
+    at: OffsetDateTime,
+) -> Sales<SaleTime> {
+    let today = fiado::local_date(tx.conn(), at).await?;
+    Ok(SaleTime {
+        at,
+        on: date.recorded_on(today)?,
+    })
 }
 
 pub(crate) async fn require_customer(tx: &mut TenantTx, customer: Option<Uuid>) -> Sales<()> {

@@ -15,12 +15,26 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { outcomeUnknown } from "@/lib/outcome-unknown"
 import type { CustomerAccount, ReceivedPayment } from "@/types/api"
+import { companyToday, formatDay } from "@/utils/expiry"
 import { formatAmount, formatBrl, parseBrlToCents } from "@/utils/money"
 import { randomUuid } from "@/utils/random-uuid"
 
 import { useReceivePayment } from "../api/receive-payment"
-import { allocationWords, amountChoices } from "../utils/account-words"
-import { overpaymentWords, owedCents } from "../utils/describe-fiado-error"
+import {
+  accountUntil,
+  allocationWords,
+  amountChoices,
+} from "../utils/account-words"
+import {
+  businessDay,
+  businessDayProblem,
+  recordedLater,
+} from "../utils/business-day"
+import {
+  overpaymentThenWords,
+  overpaymentWords,
+  owedCents,
+} from "../utils/describe-fiado-error"
 import { receiveErrorMessage } from "../utils/describe-sales-error"
 import {
   cardWords,
@@ -29,6 +43,7 @@ import {
   OFFERED_METHODS,
   type OfferedMethod,
 } from "../utils/payment-methods"
+import { BusinessDayField } from "./business-day-field"
 import { CardInstallmentsField } from "./card-installments-field"
 import { PaymentReceiptActions } from "./receipt-payment-overlay"
 
@@ -46,11 +61,22 @@ type Step = {
   body: ReactNode
 }
 
-/** What she typed, or why it can't go (checked against the balance shown). */
-function amountProblem(text: string, balance: number): string | null {
+/**
+ * Why what she typed can't go, checked against the balance shown, or what
+ * was owed by `day` when the payment was received earlier.
+ */
+function amountProblem(
+  text: string,
+  account: CustomerAccount,
+  day: string
+): string | null {
   const parsed = parseBrlToCents(text)
   if (!parsed.ok || parsed.cents <= 0) return "Informe quanto o cliente pagou."
-  return parsed.cents > balance ? overpaymentWords(balance) : null
+  const then = accountUntil(account, day).balance_cents
+  if (parsed.cents <= then) return null
+  return then < account.balance_cents
+    ? overpaymentThenWords(then, day)
+    : overpaymentWords(then)
 }
 
 /**
@@ -58,7 +84,8 @@ function amountProblem(text: string, balance: number): string | null {
  * `amountChoices`), how, and an optional note; the API settles their
  * installments oldest first. One idempotency key per task: kept after an
  * unknown outcome ("Tentar de novo" sends the same, with the fields
- * locked), renewed after a definite refusal. Then the receipt, in the same
+ * locked), renewed after a definite refusal. "Data: Hoje" can be another
+ * day for a payment typed in later. Then the receipt, in the same
  * overlay: what the payment settled.
  *
  * @example <ReceivePaymentOverlay {...overlay} account={account} storeId={store.id} />
@@ -94,6 +121,7 @@ function usePaymentTask(
     cardInstallments: number
     cents: number
     note: string
+    receivedOn: string | undefined
   }) =>
     receive.mutate(
       {
@@ -106,6 +134,9 @@ function usePaymentTask(
           card_installments: input.cardInstallments,
         }),
         note: input.note.trim() || null,
+        ...(input.receivedOn !== undefined && {
+          received_on: input.receivedOn,
+        }),
       },
       {
         onError: (error) => {
@@ -122,7 +153,11 @@ function usePaymentForm(
   props: Props,
   onReceived: (receipt: ReceivedPayment) => void
 ) {
-  const choices = amountChoices(props.account)
+  // Read each time: the app may stay open past midnight.
+  const today = companyToday()
+  const [receivedOn, setReceivedOn] = useState<string>()
+  const day = businessDay(receivedOn, today)
+  const choices = amountChoices(accountUntil(props.account, day))
   const [amount, setAmount] = useState(() =>
     formatAmount(choices[0]?.cents ?? props.account.balance_cents)
   )
@@ -139,17 +174,34 @@ function usePaymentForm(
   const submit = () => {
     setTried(true)
     const parsed = parseBrlToCents(amount)
-    const problem = amountProblem(amount, props.account.balance_cents)
+    const problem =
+      businessDayProblem(receivedOn, today) ??
+      amountProblem(amount, props.account, day)
     if (!task.uncertain && (problem || !parsed.ok)) return
     const cents = parsed.ok ? parsed.cents : 0
-    task.send({ method, cardInstallments, cents, note })
+    task.send({ method, cardInstallments, cents, note, receivedOn })
   }
-  const fields = { amount, method, cardInstallments, note, choices }
+  // A refusal may be about the day: picking another one clears it.
+  const changeDay = (picked: string | undefined) => {
+    setReceivedOn(picked)
+    if (task.receive.error) task.receive.reset()
+  }
+  const fields = {
+    amount,
+    method,
+    cardInstallments,
+    note,
+    choices,
+    receivedOn,
+    day,
+    today,
+  }
   const set = {
     amount: changeAmount,
     method: setMethod,
     cardInstallments: setCardInstallments,
     note: setNote,
+    receivedOn: changeDay,
   }
   return { fields, set, task, tried, submit }
 }
@@ -166,7 +218,7 @@ function fieldProblem(props: Props, form: PaymentForm): string | null {
   const owed = owedCents(form.task.receive.error)
   if (owed !== null) return overpaymentWords(owed)
   if (!form.tried) return null
-  return amountProblem(form.fields.amount, props.account.balance_cents)
+  return amountProblem(form.fields.amount, props.account, form.fields.day)
 }
 
 function failureMessage(form: PaymentForm): string | null {
@@ -219,6 +271,16 @@ function PaymentFields(props: {
   return (
     <div className="flex flex-col gap-6 pb-4">
       {props.failure && <ErrorAlert message={props.failure} />}
+      <BusinessDayField
+        label="Data do pagamento"
+        day={fields.receivedOn}
+        today={fields.today}
+        pastWords={(when) =>
+          `Este pagamento vai ser registrado ${when}, não hoje.`
+        }
+        disabled={locked}
+        onChange={set.receivedOn}
+      />
       <div className="flex flex-col gap-2">
         <Label htmlFor={ids.amount}>Valor recebido</Label>
         <MoneyInput
@@ -279,9 +341,11 @@ function PaymentFields(props: {
 }
 
 function receiptStep(props: Props, receipt: ReceivedPayment): Step {
+  const later = recordedLater(receipt.received_on, receipt.received_at)
+  const day = later ? `, em ${formatDay(receipt.received_on)}` : ""
   return {
     title: "Pagamento recebido",
-    description: `${formatBrl(receipt.amount_cents)} em ${cardWords(receipt.method, receipt.card_installments)}, de ${props.account.customer.name}.`,
+    description: `${formatBrl(receipt.amount_cents)} em ${cardWords(receipt.method, receipt.card_installments)}, de ${props.account.customer.name}${day}.`,
     footer: <DoneButton onDone={() => props.onOpenChange(false)} />,
     body: (
       <div className="flex flex-col gap-6 pb-4">

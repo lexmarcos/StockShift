@@ -1,5 +1,4 @@
 import { HttpResponse, type HttpHandler } from "msw"
-import { z } from "zod"
 
 import { problem } from "@/testing/fake-http"
 import { noteOf } from "@/testing/fake-inventory-rules"
@@ -11,7 +10,13 @@ import {
   type SalesCustomerRoutes,
   type SalesOn,
 } from "@/testing/fake-sales-customers"
-import { lateDays, planOf } from "@/testing/fake-sales-fiado-rules"
+import { dateFormProblem, dateRangeProblem } from "@/testing/fake-sales-dates"
+import {
+  lateDays,
+  planOf,
+  RECEIVED_METHODS,
+  receiveBody,
+} from "@/testing/fake-sales-fiado-rules"
 import { cardInstallmentsProblem } from "@/testing/fake-sales-rules"
 import type { StoredSale } from "@/testing/fake-sales-views"
 import type {
@@ -27,12 +32,11 @@ import type {
 } from "@/types/api"
 
 // Fiado of FakeSalesApi (apps/api sales `app/receiving.rs`, `accounts.rs`,
-// `fiado_read.rs`, migration 0024): a fiado row's installments, what
+// `fiado_read.rs`, migrations 0024, 0033): a fiado row's installments, what
 // customers pay (settling their open installments of the stores the
 // receiver reaches, oldest due date first, then the older sale, then the
-// number, partly when short), the account and the late list, with the
-// API's exact details and check order. "Today" is the inventory fake's
-// day (`FakeInventoryApi.onDay`), like the API's one clock.
+// number, partly when short), the account and the late list, with the API's
+// exact details and check order. "Today" is `FakeInventoryApi.onDay`'s.
 
 type StoredInstallment = {
   saleId: string
@@ -53,7 +57,10 @@ type StoredPayment = {
   amount: number
   cardInstallments: number | null
   note: string | null
+  /** When it was recorded. */
   receivedAt: string
+  /** The day it was received. */
+  receivedOn: string
   by: UserRef
 }
 
@@ -64,22 +71,6 @@ type StoredAllocation = {
   amount: number
 }
 
-const RECEIVED_METHODS: readonly PaymentMethodView[] = [
-  "cash",
-  "pix",
-  "debit_card",
-  "credit_card",
-]
-
-const receiveBody = z.strictObject({
-  store_id: z.string(),
-  idempotency_key: z.string(),
-  method: z.string(),
-  amount_cents: z.number(),
-  card_installments: z.number().nullable().optional(),
-  note: z.string().nullable().optional(),
-})
-
 /** A payment someone already received (see `FakeSalesApi.withCustomerPayment`). */
 export type CustomerPaymentFixture = {
   customerId: string
@@ -87,6 +78,8 @@ export type CustomerPaymentFixture = {
   amountCents: number
   method?: PaymentMethodView
   cardInstallments?: number | null
+  /** The day it was received, when typed in today. */
+  receivedOn?: string
   by?: UserRef
 }
 
@@ -184,6 +177,7 @@ export class SalesFiadoBook {
       method: fixture.method ?? "cash",
       amount: fixture.amountCents,
       cardInstallments: fixture.cardInstallments ?? null,
+      receivedOn: fixture.receivedOn ?? today,
       note: null,
     }
     const by = fixture.by ?? { id: "seeder", display_name: "Outra vendedora" }
@@ -226,6 +220,10 @@ export class SalesFiadoBook {
       state,
       days_late: state === "late" ? lateDays(i.dueOn, today) : 0,
     }
+  }
+
+  private soldOn(saleId: string): string {
+    return this.sales().find((s) => s.id === saleId)?.soldOn ?? ""
   }
 
   private soldAt(saleId: string): string {
@@ -271,6 +269,7 @@ export class SalesFiadoBook {
         sale_id: i.saleId,
         store: this.storeRef(i.storeId),
         sold_at: this.soldAt(i.saleId),
+        sold_on: this.soldOn(i.saleId),
         installment_count: this.ofSale(i.saleId).length,
         installment: this.view(i, call.today),
       })),
@@ -279,7 +278,9 @@ export class SalesFiadoBook {
         .filter((p) => this.store.canAccess(call.me.user_id, p.storeId))
         .toSorted(
           (a, b) =>
-            b.receivedAt.localeCompare(a.receivedAt) || (b.id < a.id ? -1 : 1)
+            b.receivedOn.localeCompare(a.receivedOn) ||
+            b.receivedAt.localeCompare(a.receivedAt) ||
+            (b.id < a.id ? -1 : 1)
         )
         .map((p) => this.paymentView(p, call.me.user_id)),
     }
@@ -307,6 +308,7 @@ export class SalesFiadoBook {
       card_installments: p.cardInstallments,
       note: p.note,
       received_at: p.receivedAt,
+      received_on: p.receivedOn,
       received_by: p.by,
       allocations: installments.map((i) => ({
         sale_id: i.saleId,
@@ -338,9 +340,14 @@ export class SalesFiadoBook {
     const note = noteOf(input.note)
     if (typeof note === "object" && note !== null)
       return problem(422, note.problem)
+    const notADay = dateFormProblem("received_on", input.received_on)
+    if (notADay) return problem(422, notADay)
     const id = call.params.id ?? ""
     const replayed = this.replay(call, input.idempotency_key, id)
     if (replayed) return replayed
+    const receivedOn = input.received_on ?? call.today
+    const wrongDay = dateRangeProblem("received_on", receivedOn, call.today)
+    if (wrongDay) return problem(422, wrongDay)
     if (!this.customers.find(id))
       return problem(404, `customer ${id} not found`)
     if (!this.store.canAccess(call.me.user_id, input.store_id))
@@ -354,6 +361,7 @@ export class SalesFiadoBook {
       method,
       amount: input.amount_cents,
       cardInstallments: input.card_installments ?? null,
+      receivedOn,
       note,
     }
     const by = { id: call.me.user_id, display_name: call.me.display_name }
@@ -376,14 +384,14 @@ export class SalesFiadoBook {
     })
   }
 
-  /** The payment trigger: oldest due first, refusing more than owed. */
+  /** The payment trigger: oldest due first of the sales made until its day, refusing more than owed. */
   private settle(
     receipt: Receipt,
     by: UserRef,
     today: string,
     reaches: (storeId: string) => boolean
   ): StoredPayment | Response {
-    const open = this.inDueOrder(
+    const owing = this.inDueOrder(
       this.installments.filter(
         (i) =>
           i.customerId === receipt.customerId &&
@@ -391,7 +399,15 @@ export class SalesFiadoBook {
           this.owedOn(i) > 0
       )
     )
+    const open = owing.filter(
+      (i) => this.soldOn(i.saleId) <= receipt.receivedOn
+    )
     const owed = open.reduce((sum, i) => sum + this.owedOn(i), 0)
+    if (receipt.amount > owed && open.length < owing.length)
+      return problem(
+        422,
+        `a payment of ${receipt.amount} cents on ${receipt.receivedOn} is more than the ${owed} cents owed of sales made until then`
+      )
     if (receipt.amount > owed)
       return problem(
         422,

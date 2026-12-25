@@ -1,6 +1,6 @@
 //! Selling units, for the sales module. Only inventory writes stock: sales
 //! calls these inside its own `TenantTx`, and the unit guard (migrations
-//! 0022, 0027) is the rule — a unit is sold only into a live sale of its
+//! 0022, 0027, 0033) is the rule — a unit is sold only into a live sale of its
 //! store, not expired on the sale's date nor reserved by a payment link,
 //! and goes back only once that sale is cancelled. Rust explains a refusal unit by unit, never pre-checks it.
 //!
@@ -14,7 +14,7 @@ use inventory_domain::{UnitChange, UnitCode};
 use kernel::Money;
 use platform::auth::cost::CostCents;
 use platform::db::{DbError, TenantTx};
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::error::{Inventory, InventoryError};
@@ -71,6 +71,15 @@ impl From<InventoryError> for SellingError {
     }
 }
 
+/// When a sale is recorded (`at`, the injected clock's instant: judges
+/// reservations) and the day it was made (`on`, which may be earlier:
+/// judges expiry).
+#[derive(Debug, Clone, Copy)]
+pub struct SaleTime {
+    pub at: OffsetDateTime,
+    pub on: Date,
+}
+
 /// Units locked for a sale in one store, read under the lock.
 #[derive(Debug)]
 pub struct UnitsForSale {
@@ -90,11 +99,10 @@ fn selling_in(store: Uuid, at: OffsetDateTime) -> Taking {
 
 /// Locks the units of `codes` in code order (so overlapping sales, write-offs,
 /// transfers and counts queue instead of deadlocking) and reads them as sold
-/// in `store` at `at` (the sale's instant, from the injected clock). Unknown
-/// or invisible codes → 404; the store must be visible.
+/// in `store` at `time`. Unknown or invisible codes → 404; the store must be visible.
 ///
 /// ```ignore
-/// let units = inventory::lock_units_for_sale(&mut tx, store, &codes, now).await?;
+/// let units = inventory::lock_units_for_sale(&mut tx, store, &codes, time).await?;
 /// // insert the sale row, then:
 /// let sold = units.sell(&mut tx, sale_id).await?;
 /// ```
@@ -102,12 +110,12 @@ pub async fn lock_units_for_sale(
     tx: &mut TenantTx,
     store: Uuid,
     codes: &[UnitCode],
-    at: OffsetDateTime,
+    time: SaleTime,
 ) -> Result<UnitsForSale, SellingError> {
     require_store(tx.conn(), store).await?;
-    let taking = selling_in(store, at);
+    let taking = selling_in(store, time.at);
     let locked = lock_units(tx, codes, taking).await?;
-    let units = sale_units(tx, store, codes, at).await?;
+    let units = sale_units(tx, store, codes, time).await?;
     Ok(UnitsForSale {
         taking,
         units,
@@ -157,20 +165,20 @@ impl UnitsForSale {
     }
 }
 
-/// One unit as it would sell in `store` at `at`, without locking it: what
+/// One unit as it would sell in `store` at `time`, without locking it: what
 /// the selling screen shows after a scan. Unknown or invisible → 404.
 ///
 /// ```ignore
-/// let unit = inventory::unit_for_sale(&mut tx, store, &code, now).await?;
+/// let unit = inventory::unit_for_sale(&mut tx, store, &code, time).await?;
 /// ```
 pub async fn unit_for_sale(
     tx: &mut TenantTx,
     store: Uuid,
     code: &UnitCode,
-    at: OffsetDateTime,
+    time: SaleTime,
 ) -> Result<SaleUnit, SellingError> {
     require_store(tx.conn(), store).await?;
-    let units = sale_units(tx, store, std::slice::from_ref(code), at).await?;
+    let units = sale_units(tx, store, std::slice::from_ref(code), time).await?;
     let unit = units.into_iter().next();
     Ok(unit.ok_or_else(|| InventoryError::not_found("unit", code))?)
 }
@@ -213,14 +221,14 @@ async fn sale_units(
     tx: &mut TenantTx,
     store: Uuid,
     codes: &[UnitCode],
-    at: OffsetDateTime,
+    time: SaleTime,
 ) -> Inventory<Vec<SaleUnit>> {
     let raw: Vec<String> = codes.iter().map(|c| c.as_str().to_owned()).collect();
-    let rows = selling::sale_units(tx.conn(), &raw, store, at).await?;
+    let rows = selling::sale_units(tx.conn(), &raw, store, (time.at, time.on)).await?;
     let ids: Vec<Uuid> = rows.iter().map(|row| row.variant_id).collect();
     let variants = Variants::load(tx, &ids).await?;
     rows.into_iter()
-        .map(|row| sale_unit(row, &variants, selling_in(store, at)))
+        .map(|row| sale_unit(row, &variants, selling_in(store, time.at)))
         .collect()
 }
 

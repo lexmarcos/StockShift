@@ -398,6 +398,24 @@ api GET 200 "/stock/units/${UNIT_CODES[0]}" "$SIGNUP_JAR" \
   || fail "the cancelled sale's unit is not back in stock"
 echo "ok   cancel: refund recorded, units back in stock (then 409)"
 
+# --- a sale typed in 3 days late: its day comes back, orders the list and is refused ahead of today ---
+LATE_DAY="$(TZ=America/Fortaleza date -d '3 days ago' +%F)"
+late_sale() { # <sold_on>; prints a sale body for the first unit
+  printf '{"store_id":"%s","idempotency_key":"%s","unit_codes":["%s"],"sold_on":"%s",
+    "payments":[{"method":"pix","amount_cents":14990}]}' \
+    "$STORE_ID" "$(cat /proc/sys/kernel/random/uuid)" "${UNIT_CODES[0]}" "$1"
+}
+api POST 422 /sales "$SIGNUP_JAR" "$(late_sale "$(TZ=America/Fortaleza date -d '2 days' +%F)")" \
+  | jq -e '.detail | startswith("sold_on is ")' >/dev/null || fail "a sale dated ahead was not a 422 about sold_on"
+LATE_ID="$(api POST 201 /sales "$SIGNUP_JAR" "$(late_sale "$LATE_DAY")" \
+  | jq -er --arg day "$LATE_DAY" 'select(.sold_on == $day and (.sold_at[:10] > $day)) | .id')" \
+  || fail "the late sale did not keep its day apart from the instant it was recorded"
+api GET 200 /sales "$SIGNUP_JAR" \
+  | jq -e --arg id "$LATE_ID" '.items[-1].id == $id and ([.items[].sold_on] | . == (sort | reverse))' >/dev/null \
+  || fail "the list does not put the late sale under its own day"
+api POST 200 "/sales/$LATE_ID/cancel" "$SIGNUP_JAR" '{"refunds":[{"method":"pix","amount_cents":14990}]}' >/dev/null
+echo "ok   sale typed in 3 days late: sold_on kept, listed under its day; a day ahead -> 422"
+
 # --- fiado: 3 installments, a partial payment, the late list, a cancel refunding what was received ---
 TODAY="$(TZ=America/Fortaleza date +%F)" # the server's clock is the real one
 FIADO="$(api POST 201 /sales "$SIGNUP_JAR" "{\"store_id\":\"$STORE_ID\",

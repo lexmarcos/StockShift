@@ -88,6 +88,21 @@ describe("salesErrorMessage", () => {
     ],
     [
       422,
+      "sold_on is 2026-12-26; it must be between 2026-10-26 (60 days back) and 2026-12-25 (today)",
+      "Escolha uma data entre 26/10/2026 e 25/12/2026.",
+    ],
+    [
+      422,
+      'received_on "25/12/2026" is not a date in YYYY-MM-DD form',
+      "Escolha a data.",
+    ],
+    [
+      422,
+      "a payment of 1001 cents on 2026-11-30 is more than the 1000 cents owed of sales made until then",
+      "Das vendas feitas até 30/11/2026, o cliente deve R$\u00a010,00. Confira a data ou receba no máximo isso.",
+    ],
+    [
+      422,
       "fiado needs a customer: set customer_id",
       "Fiado precisa de cliente: escolha quem vai pagar depois.",
     ],

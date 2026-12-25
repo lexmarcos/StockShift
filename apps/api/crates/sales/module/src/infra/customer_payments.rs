@@ -1,4 +1,4 @@
-//! Customer payments and what they settled (migration 0024). The insert is
+//! Customer payments and what they settled (migrations 0024, 0033). The insert is
 //! all Rust writes: the database's trigger allocates it, under the
 //! customer's lock, and refuses more than the customer owes (SSPAY).
 
@@ -39,6 +39,7 @@ pub(crate) struct PaymentHeader<'a> {
     pub card_installments: Option<i16>,
     pub note: Option<&'a str>,
     pub received_at: OffsetDateTime,
+    pub received_on: Date,
 }
 
 /// Inserts the payment unless its key is taken (then `false`); the
@@ -50,8 +51,9 @@ pub(crate) async fn insert(
 ) -> Sales<bool> {
     let done = sqlx::query(
         "INSERT INTO customer_payments (id, tenant_id, store_id, customer_id, idempotency_key,
-                                        method, amount_cents, card_installments, note, received_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                                        method, amount_cents, card_installments, note, received_at,
+                                        received_on)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          ON CONFLICT ON CONSTRAINT customer_payments_idempotency_key DO NOTHING",
     )
     .bind(payment.id)
@@ -64,6 +66,7 @@ pub(crate) async fn insert(
     .bind(payment.card_installments)
     .bind(payment.note)
     .bind(payment.received_at)
+    .bind(payment.received_on)
     .execute(conn)
     .await?;
     Ok(done.rows_affected() == 1)
@@ -80,25 +83,31 @@ pub(crate) struct PaymentRow {
     pub card_installments: Option<i16>,
     pub note: Option<String>,
     pub received_at: OffsetDateTime,
+    pub received_on: Date,
     pub created_by: Uuid,
     pub receiver_name: String,
 }
 
 const PAYMENTS: &str = "
     SELECT p.id, p.customer_id, p.store_id, d.name AS store_name, p.method, p.amount_cents,
-           p.card_installments, p.note, p.received_at, p.created_by, u.display_name AS receiver_name
+           p.card_installments, p.note, p.received_at, p.received_on, p.created_by,
+           u.display_name AS receiver_name
     FROM customer_payments p
     JOIN inventory_store_directory() d ON d.id = p.store_id
     JOIN users u ON u.tenant_id = p.tenant_id AND u.id = p.created_by";
 
-/// Visible payments: one (`by_customer` false) or a customer's, newest first.
+/// Visible payments: one (`by_customer` false) or a customer's, the latest
+/// day first, then the last recorded.
 pub(crate) async fn payments(
     conn: &mut PgConnection,
     id: Uuid,
     by_customer: bool,
 ) -> Sales<Vec<PaymentRow>> {
     let column = if by_customer { "customer_id" } else { "id" };
-    let sql = format!("{PAYMENTS} WHERE p.{column} = $1 ORDER BY p.received_at DESC, p.id DESC");
+    let sql = format!(
+        "{PAYMENTS} WHERE p.{column} = $1
+         ORDER BY p.received_on DESC, p.received_at DESC, p.id DESC"
+    );
     let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .fetch_all(conn)

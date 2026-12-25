@@ -4,11 +4,14 @@
 //! oldest due date first, under the customer's lock, and refuses more than
 //! they owe (SSPAY → 422 naming both). Idempotent by key: the same key
 //! again returns the same receipt (200), never a second payment.
+//!
+//! A payment typed in late has the day it was received (`received_on`,
+//! 0033) and settles only sales made until then.
 
 use catalog::UserRef;
 use inventory::StoreRef;
 use platform::db::TenantTx;
-use sales_domain::{PaymentMethod, parse_note, parse_received};
+use sales_domain::{BusinessDate, PaymentMethod, parse_note, parse_received};
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -18,7 +21,7 @@ use super::sale_read::corrupt;
 use super::views::PaymentMethodView;
 use super::{CreateProof, Outcome, SalesDeps, begin};
 use crate::infra::customer_payments::{self as payments, AllocationRow, PaymentHeader, PaymentRow};
-use crate::infra::sales;
+use crate::infra::{fiado, sales};
 
 pub(crate) struct NewCustomerPayment<'a> {
     pub store_id: Uuid,
@@ -27,6 +30,8 @@ pub(crate) struct NewCustomerPayment<'a> {
     pub amount_cents: i64,
     pub card_installments: Option<i64>,
     pub note: Option<&'a str>,
+    /// The day it was received; absent = today.
+    pub received_on: Option<&'a str>,
 }
 
 pub(crate) async fn receive_payment(
@@ -37,11 +42,15 @@ pub(crate) async fn receive_payment(
 ) -> Sales<Outcome<ReceivedPayment>> {
     let paid = parse_received(input.method, input.amount_cents, input.card_installments)?;
     let note = parse_note("note", input.note)?;
+    let received_on = BusinessDate::parse("received_on", input.received_on)?;
     let mut tx = begin(deps, proof.context()).await?;
     let key = input.idempotency_key;
     if let Some(existing) = payments::by_key(tx.conn(), key).await? {
         return replay(tx, existing, (customer, key)).await;
     }
+    let received_at = deps.clock.now();
+    let today = fiado::local_date(tx.conn(), received_at).await?;
+    let received_on = received_on.recorded_on(today)?;
     require_visible(&mut tx, customer, input.store_id).await?;
     let header = PaymentHeader {
         id: Uuid::now_v7(),
@@ -52,7 +61,8 @@ pub(crate) async fn receive_payment(
         amount_cents: paid.amount.cents(),
         card_installments: paid.card_installments.map(|card| i16::from(card.count())),
         note: note.as_ref().map(|note| note.as_str()),
-        received_at: deps.clock.now(),
+        received_at,
+        received_on,
     };
     if !payments::insert(tx.conn(), proof.context().tenant_id(), &header).await? {
         let existing = payments::by_key(tx.conn(), key).await?;
@@ -148,6 +158,7 @@ fn received_view(row: PaymentRow, allocations: Vec<AllocationView>) -> Sales<Rec
         card_installments: row.card_installments,
         note: row.note,
         received_at: row.received_at,
+        received_on: row.received_on,
         received_by: UserRef {
             id: row.created_by,
             display_name: row.receiver_name,

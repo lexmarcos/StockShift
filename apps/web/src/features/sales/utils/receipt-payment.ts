@@ -3,11 +3,11 @@ import type {
   CustomerAccount,
   ReceivedPayment,
 } from "@/types/api"
-import { formatMoment } from "@/utils/dates"
 import { formatDay } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
 
 import { allocatedInstallment } from "./account-words"
+import { happenedWhen } from "./business-day"
 import { installmentName } from "./installment-words"
 import { cardWords } from "./payment-methods"
 import {
@@ -78,7 +78,7 @@ export function paymentReceipt(
     company: context.company,
     store: storeWords(payment.store.name),
     title: `Recibo de pagamento nº ${reference}`,
-    moment: formatMoment(payment.received_at),
+    moment: happenedWhen(payment.received_on, payment.received_at),
     customer: account.customer.name,
     sections: [
       { kind: "rows", heading: null, rows: receivedRows(payment) },

@@ -4,6 +4,7 @@ import { formatDay } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
 import { reservedUntil, reservedWords } from "@/utils/reserved-unit"
 
+import { dayRangeWords } from "./business-day"
 import { chargeMessage } from "./describe-charge-error"
 import { fiadoMessage } from "./describe-fiado-error"
 import { formatPhone } from "./phone"
@@ -251,7 +252,21 @@ function invalidMessage(detail: string): string | null {
   return fieldMessage(detail)
 }
 
+/** The day of a sale or a payment typed in later (`BusinessDate`). */
+function dayMessage(detail: string): string | null {
+  const range =
+    /^(?:sold_on|received_on) is \S+; it must be between (\S+) \(\d+ days back\) and (\S+) \(today\)$/.exec(
+      detail
+    )
+  if (range?.[1] && range[2]) return dayRangeWords(range[1], range[2])
+  if (/^(?:sold_on|received_on) .* is not a date/.test(detail))
+    return "Escolha a data."
+  return null
+}
+
 function fieldMessage(detail: string): string | null {
+  const day = dayMessage(detail)
+  if (day) return day
   const fiado = fiadoMessage(detail)
   if (fiado) return fiado
   if (detail.includes("card_installments "))

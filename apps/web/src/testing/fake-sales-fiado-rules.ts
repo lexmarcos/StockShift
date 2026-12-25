@@ -1,9 +1,32 @@
+import { z } from "zod"
+
+import type { PaymentMethodView } from "@/types/api"
+
 // Fiado's rules as FakeSalesApi applies them, with the API's exact English
 // details (apps/api/crates/sales/domain: installments.rs, payment.rs,
 // allocation.rs; migration 0024). Written apart from the app's
 // `features/sales/utils/installment-plan.ts` (a month table and a leap
 // rule here, Date.UTC there), so a bug in one can't hide behind the same
 // bug in the other.
+
+/** How a customer pays towards their fiado. */
+export const RECEIVED_METHODS: readonly PaymentMethodView[] = [
+  "cash",
+  "pix",
+  "debit_card",
+  "credit_card",
+]
+
+/** `POST /customers/{id}/payments`. */
+export const receiveBody = z.strictObject({
+  store_id: z.string(),
+  idempotency_key: z.string(),
+  method: z.string(),
+  amount_cents: z.number(),
+  card_installments: z.number().nullable().optional(),
+  note: z.string().nullable().optional(),
+  received_on: z.string().nullable().optional(),
+})
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 

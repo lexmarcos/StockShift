@@ -14,7 +14,8 @@
 //!   33, 34). Each must be at least 1 cent, so the fiado amount must be at
 //!   least the count.
 //! - The first due date is between the sale's date and one year after it
-//!   (same day 12 months later, clamped), in America/Fortaleza.
+//!   (same day 12 months later, clamped). A sale typed in late counts from
+//!   the day it was made ([`crate::BusinessDate`]).
 
 use kernel::Money;
 use time::{Date, Month};
@@ -78,27 +79,27 @@ impl InstallmentTerms {
         self.first_due_on
     }
 
-    /// The first due date must fall between `today` (the sale's date) and
+    /// The first due date must fall between `sold_on` (the sale's date) and
     /// 12 months later.
     ///
     /// ```
     /// use sales_domain::{InstallmentTerms, RawTerms};
     /// use time::{Date, Month};
-    /// let today = Date::from_calendar_date(2026, Month::December, 10).unwrap();
+    /// let sold_on = Date::from_calendar_date(2026, Month::December, 10).unwrap();
     /// let terms = |day| InstallmentTerms::parse(0, RawTerms { count: 1, first_due_on: day }).unwrap();
-    /// assert!(terms("2026-12-10").check_first_due(today).is_ok());
-    /// assert!(terms("2027-12-10").check_first_due(today).is_ok());
-    /// assert!(terms("2026-12-09").check_first_due(today).is_err());
-    /// assert!(terms("2027-12-11").check_first_due(today).is_err());
+    /// assert!(terms("2026-12-10").check_first_due(sold_on).is_ok());
+    /// assert!(terms("2027-12-10").check_first_due(sold_on).is_ok());
+    /// assert!(terms("2026-12-09").check_first_due(sold_on).is_err());
+    /// assert!(terms("2027-12-11").check_first_due(sold_on).is_err());
     /// ```
-    pub fn check_first_due(self, today: Date) -> Result<(), SalesRuleError> {
-        let latest = months_after(today, MAX_FIRST_DUE_MONTHS);
-        if (today..=latest).contains(&self.first_due_on) {
+    pub fn check_first_due(self, sold_on: Date) -> Result<(), SalesRuleError> {
+        let latest = months_after(sold_on, MAX_FIRST_DUE_MONTHS);
+        if (sold_on..=latest).contains(&self.first_due_on) {
             return Ok(());
         }
         Err(SalesRuleError::FirstDueOutOfRange {
             first: kernel::calendar_date::format(self.first_due_on),
-            today: kernel::calendar_date::format(today),
+            sold_on: kernel::calendar_date::format(sold_on),
             latest: kernel::calendar_date::format(latest),
         })
     }

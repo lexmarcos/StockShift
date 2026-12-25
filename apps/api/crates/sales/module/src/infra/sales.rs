@@ -1,5 +1,7 @@
-//! Writing sales, their lines, payments (fiado terms, 0024, and card
-//! charges, 0025, included, or installments on another machine, 0032) and refunds (migration 0021).
+//! Writing sales, their lines, payments and refunds (migration 0021).
+//! Payments carry fiado terms (0024), a card charge (0025) or the
+//! installments made on another card machine (0032); the sale, the day it
+//! was made (0033).
 
 use inventory::SaleUnit;
 use kernel::TenantId;
@@ -28,6 +30,7 @@ pub(crate) struct SaleHeader<'a> {
     pub totals: SaleTotals,
     pub note: Option<&'a str>,
     pub sold_at: OffsetDateTime,
+    pub sold_on: Date,
 }
 
 /// Inserts the sale unless its idempotency key is taken (then `false`).
@@ -38,8 +41,8 @@ pub(crate) async fn insert(
 ) -> Sales<bool> {
     let done = sqlx::query(
         "INSERT INTO sales (id, tenant_id, store_id, idempotency_key, customer_id, subtotal_cents,
-                            discount_cents, total_cents, note, sold_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                            discount_cents, total_cents, note, sold_at, sold_on)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          ON CONFLICT ON CONSTRAINT sales_idempotency_key DO NOTHING",
     )
     .bind(sale.id)
@@ -52,6 +55,7 @@ pub(crate) async fn insert(
     .bind(sale.totals.total.cents())
     .bind(sale.note)
     .bind(sale.sold_at)
+    .bind(sale.sold_on)
     .execute(conn)
     .await?;
     Ok(done.rows_affected() == 1)

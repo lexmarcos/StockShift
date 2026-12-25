@@ -163,6 +163,7 @@ export const saleSchema: z.ZodType<Sale> = z.object({
   store: storeRefSchema,
   status: saleStatusSchema,
   sold_at: z.string(),
+  sold_on: z.string(),
   seller: userRefSchema,
   customer: customerRefSchema.nullable(),
   note: z.string().nullable(),
@@ -182,6 +183,7 @@ const saleSummarySchema: z.ZodType<SaleSummary> = z.object({
   store: storeRefSchema,
   status: saleStatusSchema,
   sold_at: z.string(),
+  sold_on: z.string(),
   seller: userRefSchema,
   customer: customerRefSchema.nullable(),
   unit_count: z.number().int(),
@@ -235,6 +237,7 @@ export const receivedPaymentSchema: z.ZodType<ReceivedPayment> = z.object({
   card_installments: z.number().int().nullable(),
   note: z.string().nullable(),
   received_at: z.string(),
+  received_on: z.string(),
   received_by: userRefSchema,
   allocations: z.array(allocationSchema),
 })
@@ -248,6 +251,7 @@ export const customerAccountSchema: z.ZodType<CustomerAccount> = z.object({
       sale_id: z.string(),
       store: storeRefSchema,
       sold_at: z.string(),
+      sold_on: z.string(),
       installment_count: z.number().int(),
       installment: installmentSchema,
     })

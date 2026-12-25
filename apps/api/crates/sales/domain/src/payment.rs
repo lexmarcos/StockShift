@@ -197,20 +197,20 @@ pub fn fiado_of(payments: &[Payment]) -> Option<(Money, InstallmentTerms)> {
 }
 
 /// What fiado needs beyond its row: a customer, and a first due date from
-/// the sale's date (`today`, America/Fortaleza) to a year later.
+/// the sale's date (`sold_on`) to a year later.
 ///
 /// ```
 /// use sales_domain::{RawPayment, RawTerms, SalesRuleError, check_fiado, parse_payments};
-/// let today = time::Date::from_calendar_date(2026, time::Month::December, 10).unwrap();
+/// let sold_on = time::Date::from_calendar_date(2026, time::Month::December, 10).unwrap();
 /// let terms = RawTerms { count: 2, first_due_on: "2027-01-10" };
 /// let paid = parse_payments(&[RawPayment { method: "fiado", amount_cents: 300, installments: Some(terms), charge: None, card_installments: None }]).unwrap();
-/// assert_eq!(check_fiado(&paid, false, today), Err(SalesRuleError::FiadoNeedsCustomer));
-/// assert!(check_fiado(&paid, true, today).is_ok());
+/// assert_eq!(check_fiado(&paid, false, sold_on), Err(SalesRuleError::FiadoNeedsCustomer));
+/// assert!(check_fiado(&paid, true, sold_on).is_ok());
 /// ```
 pub fn check_fiado(
     payments: &[Payment],
     has_customer: bool,
-    today: Date,
+    sold_on: Date,
 ) -> Result<(), SalesRuleError> {
     let Some((_, terms)) = fiado_of(payments) else {
         return Ok(());
@@ -218,7 +218,7 @@ pub fn check_fiado(
     if !has_customer {
         return Err(SalesRuleError::FiadoNeedsCustomer);
     }
-    terms.check_first_due(today)
+    terms.check_first_due(sold_on)
 }
 
 fn parse_rows(kind: &RowKind, raw: &[RawPayment<'_>]) -> Result<Vec<Payment>, SalesRuleError> {

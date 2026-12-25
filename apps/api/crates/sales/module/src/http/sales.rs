@@ -22,6 +22,10 @@ use crate::app::{CancelProof, CreateProof, Outcome, ReadProof, SalesDeps, scan};
 pub struct UnitForSaleQuery {
     /// The store selling (the web's current store).
     pub store_id: Uuid,
+    /// The day the sale was made, when typing it in late (like
+    /// `CreateSaleRequest.sold_on`): expiry is judged on it. Absent = today.
+    #[param(value_type = Option<String>, format = Date, example = "2026-12-20")]
+    pub sold_on: Option<String>,
 }
 
 /// The discount on the total: cents, or a percent (0..100, at most 2
@@ -79,6 +83,10 @@ pub struct CreateSaleRequest {
     /// `installments` and a `customer_id` on the sale.
     pub payments: Vec<MoneyRowRequest>,
     pub note: Option<String>,
+    /// The day the sale was made, when typing it in late: up to 60 days
+    /// back, never in the future (America/Fortaleza). Absent = today.
+    #[schema(format = Date, example = "2026-12-20")]
+    pub sold_on: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -133,7 +141,7 @@ pub(super) fn discount(request: Option<DiscountRequest>) -> Result<Discount, App
         (status = 401, body = ProblemDetails),
         (status = 403, body = ProblemDetails, description = "Missing sales.create"),
         (status = 404, body = ProblemDetails, description = "Unknown or invisible unit or store"),
-        (status = 422, body = ProblemDetails, description = "Malformed code")))]
+        (status = 422, body = ProblemDetails, description = "Malformed code, or sold_on out of range")))]
 pub async fn unit_for_sale(
     proof: CreateProof,
     State(deps): State<SalesDeps>,
@@ -141,7 +149,14 @@ pub async fn unit_for_sale(
     Query(query): Query<UnitForSaleQuery>,
 ) -> Result<Json<UnitForSale>, AppError> {
     Ok(Json(
-        scan::unit_for_sale(&deps, &proof, query.store_id, &code).await?,
+        scan::unit_for_sale(
+            &deps,
+            &proof,
+            query.store_id,
+            &code,
+            query.sold_on.as_deref(),
+        )
+        .await?,
     ))
 }
 
@@ -156,7 +171,7 @@ pub async fn unit_for_sale(
         (status = 403, body = ProblemDetails, description = "Missing sales.create"),
         (status = 404, body = ProblemDetails, description = "Unknown store, unit, customer or card charge"),
         (status = 409, body = ProblemDetails, description = "A unit can't be sold (already sold, written off, in another store, in transit, expired, reserved by a payment link), the customer is archived, a card charge isn't approved or already paid a sale, or the key belongs to a sale the caller can't see"),
-        (status = 422, body = ProblemDetails, description = "Bad input, a discount over the subtotal, payments not summing to the total, a card charge of another method or amount, or fiado without a customer, with bad installments or a first due date out of range")))]
+        (status = 422, body = ProblemDetails, description = "Bad input, a discount over the subtotal, payments not summing to the total, a card charge of another method or amount, a sold_on in the future or over 60 days back, or fiado without a customer, with bad installments or a first due date out of range")))]
 pub async fn create_sale(
     proof: CreateProof,
     State(deps): State<SalesDeps>,
@@ -170,6 +185,7 @@ pub async fn create_sale(
         discount: discount(body.discount)?,
         payments: raw_rows(&body.payments),
         note: body.note.as_deref(),
+        sold_on: body.sold_on.as_deref(),
     };
     Ok(match selling::create_sale(&deps, &proof, input).await? {
         Outcome::Created(sale) => (StatusCode::CREATED, Json(sale)),
@@ -177,7 +193,8 @@ pub async fn create_sale(
     })
 }
 
-/// Sales of the caller's stores, newest first, 30 per page.
+/// Sales of the caller's stores, the latest `sold_on` first (then the last
+/// recorded), 30 per page.
 #[utoipa::path(get, path = "/sales", tag = "sales", params(SaleListQuery),
     responses(
         (status = 200, body = SalePage),

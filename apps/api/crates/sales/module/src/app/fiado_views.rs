@@ -86,8 +86,14 @@ pub struct ReceivedPayment {
     /// or when nobody recorded them (before the API asked).
     pub card_installments: Option<i16>,
     pub note: Option<String>,
+    /// When it was recorded.
     #[serde(with = "time::serde::rfc3339")]
     pub received_at: OffsetDateTime,
+    /// The day it was received (America/Fortaleza); earlier than `received_at`'s day when it
+    /// was typed in late.
+    #[serde(serialize_with = "kernel::calendar_date::serialize")]
+    #[schema(value_type = String, format = Date, example = "2026-12-20")]
+    pub received_on: Date,
     pub received_by: UserRef,
     /// Oldest due date first; those in stores the reader can't access are
     /// left out.
@@ -101,6 +107,11 @@ pub struct AccountInstallment {
     pub store: StoreRef,
     #[serde(with = "time::serde::rfc3339")]
     pub sold_at: OffsetDateTime,
+    /// The day the sale was made (America/Fortaleza); earlier than `sold_at`'s day when it
+    /// was typed in late.
+    #[serde(serialize_with = "kernel::calendar_date::serialize")]
+    #[schema(value_type = String, format = Date, example = "2026-12-20")]
+    pub sold_on: Date,
     /// How many installments the sale's fiado has.
     pub installment_count: i16,
     pub installment: InstallmentView,
@@ -116,7 +127,7 @@ pub struct CustomerAccount {
     pub late_cents: i64,
     /// In the order payments settle them: due date, older sale, number.
     pub installments: Vec<AccountInstallment>,
-    /// Newest first.
+    /// The latest `received_on` first, then the last recorded.
     pub payments: Vec<ReceivedPayment>,
 }
 

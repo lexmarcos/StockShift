@@ -33,6 +33,11 @@ pub struct CustomerPaymentRequest {
     /// any other method.
     pub card_installments: Option<i64>,
     pub note: Option<String>,
+    /// The day it was received, when typing it in late: up to 60 days back,
+    /// never in the future (America/Fortaleza). Absent = today. It settles
+    /// only sales made until then.
+    #[schema(format = Date, example = "2026-12-20")]
+    pub received_on: Option<String>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -71,7 +76,7 @@ pub async fn customer_account(
         (status = 403, body = ProblemDetails, description = "Missing sales.create"),
         (status = 404, body = ProblemDetails, description = "Unknown customer, or a store the caller can't access"),
         (status = 409, body = ProblemDetails, description = "The key belongs to another payment (another customer's, or one the caller can't see)"),
-        (status = 422, body = ProblemDetails, description = "Bad input, or more than the customer owes (names both)")))]
+        (status = 422, body = ProblemDetails, description = "Bad input, a received_on in the future or over 60 days back, or more than the customer owes, or owed on that day (names both)")))]
 pub async fn receive_payment(
     proof: CreateProof,
     State(deps): State<SalesDeps>,
@@ -85,6 +90,7 @@ pub async fn receive_payment(
         amount_cents: body.amount_cents,
         card_installments: body.card_installments,
         note: body.note.as_deref(),
+        received_on: body.received_on.as_deref(),
     };
     Ok(
         match receiving::receive_payment(&deps, &proof, id, input).await? {

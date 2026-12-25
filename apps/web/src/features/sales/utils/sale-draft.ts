@@ -47,6 +47,11 @@ export type SaleDraft = {
   payments: PaymentRow[]
   customer: CustomerRef | null
   /**
+   * The day it was made (`YYYY-MM-DD`), picked for a sale typed in later;
+   * absent = today, whenever it is sent. A send with no answer pins its day.
+   */
+  soldOn?: string | undefined
+  /**
    * A send got no answer (network, 5xx): the sale may exist. The draft stays
    * locked to "Tentar de novo" with the same key until an answer settles it.
    */
@@ -126,6 +131,8 @@ const saleDraftSchema: z.ZodType<SaleDraft> = z.object({
   }),
   payments: z.array(paymentRowSchema).min(1).max(MAX_PAYMENT_ROWS),
   customer: z.object({ id: z.string(), name: z.string() }).nullable(),
+  // Absent for today, and in drafts saved before late sales.
+  soldOn: z.string().optional(),
   uncertain: z.boolean(),
   // Absent in drafts saved before payment links.
   sent: z.enum(["link"]).optional(),

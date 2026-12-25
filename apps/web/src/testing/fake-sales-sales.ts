@@ -22,6 +22,7 @@ import {
   type SalesCustomerRoutes,
   type SalesOn,
 } from "@/testing/fake-sales-customers"
+import { dateFormProblem, dateRangeProblem } from "@/testing/fake-sales-dates"
 import { SalesFiadoBook } from "@/testing/fake-sales-fiado"
 import { totalOf, type StoredLink } from "@/testing/fake-sales-link-rules"
 import { SalesLinkBook } from "@/testing/fake-sales-links"
@@ -36,26 +37,15 @@ import {
   type FakeDiscount,
   type MoneyRow,
 } from "@/testing/fake-sales-rules"
-import { SaleViews, type StoredSale } from "@/testing/fake-sales-views"
+import {
+  SaleViews,
+  type SaleFixture,
+  type StoredSale,
+} from "@/testing/fake-sales-views"
 import type { UnitForSale, UserRef } from "@/types/api"
 
 // Sales of FakeSalesApi, in the API's check order with its exact details (sales
-// `app/selling.rs`, `cancel.rs`, `scan.rs`, `sale_read.rs`; migrations 0021–0022).
-
-/**
- * A sale to seed: units in stock in `store` sold at the store's price, on
- * `day` (today by default). A fiado row gets its installments.
- */
-export type SaleFixture = {
-  id?: string
-  store: string
-  codes: readonly string[]
-  payments?: MoneyRow[]
-  customerId?: string | null
-  discountCents?: number
-  by?: UserRef
-  day?: string
-}
+// `app/selling.rs`, `cancel.rs`, `scan.rs`, `sale_read.rs`; migrations 0021–0022, 0033).
 
 const SELL = { action: "sold" }
 
@@ -63,6 +53,7 @@ const SELL = { action: "sold" }
 type CheckedSale = Omit<z.infer<typeof createSaleBody>, "discount" | "note"> & {
   discount: FakeDiscount
   note: string | null
+  soldOn: string
 }
 
 export class SalesSaleRoutes {
@@ -128,6 +119,7 @@ export class SalesSaleRoutes {
         note: null,
         subtotal,
         discount,
+        soldOn: fixture.soldOn ?? fixture.day ?? today,
         payments:
           fixture.payments ??
           (total > 0 ? [{ method: "pix", amount_cents: total }] : []),
@@ -151,21 +143,27 @@ export class SalesSaleRoutes {
       )
     const parsed = parseUnitCode(decodeURIComponent(call.params.code ?? ""))
     if (!parsed.ok) return problem(422, parsed.detail)
+    const soldOn = call.query.get("sold_on")
+    const wrongDay =
+      dateFormProblem("sold_on", soldOn) ??
+      dateRangeProblem("sold_on", soldOn ?? call.today, call.today)
+    if (wrongDay) return problem(422, wrongDay)
     if (!this.store.canAccess(call.me.user_id, storeId))
       return problem(404, `store ${storeId} not found`)
     const unit = this.store.units.find((u) => u.code === parsed.code)
     if (!unit || !this.store.unitVisible(call.me.user_id, unit))
       return problem(404, `unit ${parsed.code} not found`)
-    return HttpResponse.json(this.unitForSale(call, unit, storeId))
+    return HttpResponse.json(this.unitForSale(call, unit, storeId, soldOn))
   }
 
   private unitForSale(
     call: SalesCall,
     unit: StoredUnit,
-    storeId: string
+    storeId: string,
+    soldOn: string | null
   ): UnitForSale {
     const line = this.store.unitLine(unit)
-    const refusal = this.refusal(unit, storeId, call.today)
+    const refusal = this.refusal(unit, storeId, soldOn ?? call.today)
     return {
       code: unit.code,
       variant: line.variant,
@@ -182,13 +180,13 @@ export class SalesSaleRoutes {
   private refusal(
     unit: StoredUnit,
     storeId: string,
-    today: string,
+    soldOn: string,
     link?: string
   ): string | null {
     const why = whyUnavailable(unit, storeId)
     if (why) return why
     const expiresOn = this.store.lot(unit.lotId).expires_on
-    return expiresOn != null && expiresOn < today
+    return expiresOn != null && expiresOn < soldOn
       ? `expired on ${expiresOn}`
       : this.store.reservedBy(unit.code, link)
   }
@@ -210,6 +208,7 @@ export class SalesSaleRoutes {
         note,
         subtotal,
         discount,
+        soldOn: today,
         payments: [payment],
       },
       link.lines.map(({ code }) => this.store.unitByCode(code)),
@@ -235,8 +234,13 @@ export class SalesSaleRoutes {
     const note = noteOf(input.note)
     if (typeof note === "object" && note !== null)
       return problem(422, note.problem)
+    const notADay = dateFormProblem("sold_on", input.sold_on)
+    if (notADay) return problem(422, notADay)
     const replayed = this.replay(call, input.idempotency_key)
     if (replayed) return replayed
+    const soldOn = input.sold_on ?? call.today
+    const wrongDay = dateRangeProblem("sold_on", soldOn, call.today)
+    if (wrongDay) return problem(422, wrongDay)
     if (!this.store.canAccess(call.me.user_id, input.store_id))
       return problem(404, `store ${input.store_id} not found`)
     const units = this.store.lockUnits(call.me.user_id, codes, {
@@ -244,7 +248,7 @@ export class SalesSaleRoutes {
       ...SELL,
     })
     if (units instanceof Response) return units
-    return this.sell(call, { ...input, discount, note }, units)
+    return this.sell(call, { ...input, discount, note, soldOn }, units)
   }
 
   private replay(call: SalesCall, key: string): Response | null {
@@ -265,7 +269,7 @@ export class SalesSaleRoutes {
     const customer = this.customers.find(customerId)
     if (customerId !== null && !customer)
       return problem(404, `customer ${customerId} not found`)
-    const fiado = fiadoRefusal(input.payments, customerId, call.today)
+    const fiado = fiadoRefusal(input.payments, customerId, input.soldOn)
     if (fiado) return problem(422, fiado)
     const charges = this.charges.refuseUse(call, input.store_id, input.payments)
     if (charges) return charges
@@ -297,12 +301,12 @@ export class SalesSaleRoutes {
         `customer ${customer.id} is archived; unarchive them to sell to them`
       )
     const refused = inCodeOrder.find(
-      (u) => this.refusal(u, input.store_id, call.today) !== null
+      (u) => this.refusal(u, input.store_id, input.soldOn) !== null
     )
     if (refused)
       return problem(
         409,
-        `unit ${refused.code} can't be sold: ${this.refusal(refused, input.store_id, call.today) ?? ""}`
+        `unit ${refused.code} can't be sold: ${this.refusal(refused, input.store_id, input.soldOn) ?? ""}`
       )
     const sale = this.record(
       {
@@ -312,6 +316,7 @@ export class SalesSaleRoutes {
         note: input.note,
         subtotal,
         discount,
+        soldOn: input.soldOn,
         payments: input.payments,
       },
       inCodeOrder,
@@ -333,6 +338,7 @@ export class SalesSaleRoutes {
       | "subtotal"
       | "discount"
       | "payments"
+      | "soldOn"
     > & { id?: string },
     units: StoredUnit[],
     by: UserRef,
@@ -407,7 +413,10 @@ export class SalesSaleRoutes {
       .filter((s) => customerId === null || s.customerId === customerId)
       .filter((s) => status === null || s.status === status)
       .toSorted(
-        (a, b) => b.soldAt.localeCompare(a.soldAt) || b.id.localeCompare(a.id)
+        (a, b) =>
+          b.soldOn.localeCompare(a.soldOn) ||
+          b.soldAt.localeCompare(a.soldAt) ||
+          b.id.localeCompare(a.id)
       )
     const offset = Number(call.query.get("cursor") ?? "0")
     const page = items.slice(offset, offset + this.pageSize)

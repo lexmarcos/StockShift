@@ -1024,7 +1024,10 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** Sales of the caller's stores, newest first, 30 per page. */
+    /**
+     * Sales of the caller's stores, the latest `sold_on` first (then the last
+     *     recorded), 30 per page.
+     */
     get: operations["list_sales"]
     put?: never
     /**
@@ -1660,6 +1663,13 @@ export interface components {
       sale_id: string
       /** Format: date-time */
       sold_at: string
+      /**
+       * Format: date
+       * @description The day the sale was made (America/Fortaleza); earlier than `sold_at`'s day when it
+       *     was typed in late.
+       * @example 2026-12-20
+       */
+      sold_on: string
       store: components["schemas"]["StoreRef"]
     }
     /** @description How much of a customer payment went to one installment. */
@@ -2011,6 +2021,13 @@ export interface components {
        *     `installments` and a `customer_id` on the sale.
        */
       payments: components["schemas"]["MoneyRowRequest"][]
+      /**
+       * Format: date
+       * @description The day the sale was made, when typing it in late: up to 60 days
+       *     back, never in the future (America/Fortaleza). Absent = today.
+       * @example 2026-12-20
+       */
+      sold_on?: string | null
       /** Format: uuid */
       store_id: string
       /** @description 1..200 codes, bare or `SS1:`-prefixed, each in stock in the store. */
@@ -2090,7 +2107,7 @@ export interface components {
        * @description The part of the balance already past due.
        */
       late_cents: number
-      /** @description Newest first. */
+      /** @description The latest `received_on` first, then the last recorded. */
       payments: components["schemas"]["ReceivedPayment"][]
     }
     CustomerPage: {
@@ -2120,6 +2137,14 @@ export interface components {
       /** @description cash, pix, debit_card or credit_card. */
       method: components["schemas"]["PaymentMethodView"]
       note?: string | null
+      /**
+       * Format: date
+       * @description The day it was received, when typing it in late: up to 60 days back,
+       *     never in the future (America/Fortaleza). Absent = today. It settles
+       *     only sales made until then.
+       * @example 2026-12-20
+       */
+      received_on?: string | null
       /**
        * Format: uuid
        * @description Where the money is received: the web's current store (one the
@@ -2816,9 +2841,19 @@ export interface components {
       id: string
       method: components["schemas"]["PaymentMethodView"]
       note?: string | null
-      /** Format: date-time */
+      /**
+       * Format: date-time
+       * @description When it was recorded.
+       */
       received_at: string
       received_by: components["schemas"]["UserRef"]
+      /**
+       * Format: date
+       * @description The day it was received (America/Fortaleza); earlier than `received_at`'s day when it
+       *     was typed in late.
+       * @example 2026-12-20
+       */
+      received_on: string
       /** @description Where it was received. */
       store: components["schemas"]["StoreRef"]
     }
@@ -2874,8 +2909,18 @@ export interface components {
       /** @description Total minus cost. */
       profit_cents: components["schemas"]["ShownCost"]
       seller: components["schemas"]["UserRef"]
-      /** Format: date-time */
+      /**
+       * Format: date-time
+       * @description When it was recorded.
+       */
       sold_at: string
+      /**
+       * Format: date
+       * @description The day it was made (America/Fortaleza); earlier than `sold_at`'s day when it
+       *     was typed in late.
+       * @example 2026-12-20
+       */
+      sold_on: string
       status: components["schemas"]["SaleStatusView"]
       store: components["schemas"]["StoreRef"]
       /**
@@ -2934,8 +2979,18 @@ export interface components {
       id: string
       payment_link?: components["schemas"]["PaymentLinkRef"] | null
       seller: components["schemas"]["UserRef"]
-      /** Format: date-time */
+      /**
+       * Format: date-time
+       * @description When it was recorded.
+       */
       sold_at: string
+      /**
+       * Format: date
+       * @description The day it was made (America/Fortaleza); earlier than `sold_at`'s day when it
+       *     was typed in late.
+       * @example 2026-12-20
+       */
+      sold_on: string
       status: components["schemas"]["SaleStatusView"]
       store: components["schemas"]["StoreRef"]
       /** Format: int64 */
@@ -5948,7 +6003,7 @@ export interface operations {
           "application/json": components["schemas"]["ProblemDetails"]
         }
       }
-      /** @description Bad input, or more than the customer owes (names both) */
+      /** @description Bad input, a received_on in the future or over 60 days back, or more than the customer owes, or owed on that day (names both) */
       422: {
         headers: {
           [name: string]: unknown
@@ -6985,7 +7040,7 @@ export interface operations {
           "application/json": components["schemas"]["ProblemDetails"]
         }
       }
-      /** @description Bad input, a discount over the subtotal, payments not summing to the total, a card charge of another method or amount, or fiado without a customer, with bad installments or a first due date out of range */
+      /** @description Bad input, a discount over the subtotal, payments not summing to the total, a card charge of another method or amount, a sold_on in the future or over 60 days back, or fiado without a customer, with bad installments or a first due date out of range */
       422: {
         headers: {
           [name: string]: unknown
@@ -7001,6 +7056,12 @@ export interface operations {
       query: {
         /** @description The store selling (the web's current store). */
         store_id: string
+        /**
+         * @description The day the sale was made, when typing it in late (like
+         *     `CreateSaleRequest.sold_on`): expiry is judged on it. Absent = today.
+         * @example 2026-12-20
+         */
+        sold_on?: string
       }
       header?: never
       path: {
@@ -7045,7 +7106,7 @@ export interface operations {
           "application/json": components["schemas"]["ProblemDetails"]
         }
       }
-      /** @description Malformed code */
+      /** @description Malformed code, or sold_on out of range */
       422: {
         headers: {
           [name: string]: unknown

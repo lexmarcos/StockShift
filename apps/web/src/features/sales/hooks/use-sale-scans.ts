@@ -59,7 +59,7 @@ function withRefusal(
 
 /**
  * Selling by label with the camera open: each label read is one lookup
- * (`GET /sales/units/{code}?store_id=`), in the order read. A sellable unit
+ * (`GET /sales/units/{code}?store_id=`, on the day of a sale typed in later), in the order read. A sellable unit
  * becomes a line (`onSellable`); a refused one is said with the reason and
  * left out (and listed in `refused` until the same label enters the sale);
  * a label already in the sale (or on its way) is said, not sent. `codes`
@@ -70,6 +70,8 @@ function withRefusal(
 export function useSaleScans(options: {
   storeId: string | null
   codes: readonly string[]
+  /** The sale's day when it isn't today. */
+  soldOn: string | undefined
   onSellable: (line: SaleDraftLine) => void
 }) {
   const queue = useRef<Promise<void>>(Promise.resolve())
@@ -77,7 +79,7 @@ export function useSaleScans(options: {
   const [verdict, setVerdict] = useState<ScanVerdict | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [refused, setRefused] = useState<RefusedRead[]>([])
-  const { storeId, codes, onSellable } = options
+  const { storeId, codes, soldOn, onSellable } = options
   const judge = (code: string, said: ScanVerdict) => {
     // Under the camera the refusal also says its outcome; the page's list
     // of refusals has it in its title.
@@ -94,7 +96,7 @@ export function useSaleScans(options: {
   }
   const send = async (code: string, store: string) => {
     try {
-      const unit = await getUnitForSale(code, store)
+      const unit = await getUnitForSale(code, store, soldOn)
       judge(code, lookupVerdict(unit))
       if (unit.sellable) onSellable(saleLine(unit))
     } catch (error) {

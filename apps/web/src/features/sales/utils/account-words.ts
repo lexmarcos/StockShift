@@ -41,6 +41,36 @@ export function amountChoices(account: CustomerAccount): AmountChoice[] {
 }
 
 /**
+ * The account as a payment received on `day` meets it: only sales made
+ * until then (nobody pays a debt before it exists), what they still owe.
+ *
+ * @example accountUntil(account, "2026-11-30").balance_cents // 1000
+ */
+export function accountUntil(
+  account: CustomerAccount,
+  day: string
+): CustomerAccount {
+  const installments = account.installments.filter(
+    (line) => line.sold_on <= day
+  )
+  if (installments.length === account.installments.length) return account
+  const owed = (states: readonly string[]) =>
+    installments
+      .filter(({ installment }) => states.includes(installment.state))
+      .reduce(
+        (sum, { installment }) =>
+          sum + installment.amount_cents - installment.paid_cents,
+        0
+      )
+  return {
+    ...account,
+    installments,
+    balance_cents: owed(["open", "late"]),
+    late_cents: owed(["late"]),
+  }
+}
+
+/**
  * The account's installment a payment's allocation went to (its count of
  * installments and whole amount); undefined when the account doesn't list
  * it.

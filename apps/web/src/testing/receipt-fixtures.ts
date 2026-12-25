@@ -56,6 +56,7 @@ export function fiadoSale(overrides: Partial<Sale> = {}): Sale {
     store: { id: "store-natal", name: "Natal" },
     status: "completed",
     sold_at: "2026-12-10T17:32:00Z",
+    sold_on: "2026-12-10",
     seller: { id: "u-ana", display_name: "Ana" },
     customer: { id: "c-maria", name: "Maria Souza" },
     note: "Entregar na sexta",
@@ -100,6 +101,7 @@ export const MARIA_PAYMENT: ReceivedPayment = {
   amount_cents: 15_000,
   note: "Pagou no balcão",
   received_at: "2027-01-15T13:05:00Z",
+  received_on: "2027-01-15",
   received_by: { id: "u-ana", display_name: "Ana" },
   allocations: [
     { sale_id: SALE_ID, number: 1, due_on: "2027-01-10", amount_cents: 10_000 },
@@ -128,6 +130,7 @@ export function mariaAccount(afterPayment: boolean): CustomerAccount {
       sale_id: SALE_ID,
       store: { id: "store-natal", name: "Natal" },
       sold_at: "2026-12-10T17:32:00Z",
+      sold_on: "2026-12-10",
       installment_count: 3,
       installment: {
         ...each,
