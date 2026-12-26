@@ -9,6 +9,7 @@ import {
 } from "@/components/current-store/store-switcher"
 import { buttonVariants } from "@/components/ui/button"
 import { useTabBarViewport } from "@/hooks/use-device-traits"
+import { useWayBack, type WayBack } from "@/hooks/use-way-back"
 import { useCurrentStoreIfAny } from "@/lib/current-store"
 import { cn } from "@/lib/utils"
 
@@ -20,8 +21,11 @@ type PageProps = {
   tabTitle?: string
   /** Under the title; text, or a line with emphasis ("Código 789… · lido 2 vezes"). */
   description?: ReactNode
-  /** Link to the page above this one ("Conta" from "Usuários"). */
-  back?: { to: string; label: string }
+  /**
+   * Link to the page above this one ("Conta" from "Usuários"); a visit that
+   * says where it came from goes back there instead (`useWayBack`).
+   */
+  back?: WayBack
   /**
    * The page's main action. Below `lg` it sticks to the bottom, right above
    * the tab bar (thumb reach); from `lg` it sits next to the title.
@@ -55,13 +59,13 @@ export function Page({
           // Phones and tablets: the store switch sits up here, beside the
           // way back, far from the bottom-pinned actions and the tab bar.
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {back && <BackLink {...back} />}
+            {back && <BackLink above={back} />}
             <div className="ml-auto">
               <StoreSwitcher placement="header" />
             </div>
           </div>
         ) : (
-          back && <BackLink {...back} />
+          back && <BackLink above={back} />
         )}
         <div className="flex items-end justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-2">
@@ -90,10 +94,12 @@ export function Page({
   )
 }
 
-function BackLink({ to, label }: { to: string; label: string }) {
+function BackLink({ above }: { above: WayBack }) {
+  const { to, label, onClick } = useWayBack(above)
   return (
     <Link
       to={to}
+      onClick={onClick}
       className={buttonVariants({
         variant: "ghost",
         size: "sm",

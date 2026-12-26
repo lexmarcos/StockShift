@@ -121,6 +121,21 @@ export function runningLowWords(report: {
 }
 
 /**
+ * What a store still has of a product, and what is on its way there.
+ *
+ * @example leftWords({ available_units: 1, incoming_units: 2 }) // "tem 1 e 2 a caminho"
+ */
+export function leftWords(
+  item: Pick<RunningLowItem, "available_units" | "incoming_units">
+): string {
+  const left =
+    item.available_units === 0 ? "não tem mais" : `tem ${item.available_units}`
+  return item.incoming_units > 0
+    ? `${left} e ${item.incoming_units} a caminho`
+    : left
+}
+
+/**
  * A variant's facts: sold lately, left now, on the way.
  *
  * @example restockFacts({ sold_units: 4, available_units: 1, incoming_units: 2 }, 60) // "Vendeu 4 em 60 dias, tem 1 e 2 a caminho"
@@ -132,11 +147,19 @@ export function restockFacts(
   >,
   days: number
 ): string {
-  const left =
-    item.available_units === 0 ? "não tem mais" : `tem ${item.available_units}`
-  const coming =
-    item.incoming_units > 0 ? ` e ${item.incoming_units} a caminho` : ""
-  return `Vendeu ${item.sold_units} em ${days} dias, ${left}${coming}`
+  return `Vendeu ${item.sold_units} em ${days} dias, ${leftWords(item)}`
+}
+
+/**
+ * `restockFacts` in one of several stores, its name first.
+ *
+ * @example restockFactsAt(item, 60) // "Natal: vendeu 4 em 60 dias, tem 1"
+ */
+export function restockFactsAt(
+  item: Parameters<typeof restockFacts>[0] & Pick<RunningLowItem, "store">,
+  days: number
+): string {
+  return `${item.store.name}: ${restockFacts(item, days).replace(/^V/, "v")}`
 }
 
 /**

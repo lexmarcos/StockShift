@@ -4,6 +4,7 @@ import { Link } from "react-router"
 import { LoadMoreButton } from "@/components/feedback/load-more-button"
 import { ROW_LINK_CLASS } from "@/components/row-link"
 import { paths } from "@/config/paths"
+import { useComingFrom } from "@/hooks/use-way-back"
 import { useUser } from "@/lib/auth"
 import { hasAnyPermission, SALES_READERS } from "@/lib/authorization"
 import { cn } from "@/lib/utils"
@@ -28,28 +29,38 @@ import {
 /** A way to talk to the customer (the sales feature's WhatsApp button). */
 type RenderContact = (customer: { name: string; phone: string }) => ReactNode
 
-function dueWords(item: FiadoCustomer): string {
+function dueWords(item: FiadoCustomer, today: string): string {
   const late = item.late_installments
   if (late === 1) return `1 parcela atrasada ${daysLateWords(item.days_late)}`
   if (late > 1)
     return `${late} parcelas atrasadas, a mais antiga ${daysLateWords(item.days_late)}`
-  return item.next_due_on == null
-    ? "Sem parcela em aberto"
+  if (item.next_due_on == null) return "Sem parcela em aberto"
+  return item.next_due_on === today
+    ? "Próxima parcela vence hoje"
     : `Próxima parcela em ${formatDay(item.next_due_on)}`
 }
 
-/** What waits for her: the late part when there is one, else all of it. */
-function Debt({ item }: { item: FiadoCustomer }) {
+/**
+ * The late amount stands out beside the name, being what to ask for now.
+ * With nothing late, all they owe is written out ("ao todo"): alone beside
+ * the next installment's date it read as what is due that day.
+ */
+function Debt({ item, today }: { item: FiadoCustomer; today: string }) {
   const late = item.late_cents > 0
   return (
     <span className="flex min-w-0 flex-1 flex-col gap-0.5 tabular-nums">
       <span className="flex flex-wrap items-baseline justify-between gap-x-4 text-base font-medium">
         <span className="min-w-0 break-words">{item.customer.name}</span>
-        <span className="ml-auto">
-          {formatBrl(late ? item.late_cents : item.balance_cents)}
-        </span>
+        {late && <span className="ml-auto">{formatBrl(item.late_cents)}</span>}
       </span>
-      <span className="text-sm text-muted-foreground">{dueWords(item)}</span>
+      {!late && (
+        <span className="text-base">
+          Deve {formatBrl(item.balance_cents)} ao todo
+        </span>
+      )}
+      <span className="text-sm text-muted-foreground">
+        {dueWords(item, today)}
+      </span>
       {late && item.balance_cents !== item.late_cents && (
         <span className="text-sm text-muted-foreground">
           Deve {formatBrl(item.balance_cents)} ao todo
@@ -61,17 +72,20 @@ function Debt({ item }: { item: FiadoCustomer }) {
 
 function CustomerRow(props: {
   item: FiadoCustomer
+  today: string
   opens: boolean
   renderContact: RenderContact
 }) {
   const { item } = props
   const { customer, phone } = item
-  const content = <Debt item={item} />
+  const content = <Debt item={item} today={props.today} />
+  const state = useComingFrom("Fiado")
   return (
     <li className="flex items-stretch border-b last:border-b-0">
       {props.opens ? (
         <Link
           to={paths.sales.customer.getHref(customer.id)}
+          state={state}
           className={cn(ROW_LINK_CLASS, "min-w-0 flex-1")}
         >
           {content}
@@ -94,6 +108,7 @@ function CustomerSection(props: {
   id: string
   title: string
   items: readonly FiadoCustomer[]
+  today: string
   renderContact: RenderContact
 }) {
   // The account is a sales page: a role with only the reports can't open it.
@@ -106,6 +121,7 @@ function CustomerSection(props: {
           <CustomerRow
             key={item.customer.id}
             item={item}
+            today={props.today}
             opens={opens}
             renderContact={props.renderContact}
           />
@@ -139,7 +155,7 @@ function Totals({ report }: { report: FiadoReport }) {
           }
         />
         <FigureRow
-          label="Vence em 7 dias"
+          label="Vence nos próximos 7 dias"
           value={
             report.due_soon_cents === 0
               ? "Nada"
@@ -176,6 +192,8 @@ function FiadoContent(props: {
         const late = items.filter((item) => item.late_cents > 0)
         const onTime = items.filter((item) => item.late_cents === 0)
         const { renderContact } = props
+        // The API's clock: its week starts today.
+        const today = page.due_soon.from
         return (
           <>
             <Totals report={page} />
@@ -183,12 +201,14 @@ function FiadoContent(props: {
               id="late"
               title="Atrasados"
               items={late}
+              today={today}
               renderContact={renderContact}
             />
             <CustomerSection
               id="on-time"
               title="Em dia"
               items={onTime}
+              today={today}
               renderContact={renderContact}
             />
             {fiado.hasNextPage && (

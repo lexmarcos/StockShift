@@ -118,8 +118,8 @@ describe("Marcas e produtos", () => {
   })
 })
 
-/** Maria is 5 days late; João owes for later, without a phone. */
-function twoDebtors(permissions?: string[]) {
+/** Maria is 5 days late; João owes from `firstDue` on, without a phone. */
+function twoDebtors(permissions?: string[], firstDue = "2026-12-30") {
   const session = busyCompany(permissions)
   const [code = ""] = session.inventory.unitCodes("Janduís")
   session.sales
@@ -132,7 +132,7 @@ function twoDebtors(permissions?: string[]) {
         {
           method: "fiado",
           amount_cents: 13990,
-          installments: { count: 2, first_due_on: "2026-12-30" },
+          installments: { count: 2, first_due_on: firstDue },
         },
       ],
     })
@@ -150,14 +150,24 @@ describe("Fiado", () => {
       "Maria Souza | R$ 69,90 | 1 parcela atrasada há 5 dias",
     ])
     expect(await rowsOf("Em dia")).toEqual([
-      "João Lima | R$ 139,90 | Próxima parcela em 30/12/2026",
+      "João Lima | Deve R$ 139,90 ao todo | Próxima parcela em 30/12/2026",
     ])
     expect(figure("A receber")).toBe("R$ 209,80")
     expect(figure("Atrasado")).toBe("R$ 69,90")
-    expect(figure("Vence em 7 dias")).toBe(
+    expect(figure("Vence nos próximos 7 dias")).toBe(
       "R$ 69,95 De 25/12/2026 a 31/12/2026"
     )
     expect(screen.getByText(OLDER_DEBTS)).toBeVisible()
+  })
+
+  it("says an installment due today is due today", async () => {
+    openReport(`${FIADO}?lojas=todas`, {
+      session: twoDebtors(undefined, "2026-12-25"),
+    })
+
+    expect(await rowsOf("Em dia")).toEqual([
+      "João Lima | Deve R$ 139,90 ao todo | Próxima parcela vence hoje",
+    ])
   })
 
   it("keeps to the current store by default", async () => {
@@ -165,7 +175,7 @@ describe("Fiado", () => {
 
     expect(await rowsOf("Atrasados")).toHaveLength(1)
     expect(screen.queryByText("João Lima")).toBeNull()
-    expect(figure("Vence em 7 dias")).toMatch(/^Nada /)
+    expect(figure("Vence nos próximos 7 dias")).toMatch(/^Nada /)
   })
 
   it("opens the account, and a WhatsApp chat with nothing written", async () => {

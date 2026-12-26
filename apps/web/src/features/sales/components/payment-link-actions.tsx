@@ -1,5 +1,6 @@
 import { Link } from "react-router"
 
+import { CopyButton } from "@/components/copy-button"
 import { PendingButton } from "@/components/overlay-task/overlay-buttons"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { paths } from "@/config/paths"
@@ -7,7 +8,6 @@ import type { PaymentLink } from "@/types/api"
 
 import type { LinkActions, LinkTask } from "../hooks/use-payment-link-actions"
 import { linkStage, type LinkStage } from "../utils/payment-link-words"
-import { CopyButton } from "./copy-button"
 import { PaymentLinkWhatsapp } from "./payment-link-whatsapp"
 
 type Props = { link: PaymentLink; actions: LinkActions }

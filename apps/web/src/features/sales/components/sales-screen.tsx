@@ -8,6 +8,7 @@ import { Page } from "@/components/layouts/page"
 import { NavigationList } from "@/components/navigation-list/navigation-list"
 import { buttonVariants } from "@/components/ui/button"
 import { paths } from "@/config/paths"
+import { useComingFrom } from "@/hooks/use-way-back"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
 import { useCurrentStore } from "@/lib/current-store"
@@ -44,6 +45,7 @@ export function SalesScreen() {
   const readsReports = hasPermission(user, PERMISSIONS.reportsView)
   const { store } = useCurrentStore()
   const scope = useStoreScope()
+  const state = useComingFrom("Vendas")
   const page = (content: ReactNode) => (
     <Page title="Vendas" primaryAction={canSell && <NewSaleLink />}>
       {content}
@@ -84,6 +86,7 @@ export function SalesScreen() {
           {readsReports && (
             <Link
               to={paths.reports.month.getHref({ allStores: scope.all })}
+              state={state}
               className={buttonVariants({ variant: "link", size: "sm" })}
             >
               Resumo do mês

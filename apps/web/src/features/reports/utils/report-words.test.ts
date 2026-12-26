@@ -8,6 +8,7 @@ import {
   profitLine,
   profitWords,
   restockFacts,
+  restockFactsAt,
   runningLowWords,
   unitsAtCost,
 } from "./report-words"
@@ -111,6 +112,10 @@ describe("restockFacts", () => {
       incoming_units: incoming,
     }
     expect(restockFacts(item, 60)).toBe(words)
+    const store = { id: "store-natal", name: "Natal" }
+    expect(restockFactsAt({ ...item, store }, 60)).toBe(
+      words.replace("Vendeu", "Natal: vendeu")
+    )
   })
 })
 

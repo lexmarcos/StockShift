@@ -1,4 +1,4 @@
-import { useSearchParams } from "react-router"
+import { useLocation, useSearchParams } from "react-router"
 
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
@@ -27,6 +27,7 @@ const ORDERS: ReadonlyArray<{ value: SalesOrder; param: string | null }> = [
 export function useRankingView() {
   const seesCosts = hasPermission(useUser(), PERMISSIONS.costsView)
   const [params, setParams] = useSearchParams()
+  const state: unknown = useLocation().state
   const orders = ORDERS.filter(({ value }) => value !== "profit" || seesCosts)
   const asked = params.get(ORDER_PARAM)
   const order = orders.find(({ param }) => param === asked)?.value ?? "net"
@@ -38,7 +39,8 @@ export function useRankingView() {
         else query.set(name, value)
         return query
       },
-      { replace: true }
+      // The state too: it says where the page was opened from (`useWayBack`).
+      { replace: true, state }
     )
   const kind: RankingKind =
     params.get(KIND_PARAM) === PRODUCTS ? "products" : "brands"

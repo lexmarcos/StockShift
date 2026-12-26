@@ -289,6 +289,10 @@ describe("Dar baixa em várias", () => {
     await app.user.click(
       await screen.findByRole("button", { name: "Dar baixa em 2 unidades" })
     )
+    // The lot still has 12 days: leaving as "Vencido" is asked about.
+    await app.user.click(
+      await screen.findByRole("button", { name: "Dar baixa mesmo assim" })
+    )
 
     expect(await findToast("Baixa registrada: 2 unidades")).toBeVisible()
     expect(session.inventory.requestsTo("writeOff")[0]?.body).toMatchObject({

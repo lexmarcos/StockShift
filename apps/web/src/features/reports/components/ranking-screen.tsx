@@ -3,6 +3,7 @@ import { ResponsiveSelect } from "@/components/responsive-select/responsive-sele
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { paths } from "@/config/paths"
+import { useComingFrom } from "@/hooks/use-way-back"
 import type { SalesOrder, SoldTotals } from "@/types/api"
 import { formatBrl } from "@/utils/money"
 import { unitCount, variantTitle } from "@/utils/variant-words"
@@ -124,6 +125,7 @@ function BrandRanking({ filters, month }: RankingProps) {
 
 function ProductRanking({ filters, month }: RankingProps) {
   const products = useSalesByProduct(filters)
+  const state = useComingFrom("Marcas e produtos")
   return (
     <ReportResult query={products} label="Carregando os produtos">
       {({ pages }) => {
@@ -145,6 +147,7 @@ function ProductRanking({ filters, month }: RankingProps) {
                     order={filters.order}
                     longest={rankedValue(first.sold, filters.order)}
                     to={paths.stock.variant.getHref(variant.id)}
+                    state={state}
                   />
                 ))}
               </ReportRows>

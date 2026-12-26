@@ -4,11 +4,11 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useDeliveryServices } from "@/components/delivery/delivery-services"
 import { Button } from "@/components/ui/button"
 import type { PaymentLink } from "@/types/api"
+import { whatsappLink } from "@/utils/whatsapp-link"
 
 import { useCustomer } from "../api/get-customer"
 import { paymentLinkText } from "../utils/payment-link-message"
 import { formatPhone } from "../utils/phone"
-import { whatsappLink } from "../utils/receipt-whatsapp"
 
 type Props = { link: PaymentLink; address: string }
 

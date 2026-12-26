@@ -13,8 +13,9 @@ import { MonthStepper } from "./month-stepper"
 import { ReportNoStore } from "./report-no-store"
 
 /**
- * A report's frame: title, the way back to Relatórios, the stores it adds
- * up and, `byMonth`, the month; then the report for those filters.
+ * A report's frame: title, the way back to where it was opened from (else
+ * Relatórios, keeping the stores and the month), the stores it adds up and,
+ * `byMonth`, the month; then the report for those filters.
  *
  * @example <ReportPage title="Perdas" byMonth>{({ month, storeId }) => <Losses … />}</ReportPage>
  */
@@ -32,7 +33,7 @@ export function ReportPage(props: {
       title={props.title}
       description={props.description}
       back={{
-        to: paths.reports.index.getHref({ allStores: scope.all }),
+        to: paths.reports.index.getHref(filters.links),
         label: "Relatórios",
       }}
     >

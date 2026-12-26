@@ -4,6 +4,7 @@ import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { paths } from "@/config/paths"
+import { useComingFrom } from "@/hooks/use-way-back"
 import type { OverviewItem, Store } from "@/types/api"
 import { companyToday } from "@/utils/expiry"
 import { variantTitle } from "@/utils/variant-words"
@@ -36,11 +37,13 @@ function StockRow(props: {
   today: string
 }) {
   const { item } = props
+  const state = useComingFrom("Estoque")
   const split = props.showStores ? perStore(item, props.stores) : ""
   return (
     <li className="border-b last:border-b-0">
       <Link
         to={paths.stock.variant.getHref(item.variant.id)}
+        state={state}
         className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors duration-200 ease-fluid outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset active:bg-muted motion-reduce:transition-none"
       >
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">

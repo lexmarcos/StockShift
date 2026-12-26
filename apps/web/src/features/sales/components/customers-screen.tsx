@@ -7,6 +7,7 @@ import { Page } from "@/components/layouts/page"
 import { ROW_LINK_CLASS } from "@/components/row-link"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { paths } from "@/config/paths"
+import { useComingFrom } from "@/hooks/use-way-back"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
 import type { Customer } from "@/types/api"
@@ -19,10 +20,12 @@ import { CustomerSearchBox } from "./customer-search-box"
 const BACK = { to: paths.sales.list.getHref(), label: "Vendas" }
 
 function CustomerRow({ customer }: { customer: Customer }) {
+  const state = useComingFrom("Clientes")
   return (
     <li className="border-b last:border-b-0">
       <Link
         to={paths.sales.customer.getHref(customer.id)}
+        state={state}
         className={ROW_LINK_CLASS}
       >
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">

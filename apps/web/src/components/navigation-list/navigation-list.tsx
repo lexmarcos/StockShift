@@ -10,6 +10,8 @@ export type NavigationItem = {
   attention?: boolean
   icon: IconSvgElement
   to: string
+  /** Router state for the page it opens (`useComingFrom`). */
+  state?: unknown
 }
 
 /**
@@ -43,6 +45,7 @@ function NavigationRow({ item }: { item: NavigationItem }) {
   return (
     <Link
       to={item.to}
+      state={item.state}
       className="flex min-h-14 items-center gap-3 px-4 py-3 transition-colors duration-200 ease-fluid outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset active:bg-muted motion-reduce:transition-none"
     >
       <HugeiconsIcon

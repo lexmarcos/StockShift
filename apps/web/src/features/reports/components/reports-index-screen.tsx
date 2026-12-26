@@ -25,7 +25,7 @@ import {
   type ReportFilters,
 } from "../hooks/use-report-filters"
 import { loadedPages } from "../utils/loaded-pages"
-import { monthName } from "../utils/report-month"
+import { monthName, monthTitle } from "../utils/report-month"
 import { expiringWords, runningLowWords } from "../utils/report-words"
 import { ReportNoStore } from "./report-no-store"
 
@@ -34,9 +34,11 @@ const HOME = { to: paths.home.getHref(), label: "Início" }
 function monthLine(report: MonthReport | undefined): string {
   if (!report) return "Vendido, recebido e perdas"
   const month = monthName(report.month)
-  return report.current.sale_count === 0
-    ? `Nenhuma venda em ${month} ainda`
-    : `${formatBrl(report.current.sold_cents)} vendidos em ${month}`
+  if (report.current.sale_count === 0)
+    return report.finished
+      ? `Nenhuma venda em ${month}`
+      : `Nenhuma venda em ${month} ainda`
+  return `${formatBrl(report.current.sold_cents)} vendidos em ${month}`
 }
 
 function fiadoLine(report: FiadoReport | undefined): string {
@@ -49,17 +51,20 @@ function fiadoLine(report: FiadoReport | undefined): string {
 
 /**
  * Each report's key figure, from the four reads "Início" already made (its
- * cache); while one loads, or if it fails, its line says what is there
+ * cache; a month chosen in a report and brought back here is one more); while one loads, or if it fails, its line says what is there
  * instead. The other three would be a read each just for this list.
  */
-function useIndexLines(storeId: string | null) {
-  const month = useMonthReport({ month: null, storeId })
+function useIndexLines({ storeId, chosenMonth }: ReportFilters) {
+  const month = useMonthReport({ month: chosenMonth, storeId })
   const fiado = useFiadoReport(storeId)
   const expiring = useExpiring(storeId)
   const low = useRunningLow(storeId)
   const [expiry] = expiring.data?.pages ?? []
+  const shown = chosenMonth && monthTitle(chosenMonth)
   return {
     month: monthLine(month.data),
+    ranking: `O que mais vendeu ${shown ? `em ${shown}` : "no mês"}`,
+    losses: `Avariados, vencidos, perdidos e brindes ${shown ? `de ${shown}` : "do mês"}`,
     fiado: fiadoLine(fiado.data?.pages[0]),
     expiring: expiry
       ? (expiringWords(expiry.groups) ?? "Nada vence em até 30 dias")
@@ -71,7 +76,10 @@ function useIndexLines(storeId: string | null) {
 }
 
 function ReportsList({ filters }: { filters: ReportFilters }) {
-  const lines = useIndexLines(filters.storeId)
+  const lines = useIndexLines(filters)
+  // The reports by month open on the month brought back here; the others
+  // have none.
+  const byMonth = filters.links
   const links = { allStores: filters.scope.all }
   return (
     <>
@@ -82,13 +90,13 @@ function ReportsList({ filters }: { filters: ReportFilters }) {
             label: "Resumo do mês",
             description: lines.month,
             icon: Calendar03Icon,
-            to: paths.reports.month.getHref(links),
+            to: paths.reports.month.getHref(byMonth),
           },
           {
             label: "Marcas e produtos",
-            description: "O que mais vendeu no mês",
+            description: lines.ranking,
             icon: ChartBarLineIcon,
-            to: paths.reports.ranking.getHref(links),
+            to: paths.reports.ranking.getHref(byMonth),
           },
           {
             label: "Fiado",
@@ -121,9 +129,9 @@ function ReportsList({ filters }: { filters: ReportFilters }) {
           },
           {
             label: "Perdas",
-            description: "Avariados, vencidos, perdidos e brindes do mês",
+            description: lines.losses,
             icon: PackageRemoveIcon,
-            to: paths.reports.losses.getHref(links),
+            to: paths.reports.losses.getHref(byMonth),
           },
         ]}
       />

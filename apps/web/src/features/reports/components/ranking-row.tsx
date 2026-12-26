@@ -46,6 +46,8 @@ export function RankingRow(props: {
   order: SalesOrder
   longest: number
   to?: string
+  /** Router state for the page it opens (`useComingFrom`). */
+  state?: unknown
 }) {
   const { main, rest } = rowWords(props.sold, props.order)
   const content = (
@@ -70,7 +72,7 @@ export function RankingRow(props: {
   return (
     <li className="border-b last:border-b-0">
       {props.to ? (
-        <Link to={props.to} className={ROW_LINK_CLASS}>
+        <Link to={props.to} state={props.state} className={ROW_LINK_CLASS}>
           {content}
         </Link>
       ) : (

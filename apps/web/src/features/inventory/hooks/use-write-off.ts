@@ -1,7 +1,7 @@
 import { useState } from "react"
 
 import { outcomeUnknown } from "@/lib/outcome-unknown"
-import type { WriteOff } from "@/types/api"
+import type { WriteOff, WriteOffReason } from "@/types/api"
 import { randomUuid } from "@/utils/random-uuid"
 
 import { useCreateWriteOff } from "../api/create-write-off"
@@ -11,16 +11,19 @@ import {
 } from "../utils/write-off-reasons"
 
 /**
- * A write-off being prepared: reason and note, their problems after a
+ * A write-off being prepared: reason (`initialReason` to start with) and note, their problems after a
  * first try, and `confirm`. A retry after a lost answer reuses the
  * idempotency key, so units can't be taken out twice.
  *
  * @example const writeOff = useWriteOff({ onDone: close })
  */
-export function useWriteOff(options: { onDone: (result: WriteOff) => void }) {
+export function useWriteOff(options: {
+  onDone: (result: WriteOff) => void
+  initialReason?: WriteOffReason | null
+}) {
   const [key, setKey] = useState(randomUuid)
   const [choice, setChoice] = useState<WriteOffChoice>({
-    reason: null,
+    reason: options.initialReason ?? null,
     note: "",
   })
   const [tried, setTried] = useState(false)

@@ -3,6 +3,7 @@ import { Outlet, createBrowserRouter, type RouteObject } from "react-router"
 
 import { FullScreenLoading } from "@/components/feedback/full-screen-status"
 import { paths } from "@/config/paths"
+import { useOpenAtTop } from "@/hooks/use-open-at-top"
 import { GuestRoute, ProtectedRoute, useMe } from "@/lib/auth"
 
 import { createLazyShell, loadAppShell, type ShellLoader } from "./lazy-shell"
@@ -46,6 +47,7 @@ export function createRoutes({
 
   return [
     {
+      Component: Root,
       ErrorBoundary: RouteError,
       // Shown while the first screen's lazy chunk loads.
       HydrateFallback: FullScreenLoading,
@@ -307,6 +309,11 @@ function reportRoutes(): RouteObject[] {
       lazy: () => lazyRoute(() => import("./routes/reports/losses")),
     },
   ]
+}
+
+function Root() {
+  useOpenAtTop()
+  return <Outlet />
 }
 
 function SignedIn() {

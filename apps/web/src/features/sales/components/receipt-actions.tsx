@@ -2,6 +2,7 @@ import { Pdf01Icon, WhatsappIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useEffect, useState } from "react"
 
+import { CopyButton } from "@/components/copy-button"
 import { useDeliveryServices } from "@/components/delivery/delivery-services"
 import { loadPdfWriter } from "@/components/labels/label-engine"
 import type { PdfDelivery } from "@/components/labels/pdf-delivery"
@@ -15,7 +16,6 @@ import { formatPhone } from "../utils/phone"
 import type { ReceiptDocument } from "../utils/receipt-model"
 import { receiptText } from "../utils/receipt-text"
 import { receiptWhatsappLink } from "../utils/receipt-whatsapp"
-import { CopyButton } from "./copy-button"
 
 // The receipt's three ways out, in place (never an overlay of their own:
 // one host is already an overlay): "Recibo em PDF" (then share/open and

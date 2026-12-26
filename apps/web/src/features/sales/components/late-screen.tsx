@@ -5,6 +5,7 @@ import { LoadMoreButton } from "@/components/feedback/load-more-button"
 import { Page } from "@/components/layouts/page"
 import { ROW_LINK_CLASS } from "@/components/row-link"
 import { paths } from "@/config/paths"
+import { useComingFrom } from "@/hooks/use-way-back"
 import type { LateCustomer } from "@/types/api"
 import { daysLateWords } from "@/utils/dates"
 import { formatBrl } from "@/utils/money"
@@ -17,6 +18,7 @@ const BACK = { to: paths.sales.list.getHref(), label: "Vendas" }
 const LABEL = "Clientes com fiado atrasado"
 
 function LateRow({ late }: { late: LateCustomer }) {
+  const state = useComingFrom("Fiado atrasado")
   const count = late.late_installments
   const installments =
     count === 1 ? "1 parcela atrasada" : `${count} parcelas atrasadas`
@@ -24,6 +26,7 @@ function LateRow({ late }: { late: LateCustomer }) {
     <li className="border-b last:border-b-0">
       <Link
         to={paths.sales.customer.getHref(late.customer.id)}
+        state={state}
         className={ROW_LINK_CLASS}
       >
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">

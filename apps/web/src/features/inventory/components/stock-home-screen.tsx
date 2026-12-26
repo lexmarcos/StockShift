@@ -22,6 +22,7 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import { paths } from "@/config/paths"
+import { useComingFrom } from "@/hooks/use-way-back"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
 import { useCurrentStore } from "@/lib/current-store"
@@ -130,9 +131,11 @@ function NewEntryLink() {
 function ReportLink(props: { expiring: boolean; all: boolean }) {
   const { expiring, runningLow } = paths.reports
   const report = props.expiring ? expiring : runningLow
+  const state = useComingFrom("Estoque")
   return (
     <Link
       to={report.getHref({ allStores: props.all })}
+      state={state}
       className={buttonVariants({ variant: "link" })}
     >
       {props.expiring ? "Ver por prazo" : "O que está acabando"}

@@ -10,6 +10,11 @@ import { testServer } from "@/testing/test-server"
 // on waiting; a real regression still fails, just later.
 configure({ asyncUtilTimeout: 5000 })
 
+// jsdom has the function but only complains about it; every link followed
+// calls it (`useOpenAtTop`). The tests about scrolling stub their own.
+// (The wasm project runs in Node, without a window.)
+if (globalThis.window) globalThis.window.scrollTo = () => {}
+
 beforeAll(() => {
   testServer.listen({ onUnhandledRequest: "error" })
 })

@@ -16,6 +16,8 @@ export function CopyButton(props: {
   text: string
   label: string
   copiedLabel: string
+  /** Which one, when the page has several: read aloud after the label. */
+  about?: string
 }) {
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle")
   const onCopy = async () =>
@@ -29,6 +31,7 @@ export function CopyButton(props: {
           aria-hidden
         />
         {copy === "copied" ? props.copiedLabel : props.label}
+        {props.about && <span className="sr-only">: {props.about}</span>}
       </Button>
       {copy === "failed" && (
         <>

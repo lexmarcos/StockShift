@@ -1,9 +1,10 @@
-import { screen, waitFor } from "@testing-library/react"
+import { screen } from "@testing-library/react"
 import { beforeAll, describe, expect, it } from "vitest"
 
 import type { InventoryRoute } from "@/testing/fake-inventory-api"
 import {
   busyCompany,
+  chatServices,
   emptyCompany,
   figure,
   onReportsDay,
@@ -91,8 +92,16 @@ describe("Vencendo", () => {
   })
 })
 
+/** The last Kaiak 100 ml of Janduís sold too: low there, as 25 ml is in Natal. */
+function lowInBothStores() {
+  const session = busyCompany()
+  const [one = ""] = session.inventory.unitCodes("Janduís")
+  session.sales.withSale({ store: "Janduís", codes: [one] })
+  return session
+}
+
 describe("Acabando", () => {
-  it("states the facts per store, and opens the product's stock", async () => {
+  it("states the facts by brand, and opens the product's stock", async () => {
     const session = busyCompany()
     const [big = ""] = stocked(session, {
       store: "Janduís",
@@ -109,29 +118,50 @@ describe("Acabando", () => {
     writtenOffOn(session, [last], { reason: "lost", day: "2026-12-24" })
     const app = openReport(RUNNING_LOW, { session })
 
-    expect(await rowsOf("Produtos acabando")).toEqual([
-      "Kaiak · 25 ml | Vendeu 5 em 60 dias, tem 1 e 1 a caminho | Natura · Natal",
+    expect(await rowsOf("Acabando: Natura")).toEqual([
+      "Kaiak · 25 ml | Vendeu 5 em 60 dias, tem 1 e 1 a caminho",
     ])
+    expect(screen.getByRole("heading", { name: "Natura" })).toBeVisible()
     await app.user.click(screen.getByRole("link", { name: /^Kaiak/ }))
     expect(app.router.state.location.pathname).toBe(
       "/estoque/variantes/v-kaiak-25"
     )
   })
 
-  it("asks for the chosen stores, and loads more", async () => {
-    const session = busyCompany()
-    const [one = ""] = session.inventory.unitCodes("Janduís")
-    session.sales.withSale({ store: "Janduís", codes: [one] })
+  it("asks for the chosen stores, and brings every page at once", async () => {
+    const session = lowInBothStores()
     session.sales.reports.pageSize = 1
-    const app = openReport(`${RUNNING_LOW}?lojas=todas`, { session })
-    expect(await rowsOf("Produtos acabando")).toEqual([
-      "Kaiak · 100 ml | Vendeu 2 em 60 dias, não tem mais | Natura · Janduís",
+    openReport(`${RUNNING_LOW}?lojas=todas`, { session })
+    expect(await rowsOf("Acabando: Natura")).toEqual([
+      "Kaiak · 100 ml | Janduís: vendeu 2 em 60 dias, não tem mais",
+      "Kaiak · 25 ml | Natal: vendeu 5 em 60 dias, tem 2",
     ])
+    expect(session.sales.requestsTo("runningLow")).toHaveLength(2)
+    expect(screen.queryByRole("button", { name: "Carregar mais" })).toBeNull()
+  })
 
-    await app.user.click(screen.getByRole("button", { name: "Carregar mais" }))
-    await waitFor(async () =>
-      expect(await rowsOf("Produtos acabando")).toHaveLength(2)
+  it("copies a brand's list, or sends it on WhatsApp", async () => {
+    const delivery = chatServices()
+    const app = openReport(`${RUNNING_LOW}?lojas=todas`, {
+      session: lowInBothStores(),
+      delivery,
+    })
+    const list =
+      "Comprar de novo: Natura\n- Kaiak · 100 ml (Janduís: vendeu 2, não tem mais)\n- Kaiak · 25 ml (Natal: vendeu 5, tem 2)"
+    await app.user.click(
+      await screen.findByRole("button", { name: "Copiar lista: Natura" })
     )
+    expect(
+      await screen.findByRole("button", { name: "Lista copiada: Natura" })
+    ).toBeVisible()
+    expect(await navigator.clipboard.readText()).toBe(list)
+
+    await app.user.click(
+      screen.getByRole("button", { name: "Enviar no WhatsApp: Natura" })
+    )
+    expect(delivery.opener.opened).toEqual([
+      `https://wa.me/?text=${encodeURIComponent(list)}`,
+    ])
   })
 
   it("says when a product shows up here", async () => {
@@ -271,5 +301,5 @@ it("Acabando retries after a failure", async () => {
   const retry = await screen.findByRole("button", { name: "Tentar de novo" })
   session.sales.recover("runningLow")
   await app.user.click(retry)
-  expect(await rowsOf("Produtos acabando")).toHaveLength(1)
+  expect(await rowsOf("Acabando: Natura")).toHaveLength(1)
 })

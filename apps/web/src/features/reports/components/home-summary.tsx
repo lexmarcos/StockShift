@@ -16,6 +16,7 @@ import { ROW_LINK_CLASS } from "@/components/row-link"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { paths } from "@/config/paths"
+import { useComingFrom } from "@/hooks/use-way-back"
 import type { MonthReport, Store } from "@/types/api"
 import { formatBrl } from "@/utils/money"
 
@@ -72,6 +73,7 @@ function monthLines({ current, month }: MonthReport): string[] {
 
 function SalesSummary({ report }: { report: MonthReport }) {
   const { current, today } = report
+  const state = useComingFrom("Início")
   return (
     <ul className="flex flex-col overflow-hidden rounded-2xl border">
       <li className="flex min-h-16 items-center border-b px-4 py-3">
@@ -86,7 +88,11 @@ function SalesSummary({ report }: { report: MonthReport }) {
         />
       </li>
       <li>
-        <Link to={paths.reports.month.getHref()} className={ROW_LINK_CLASS}>
+        <Link
+          to={paths.reports.month.getHref()}
+          state={state}
+          className={ROW_LINK_CLASS}
+        >
           <SoldLine
             label="Este mês"
             lines={monthLines(report)}
@@ -127,6 +133,7 @@ function useAttention(storeId: string) {
   const fiado = useFiadoReport(storeId)
   const expiring = useExpiring(storeId)
   const low = useRunningLow(storeId)
+  const state = useComingFrom("Início")
   const [firstFiado] = fiado.data?.pages ?? []
   const [firstExpiry] = expiring.data?.pages ?? []
   const rows: Array<
@@ -157,7 +164,7 @@ function useAttention(storeId: string) {
     },
   ]
   const items = rows.flatMap(({ words, ...row }): NavigationItem[] =>
-    words ? [{ ...row, description: words, attention: true }] : []
+    words ? [{ ...row, description: words, attention: true, state }] : []
   )
   return { items, queries: [fiado, expiring, low] }
 }
@@ -189,6 +196,7 @@ function SummaryFailure(props: { error: unknown; onRetry: () => void }) {
 export function HomeSummary({ store }: { store: Store }) {
   const month = useMonthReport({ month: null, storeId: store.id })
   const attention = useAttention(store.id)
+  const state = useComingFrom("Início")
   const failed = [month, ...attention.queries].filter((query) => query.isError)
   return (
     <>
@@ -220,6 +228,7 @@ export function HomeSummary({ store }: { store: Store }) {
       )}
       <Link
         to={paths.reports.index.getHref()}
+        state={state}
         className={buttonVariants({
           variant: "outline",
           size: "lg",

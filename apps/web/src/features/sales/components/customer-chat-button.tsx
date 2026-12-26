@@ -3,8 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { useDeliveryServices } from "@/components/delivery/delivery-services"
 import { Button } from "@/components/ui/button"
-
-import { whatsappLink } from "../utils/receipt-whatsapp"
+import { whatsappLink } from "@/utils/whatsapp-link"
 
 /**
  * Opens the customer's WhatsApp chat, like the receipts do, with nothing

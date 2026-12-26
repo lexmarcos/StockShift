@@ -2,6 +2,7 @@ import { ChartBarLineIcon, PackageRemoveIcon } from "@hugeicons/core-free-icons"
 
 import { NavigationList } from "@/components/navigation-list/navigation-list"
 import { paths } from "@/config/paths"
+import { useComingFrom } from "@/hooks/use-way-back"
 import type { MonthReport, PaymentMethodView, PeriodFigures } from "@/types/api"
 import { formatDay } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
@@ -127,6 +128,7 @@ function MonthFigures(props: {
 
 /** The month's losses in one line, and the ranking: each opens its report. */
 function MoreOfTheMonth({ filters }: { filters: ReportFilters }) {
+  const state = useComingFrom("Resumo do mês")
   const losses = useLosses({
     period: monthDays(filters.month),
     storeId: filters.storeId,
@@ -146,12 +148,14 @@ function MoreOfTheMonth({ filters }: { filters: ReportFilters }) {
                 : unitsAtCost(lost),
           icon: PackageRemoveIcon,
           to: paths.reports.losses.getHref(filters.links),
+          state,
         },
         {
           label: "Marcas e produtos",
           description: "O que mais vendeu",
           icon: ChartBarLineIcon,
           to: paths.reports.ranking.getHref(filters.links),
+          state,
         },
       ]}
     />

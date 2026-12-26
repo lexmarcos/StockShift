@@ -5,16 +5,16 @@ import { Link } from "react-router"
 import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
 import { Page } from "@/components/layouts/page"
 import { buttonVariants } from "@/components/ui/button"
+import { useWayBack, type WayBack } from "@/hooks/use-way-back"
 import { ApiError } from "@/lib/api-client"
-
-type Back = { to: string; label: string }
 
 /**
  * "Não encontrado" for a 404: the API answers it for an id that doesn't
  * exist and for one in a store she can't reach, and the page doesn't tell
  * them apart either.
  */
-function NotFound({ back }: { back: Back }) {
+function NotFound({ back }: { back: WayBack }) {
+  const { to, label, onClick } = useWayBack(back)
   return (
     <Page title="Não encontrado" back={back}>
       <div className="flex flex-col items-start gap-4">
@@ -23,10 +23,11 @@ function NotFound({ back }: { back: Back }) {
           acessa.
         </p>
         <Link
-          to={back.to}
+          to={to}
+          onClick={onClick}
           className={buttonVariants({ variant: "outline", size: "lg" })}
         >
-          Voltar para {back.label}
+          Voltar para {label}
         </Link>
       </div>
     </Page>
@@ -42,7 +43,7 @@ function NotFound({ back }: { back: Back }) {
 export function QueryPage<T>(props: {
   query: UseQueryResult<T>
   title: string
-  back: Back
+  back: WayBack
   /** The feature's pt-BR words for a failure other than 404. */
   describe: (error: unknown) => string
   children: (data: T) => ReactNode

@@ -4,6 +4,7 @@ import { LoadMoreButton } from "@/components/feedback/load-more-button"
 import { ROW_LINK_CLASS } from "@/components/row-link"
 import { buttonVariants } from "@/components/ui/button"
 import { paths } from "@/config/paths"
+import { useComingFrom } from "@/hooks/use-way-back"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
 import type { ExpiringLot, ExpiryGroup, ExpiryGroupTotal } from "@/types/api"
@@ -45,11 +46,13 @@ function reservedWords(count: number): string {
 
 function LotRow({ item, today }: { item: ExpiringLot; today: string }) {
   const { lot, stock, store, variant } = item
+  const state = useComingFrom("Vencendo")
   const place = [lot.code && `Lote ${lot.code}`, store.name]
   return (
     <li className="border-b last:border-b-0">
       <Link
         to={paths.stock.variant.getHref(variant.id)}
+        state={state}
         className={ROW_LINK_CLASS}
       >
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -79,8 +82,24 @@ function LotRow({ item, today }: { item: ExpiringLot; today: string }) {
   )
 }
 
-/** Expired units can't be sold: the way out is the write-off, by label. */
-function WriteOffExpired() {
+type StoreRef = ExpiringLot["store"]
+/** Router state that opens the write-off on a store's expired units (inventory's). */
+type WriteOffState = (storeId: string) => Record<string, unknown>
+
+function storesOf(items: readonly ExpiringLot[]): StoreRef[] {
+  return [...new Map(items.map(({ store }) => [store.id, store])).values()]
+}
+
+/**
+ * Expired units can't be sold: the way out is the write-off, by label. One
+ * write-off is of one store, so with expired units in two there are two.
+ */
+function WriteOffExpired(props: {
+  stores: readonly StoreRef[]
+  writeOffState: WriteOffState
+}) {
+  const { stores } = props
+  const cameFrom = useComingFrom("Vencendo")
   const canWriteOff = hasPermission(useUser(), PERMISSIONS.stockManage)
   return (
     <div className="flex flex-col items-start gap-3">
@@ -88,14 +107,19 @@ function WriteOffExpired() {
         Vencidos não podem ser vendidos. Separe os produtos
         {canWriteOff ? " e leia as etiquetas para dar baixa." : "."}
       </ReportNote>
-      {canWriteOff && (
-        <Link
-          to={paths.stock.writeOff.getHref()}
-          className={buttonVariants({ variant: "outline", size: "lg" })}
-        >
-          Dar baixa nos vencidos
-        </Link>
-      )}
+      {canWriteOff &&
+        stores.map((store) => (
+          <Link
+            key={store.id}
+            to={paths.stock.writeOff.getHref()}
+            state={{ ...cameFrom, ...props.writeOffState(store.id) }}
+            className={buttonVariants({ variant: "outline", size: "lg" })}
+          >
+            {stores.length > 1
+              ? `Dar baixa nos vencidos de ${store.name}`
+              : "Dar baixa nos vencidos"}
+          </Link>
+        ))}
     </div>
   )
 }
@@ -104,6 +128,7 @@ function ExpirySection(props: {
   group: ExpiryGroupTotal
   items: readonly ExpiringLot[]
   today: string
+  writeOffState: WriteOffState
 }) {
   const { group, total } = props.group
   if (total.units === 0) return null
@@ -123,13 +148,21 @@ function ExpirySection(props: {
       ) : (
         <ReportNote>Toque em “Carregar mais” para ver quais são.</ReportNote>
       )}
-      {group === "expired" && <WriteOffExpired />}
+      {group === "expired" && (
+        <WriteOffExpired
+          stores={storesOf(props.items)}
+          writeOffState={props.writeOffState}
+        />
+      )}
     </ReportSection>
   )
 }
 
-function ExpiringContent({ storeId }: { storeId: string | null }) {
-  const expiring = useExpiring(storeId)
+function ExpiringContent(props: {
+  storeId: string | null
+  writeOffState: WriteOffState
+}) {
+  const expiring = useExpiring(props.storeId)
   return (
     <ReportResult query={expiring} label="Carregando as validades">
       {({ pages }) => {
@@ -150,6 +183,7 @@ function ExpiringContent({ storeId }: { storeId: string | null }) {
                 group={group}
                 items={items.filter((item) => item.group === group.group)}
                 today={page.today}
+                writeOffState={props.writeOffState}
               />
             ))}
             {expiring.hasNextPage && (
@@ -168,14 +202,20 @@ function ExpiringContent({ storeId }: { storeId: string | null }) {
 /**
  * "Vencendo": units in stock already expired or within 90 days of it, by
  * how soon, per lot and store; each opens the product's stock, and the
- * expired ones lead to the write-off.
+ * expired ones lead to the write-off of their store, `writeOffState` being
+ * what opens it ready for them.
  *
- * @example <ExpiringScreen />
+ * @example <ExpiringScreen writeOffState={expiredWriteOffState} />
  */
-export function ExpiringScreen() {
+export function ExpiringScreen(props: { writeOffState: WriteOffState }) {
   return (
     <ReportPage title="Vencendo">
-      {({ storeId }) => <ExpiringContent storeId={storeId} />}
+      {({ storeId }) => (
+        <ExpiringContent
+          storeId={storeId}
+          writeOffState={props.writeOffState}
+        />
+      )}
     </ReportPage>
   )
 }

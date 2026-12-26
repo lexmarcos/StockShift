@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError } from "@/lib/api-client"
 import type { UnitDetail } from "@/types/api"
+import { companyToday } from "@/utils/expiry"
 import { variantTitle } from "@/utils/variant-words"
 
 import { useUnit } from "../api/get-unit"
@@ -14,6 +15,7 @@ import {
   type UnitConflict,
   type UnitConflictReason,
 } from "../utils/describe-inventory-error"
+import { notExpiredWords } from "../utils/expired-write-off"
 
 /**
  * Why a unit can't leave from `storeId`, read from the unit itself before
@@ -43,6 +45,8 @@ export function BatchUnitRow(props: {
   storeId: string
   /** Why the API refused this code (409 or 404), when the last try named it. */
   conflict: UnitConflict | null
+  /** The reason is "Vencido": a unit that hasn't expired says so. */
+  leavesAsExpired?: boolean
   onBlock: (code: string, blocked: boolean) => void
   /** "Tirar da lista"; absent while the list is locked (a transfer awaiting "Tentar de novo"). */
   onRemove?: () => void
@@ -54,6 +58,10 @@ export function BatchUnitRow(props: {
   const problem = reason
     ? unitConflictWords(reason, props.conflict?.until)
     : null
+  const warning =
+    props.leavesAsExpired && !problem && unit.data
+      ? notExpiredWords(unit.data, companyToday())
+      : null
   const { onBlock, code } = props
   useEffect(() => {
     onBlock(code, problem !== null)
@@ -77,6 +85,7 @@ export function BatchUnitRow(props: {
             {problem.slice(1)}
           </span>
         )}
+        {warning && <span className="text-sm font-medium">{warning}</span>}
       </span>
       {props.onRemove && (
         <Button
