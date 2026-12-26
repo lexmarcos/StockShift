@@ -18,14 +18,15 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::post;
 use catalog::{
-    ModelNetContent, ModelUnit, OpenAiModel, OpenAiPhotoReader, PhotoReadingRequest,
-    ProductPhotoReader, ReadField, ReadingError, SecretText,
+    OpenAiModel, OpenAiPhotoReader, PhotoReadingRequest, ProductPhotoReader, ReadField,
+    ReadingError, SecretText,
 };
 use serde_json::{Value, json};
 
 const COMPLETED: &str = include_str!("fixtures/openai_reading_completed.json");
 /// A real GLM 5.3 Flash answer through OpenRouter (2026-12-23, synthetic
-/// photo), trimmed: the reasoning item comes before the message.
+/// photo), trimmed and with the net content as today's schema asks for it:
+/// the reasoning item comes before the message.
 const OPENROUTER_COMPLETED: &str = include_str!("fixtures/openrouter_reading_completed.json");
 const OPENROUTER_KEY: &str = "sk-or-v1-test-key-456";
 const KEY: &str = "sk-test-key-123";
@@ -166,6 +167,10 @@ async fn the_request_carries_model_lists_image_and_strict_schema() {
         json!(["Amadeirado"])
     );
     assert_eq!(
+        schema["properties"]["net_content_unit"]["enum"],
+        json!(["ml", "g", null])
+    );
+    assert_eq!(
         schema["required"].as_array().unwrap().len(),
         schema["properties"].as_object().unwrap().len()
     );
@@ -182,8 +187,11 @@ async fn visible_text_is_the_first_property_in_the_bytes_sent() {
     let properties = raw.find(r#""properties":{"visible_text""#);
     assert!(properties.is_some(), "visible_text is not first: {raw}");
     let order: Vec<usize> = [
+        "\"notes\":{",
         "\"name\":{",
-        "\"net_content\":{",
+        "\"net_content_text\":{",
+        "\"net_content_amount\":{",
+        "\"net_content_unit\":{",
         "\"brand\":{",
         "\"category\":{",
         "\"is_product\":{",
@@ -223,11 +231,11 @@ async fn a_completed_answer_is_parsed_from_the_message_text() {
 
     assert_eq!(reading.name.as_deref(), Some("Essencial Duo"));
     assert_eq!(
-        reading.net_content,
-        Some(ModelNetContent {
-            amount: 100.0,
-            unit: ModelUnit::Ml
-        })
+        (
+            reading.net_content_amount,
+            reading.net_content_unit.as_deref()
+        ),
+        (Some(100.0), Some("ml"))
     );
     assert_eq!(reading.brand.as_deref(), Some("Natura"));
     assert_eq!(reading.category.as_deref(), Some("Perfumes > Masculino"));

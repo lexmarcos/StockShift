@@ -9,12 +9,13 @@ import {
   type ProductFormValues,
 } from "./product-form"
 
+const ML_100 = { amount_tenths: 1000, unit: "ml" } as const
 const TAGS = new Map([["tag-1", "Amadeirado"]])
 
 function reading(overrides: Partial<PhotoReading> = {}): PhotoReading {
   return {
     name: "Essencial Duo",
-    label: "100 ml",
+    net_content: ML_100,
     brand_id: "brand-1",
     brand_on_label: null,
     category_id: "cat-1",
@@ -35,7 +36,18 @@ function filledForm(): ProductFormValues {
     tags: ["Doce"],
     description: "x",
     hasVariants: true,
-    variants: [{ ...emptyVariant("7891000315507"), label: "50 ml" }],
+    variants: [
+      { ...emptyVariant("7891000315507"), label: "50 ml", netContent: "50" },
+    ],
+  }
+}
+
+/** Two variations: the first blank, the second with only a price. */
+function withSecond(price: string): ProductFormValues {
+  return {
+    ...emptyProductForm(),
+    hasVariants: true,
+    variants: [emptyVariant(), { ...emptyVariant(), price }],
   }
 }
 
@@ -45,8 +57,9 @@ describe("hasEmptyReadableField", () => {
     expect(hasEmptyReadableField(filledForm())).toBe(false)
   })
 
-  it("ignores size and barcode with several variation rows", () => {
-    const two = { ...filledForm(), variants: [emptyVariant(), emptyVariant()] }
+  it("ignores net content and barcode once a second variation is filled", () => {
+    const second = { ...emptyVariant(), label: "50 ml" }
+    const two = { ...filledForm(), variants: [emptyVariant(), second] }
     expect(hasEmptyReadableField(two)).toBe(false)
   })
 })
@@ -60,7 +73,7 @@ describe("fillFromReading", () => {
       categoryId: "cat-1",
       tags: ["Amadeirado"],
       description: "Deo parfum masculino.",
-      label: "100 ml",
+      netContent: ML_100,
       barcode: "7891000315507",
       brandOnLabel: null,
     })
@@ -73,13 +86,13 @@ describe("fillFromReading", () => {
     expect(fill).toEqual({ hints: {}, brandOnLabel: null })
   })
 
-  it("leaves size and barcode alone with several variation rows", () => {
-    const form = {
-      ...emptyProductForm(),
-      variants: [emptyVariant(), emptyVariant()],
-    }
-    const fill = fillFromReading(form, reading(), TAGS)
-    expect(fill.label).toBeUndefined()
+  it("fills the first variation while the others are blank, and none after", () => {
+    expect(fillFromReading(withSecond(""), reading(), TAGS)).toMatchObject({
+      netContent: ML_100,
+      barcode: "7891000315507",
+    })
+    const fill = fillFromReading(withSecond("49,90"), reading(), TAGS)
+    expect(fill.netContent).toBeUndefined()
     expect(fill.barcode).toBeUndefined()
   })
 
@@ -87,10 +100,10 @@ describe("fillFromReading", () => {
     const form = { ...emptyProductForm(), name: "Typed" }
     const fill = fillFromReading(
       form,
-      reading({ uncertain: ["name", "label"] }),
+      reading({ uncertain: ["name", "net_content"] }),
       TAGS
     )
-    expect(fill.hints.label).toBe("uncertain")
+    expect(fill.hints.netContent).toBe("uncertain")
     expect(fill.hints.name).toBeUndefined()
     expect(fill.hints.barcode).toBe("read")
   })

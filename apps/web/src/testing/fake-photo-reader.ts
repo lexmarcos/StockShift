@@ -11,7 +11,7 @@ const NOT_CONFIGURED = "photo reading is not configured"
 
 const EMPTY_READING: PhotoReading = {
   name: null,
-  label: null,
+  net_content: null,
   brand_id: null,
   brand_on_label: null,
   category_id: null,
@@ -29,7 +29,7 @@ const EMPTY_READING: PhotoReading = {
  * is not configured" until a reading is scripted; 429 and 502 come from
  * `FakeCatalogApi.failWith("photoReading", …)`, which skips these checks.
  *
- * @example catalog.photoReader.answer({ name: "Essencial Duo", label: "100 ml" })
+ * @example catalog.photoReader.answer({ name: "Essencial Duo", brand_on_label: "Natura" })
  */
 export class FakePhotoReader {
   private scripted: PhotoReading | null = null

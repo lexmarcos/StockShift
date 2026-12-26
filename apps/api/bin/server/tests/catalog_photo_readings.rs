@@ -13,8 +13,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 
 use ::catalog::{
-    ModelNetContent, ModelReading, ModelUnit, PhotoReadingRequest, ProductPhotoReader, ReadField,
-    ReadingError, ReadingFuture,
+    ModelReading, PhotoReadingRequest, ProductPhotoReader, ReadField, ReadingError, ReadingFuture,
 };
 use axum::Router;
 use axum::body::Body;
@@ -104,10 +103,9 @@ fn essencial_duo() -> ModelReading {
             "100 ml".into(),
         ],
         name: Some(" Essencial Duo ".into()),
-        net_content: Some(ModelNetContent {
-            amount: 100.0,
-            unit: ModelUnit::Ml,
-        }),
+        net_content_text: Some("100 ml".into()),
+        net_content_amount: Some(100.0),
+        net_content_unit: Some("ml".into()),
         brand: Some("Natura".into()),
         brand_on_label: Some("Natura".into()),
         product_type: Some("Deo Parfum".into()),
@@ -177,10 +175,10 @@ async fn a_good_reading_fills_every_field_with_the_companys_ids(pool: PgPool) {
     assert_eq!(
         reading,
         json!({
-            "name": "Essencial Duo", "label": "100 ml", "brand_id": natura, "brand_on_label": null,
+            "name": "Essencial Duo", "net_content": { "amount_tenths": 1000, "unit": "ml" }, "brand_id": natura, "brand_on_label": null,
             "category_id": men, "tag_ids": [woody],
             "description": "Deo parfum masculino, família olfativa amadeirada.",
-            "barcode": VALID_EAN, "uncertain": ["label"],
+            "barcode": VALID_EAN, "uncertain": ["net_content"],
         })
     );
     let requests = reader.requests.lock().unwrap();
@@ -196,10 +194,8 @@ async fn a_good_reading_fills_every_field_with_the_companys_ids(pool: PgPool) {
 async fn values_that_break_the_catalogs_rules_are_dropped(pool: PgPool) {
     let broken = ModelReading {
         name: Some("Essencial\nDuo".into()),
-        net_content: Some(ModelNetContent {
-            amount: 2.5,
-            unit: ModelUnit::Un,
-        }),
+        net_content_amount: Some(3.0),
+        net_content_unit: Some("un".into()),
         brand: None,
         brand_on_label: None,
         category: Some("Perfumes > Feminino".into()),
@@ -218,7 +214,7 @@ async fn values_that_break_the_catalogs_rules_are_dropped(pool: PgPool) {
     );
 
     assert_eq!(reading["name"], Value::Null);
-    assert_eq!(reading["label"], Value::Null);
+    assert_eq!(reading["net_content"], Value::Null);
     assert_eq!(reading["brand_id"], Value::Null);
     assert_eq!(reading["category_id"], Value::Null);
     assert_eq!(reading["tag_ids"], json!([]));
@@ -228,6 +224,29 @@ async fn values_that_break_the_catalogs_rules_are_dropped(pool: PgPool) {
         2000
     );
     assert_eq!(reading["uncertain"], json!(["description"]));
+}
+
+/// The model arguing with itself (seen on a real photo) stays out of the form.
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_remark_about_the_photo_is_not_a_description(pool: PgPool) {
+    let remark = ModelReading {
+        net_content_amount: None,
+        net_content_unit: None,
+        description: Some("100 ml? Não — nada além do nome está legível.".into()),
+        uncertain: vec![ReadField::Description],
+        ..essencial_duo()
+    };
+    let (app, acme, _reader) = setup(pool, Ok(remark)).await;
+
+    let reading = expect(
+        &read_photo(&app, &acme.owner, "photo", &png(8, 8)).await,
+        StatusCode::OK,
+    );
+
+    assert_eq!(reading["name"], "Essencial Duo");
+    assert_eq!(reading["description"], Value::Null);
+    assert_eq!(reading["net_content"], Value::Null);
+    assert_eq!(reading["uncertain"], json!([]));
 }
 
 /// A brand she doesn't have comes back as printed, so the form can say so;
@@ -288,7 +307,7 @@ async fn a_photo_that_is_not_a_product_fills_nothing(pool: PgPool) {
         StatusCode::OK,
     );
 
-    let empty = json!({ "name": null, "label": null, "brand_id": null, "brand_on_label": null, "category_id": null,
+    let empty = json!({ "name": null, "net_content": null, "brand_id": null, "brand_on_label": null, "category_id": null,
                         "tag_ids": [], "description": null, "barcode": null, "uncertain": [] });
     assert_eq!(reading, empty);
 }

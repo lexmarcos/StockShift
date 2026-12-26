@@ -26,7 +26,6 @@ pub use infra::openai_request::OpenAiModel;
 pub use infra::r2_storage::{R2_REGION, R2PhotoStorage, R2Settings};
 pub use platform::secret::SecretText;
 pub use reading::{
-    ModelNetContent, ModelReading, ModelUnit, PhotoReadingRequest, ProductPhotoReader, ReadField,
-    ReadingError, ReadingFuture,
+    ModelReading, PhotoReadingRequest, ProductPhotoReader, ReadField, ReadingError, ReadingFuture,
 };
 pub use storage::{PhotoStorage, StorageError, StorageFuture, StorageKey};

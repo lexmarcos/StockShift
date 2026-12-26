@@ -25,7 +25,7 @@
           "type": "output_text",
           "annotations": [],
           "logprobs": [],
-          "text": "{\"visible_text\":[\"natura\",\"ESSENCIAL\",\"DUO\",\"deo parfum\",\"masculino\",\"100 ml ℮\"],\"name\":\"Essencial Duo\",\"net_content\":{\"amount\":100,\"unit\":\"ml\"},\"brand\":\"Natura\",\"brand_on_label\":\"Natura\",\"product_type\":\"Deo Parfum\",\"audience\":\"masculino\",\"category\":\"Perfumes > Masculino\",\"tags\":[],\"description\":\"Deo parfum masculino.\",\"barcode\":null,\"uncertain\":[\"net_content\"],\"is_product\":true}"
+          "text": "{\"visible_text\":[\"natura\",\"ESSENCIAL\",\"DUO\",\"deo parfum\",\"masculino\",\"100 ml ℮\"],\"notes\":null,\"name\":\"Essencial Duo\",\"net_content_text\":\"100 ml ℮\",\"net_content_amount\":100,\"net_content_unit\":\"ml\",\"brand\":\"Natura\",\"brand_on_label\":\"Natura\",\"product_type\":\"Deo Parfum\",\"audience\":\"masculino\",\"category\":\"Perfumes > Masculino\",\"tags\":[],\"description\":\"Deo parfum masculino.\",\"barcode\":null,\"uncertain\":[\"net_content\"],\"is_product\":true}"
         }
       ]
     }

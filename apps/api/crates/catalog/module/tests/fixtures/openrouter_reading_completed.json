@@ -26,7 +26,7 @@
       "content": [
         {
           "type": "output_text",
-          "text": "{\n  \"visible_text\": [\n    \"natura\",\n    \"KAIAK\",\n    \"AVENTURA\",\n    \"desodorante colônia\",\n    \"masculino\",\n    \"100 ml\",\n    \"2001234567893\"\n  ],\n  \"name\": \"Kaiak Aventura\",\n  \"net_content\": \t{\"amount\": 100, \"unit\": \"ml\"}\t,\n  \"brand\": \t\"Natura\"\t,\n  \"brand_on_label\": null,\n  \"product_type\": \t\"Desodorante Colônia\"\t,\n  \"audience\": \t\"masculino\"\t,\n  \"category\": \t\"Perfumes > Masculino\"\t,\n  \"tags\": [],\n  \"description\": \t\"Desodorante colônia masculino.\"\t,\n  \"barcode\": \t\"2001234567893\"\t,\n  \"uncertain\": [],\n  \"is_product\": true\n}",
+          "text": "{\n  \"visible_text\": [\n    \"natura\",\n    \"KAIAK\",\n    \"AVENTURA\",\n    \"desodorante colônia\",\n    \"masculino\",\n    \"100 ml\",\n    \"2001234567893\"\n  ],\n  \"notes\": null,\n  \"name\": \"Kaiak Aventura\",\n  \"net_content_text\": \"100 ml\",\n  \"net_content_amount\": 100,\n  \"net_content_unit\": \"ml\"\t,\n  \"brand\": \t\"Natura\"\t,\n  \"brand_on_label\": null,\n  \"product_type\": \t\"Desodorante Colônia\"\t,\n  \"audience\": \t\"masculino\"\t,\n  \"category\": \t\"Perfumes > Masculino\"\t,\n  \"tags\": [],\n  \"description\": \t\"Desodorante colônia masculino.\"\t,\n  \"barcode\": \t\"2001234567893\"\t,\n  \"uncertain\": [],\n  \"is_product\": true\n}",
           "annotations": [],
           "logprobs": []
         }

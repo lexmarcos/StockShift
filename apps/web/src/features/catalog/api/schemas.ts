@@ -4,6 +4,7 @@ import type {
   BarcodeMatch,
   Brand,
   CategoryNode,
+  NetContent,
   CategoryRef,
   NamedRef,
   Photo,
@@ -56,15 +57,15 @@ export const photoSchema: z.ZodType<Photo> = z.object({
   height: z.number().int(),
 })
 
+export const netContentSchema: z.ZodType<NetContent> = z.object({
+  amount_tenths: z.number().int(),
+  unit: z.enum(["g", "ml"]),
+})
+
 export const variantSchema: z.ZodType<Variant> = z.object({
   id: z.string(),
   label: z.string().nullable(),
-  net_content: z
-    .object({
-      amount_tenths: z.number().int(),
-      unit: z.enum(["g", "ml"]),
-    })
-    .nullable(),
+  net_content: netContentSchema.nullable(),
   sale_price_cents: z.number().int(),
   barcodes: z.array(z.string()),
   archived: z.boolean(),

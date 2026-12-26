@@ -185,11 +185,11 @@ describe.each<Device>(["phone", "desktop"])(
       const tag = catalog.store.tags.find((t) => t.name === "Amadeirado")
       catalog.photoReader.answer({
         name: "Essencial Duo",
-        label: "100 ml",
+        net_content: { amount_tenths: 1000, unit: "ml" },
         brand_id: catalog.brandNamed("Natura").id,
         tag_ids: tag ? [tag.id] : [],
         description: "Deo parfum masculino.",
-        uncertain: ["label"],
+        uncertain: ["net_content"],
       })
       const app = openInventory(PAGE, device, session)
       await app.user.upload(
@@ -198,7 +198,7 @@ describe.each<Device>(["phone", "desktop"])(
       )
 
       expect(
-        await screen.findByLabelText("Nome da variação")
+        await screen.findByLabelText("Peso ou volume (opcional)")
       ).toHaveAccessibleDescription(/Lido da foto, mas pode estar errado/)
       expect(screen.getByLabelText("Nome")).toHaveValue("Essencial Duo")
       expect(screen.getByLabelText("Nome")).toHaveAccessibleDescription(
@@ -210,7 +210,7 @@ describe.each<Device>(["phone", "desktop"])(
       await fill(app.user, { price: "149,90", cost: "89,90" })
       await app.user.click(screen.getByRole("button", { name: SUBMIT }))
 
-      await findToast("Essencial Duo · 100 ml cadastrado: 2 un. na entrada")
+      await findToast("Essencial Duo cadastrado: 2 un. na entrada")
       expect(createdBodies(session)).toEqual([
         expect.objectContaining({
           name: "Essencial Duo",
@@ -218,7 +218,8 @@ describe.each<Device>(["phone", "desktop"])(
           tags: ["Amadeirado"],
           variants: [
             expect.objectContaining({
-              label: "100 ml",
+              label: null,
+              net_content: { amount_tenths: 1000, unit: "ml" },
               barcodes: [BARCODE.unknown],
             }),
           ],

@@ -135,12 +135,6 @@ impl VariantLabel {
         &self.0
     }
 
-    /// A label [`crate::NetContent`] formatted: short, single line, never
-    /// blank by construction (a property test runs it through `parse_optional`).
-    pub(crate) fn from_net_content(label: String) -> Self {
-        Self(label)
-    }
-
     /// Comparison key for "distinct, case-insensitive" (mirrors `lower()`).
     pub fn fold_key(&self) -> String {
         self.0.to_lowercase()

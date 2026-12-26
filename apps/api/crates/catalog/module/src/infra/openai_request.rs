@@ -28,6 +28,7 @@ const ENUM_BUDGET: usize = 900;
 /// Reasoning tokens count against it; `visible_text` can be long.
 const MAX_OUTPUT_TOKENS: u32 = 6000;
 const SCHEMA_NAME: &str = "product_photo_reading";
+const NET_CONTENT_UNITS: [&str; 2] = ["ml", "g"];
 const AUDIENCES: [&str; 4] = ["masculino", "feminino", "infantil", "unissex"];
 
 /// Model and reasoning effort, from the server's configuration.
@@ -180,8 +181,17 @@ fn reading_schema(request: &PhotoReadingRequest) -> ObjectSchema {
             "visible_text",
             json!({ "type": "array", "items": { "type": "string" } }),
         ),
+        // Somewhere to put remarks, which otherwise end up in a form field.
+        ("notes", nullable_string()),
         ("name", nullable_string()),
-        ("net_content", net_content_schema()),
+        // Copied first, then amount and unit apart: as one nullable object
+        // the model answered null for sizes it had just read (2026-12-25).
+        ("net_content_text", nullable_string()),
+        ("net_content_amount", json!({ "type": ["number", "null"] })),
+        (
+            "net_content_unit",
+            nullable_choice(Some(&NET_CONTENT_UNITS.map(String::from))),
+        ),
         ("brand", nullable_choice(budget.take(&request.brands))),
         ("brand_on_label", nullable_string()),
         ("product_type", nullable_string()),
@@ -251,19 +261,6 @@ fn choice(names: Option<&[String]>) -> Value {
         Some(names) => json!({ "type": "string", "enum": names }),
         None => json!({ "type": "string" }),
     }
-}
-
-fn net_content_schema() -> Value {
-    let amount = json!({
-        "type": "object",
-        "properties": {
-            "amount": { "type": "number" },
-            "unit": { "type": "string", "enum": ["ml", "g", "un"] },
-        },
-        "required": ["amount", "unit"],
-        "additionalProperties": false,
-    });
-    json!({ "anyOf": [amount, { "type": "null" }] })
 }
 
 #[cfg(test)]

@@ -6,6 +6,7 @@ import type { PhotoReading } from "@/types/api"
 
 import { useTags } from "../api/get-tags"
 import { READING_NOT_CONFIGURED, readPhoto } from "../api/read-photo"
+import { netContentText } from "../utils/net-content"
 import {
   fillFromReading,
   HINT_FIELD_PATHS,
@@ -45,9 +46,10 @@ function writeFill(form: Form, fill: ReadingFill): void {
   if (fill.tags !== undefined) form.setValue("tags", fill.tags, set)
   if (fill.description !== undefined)
     form.setValue("description", fill.description, set)
-  if (fill.label !== undefined) {
-    form.setValue("hasVariants", true, set)
-    form.setValue("variants.0.label", fill.label, set)
+  if (fill.netContent !== undefined) {
+    const { amount_tenths, unit } = fill.netContent
+    form.setValue("variants.0.netContent", netContentText(amount_tenths), set)
+    form.setValue("variants.0.netContentUnit", unit, set)
   }
   if (fill.barcode !== undefined)
     form.setValue("variants.0.barcodes", [{ value: fill.barcode }], set)
@@ -66,9 +68,10 @@ function revalidateFilled(form: Form, fill: ReadingFill): void {
   if (stale.length > 0) void form.trigger(stale)
 }
 
-/** The hint whose field `path` is; barcodes and tags answer for their rows. */
+/** The hint whose field `path` is; barcodes and the g | ml choice included. */
 function hintAt(path: string): HintField | undefined {
   if (path.startsWith("variants.0.barcodes")) return "barcode"
+  if (path === "variants.0.netContentUnit") return "netContent"
   return HINT_FIELDS.find((field) => HINT_FIELD_PATHS[field] === path)
 }
 

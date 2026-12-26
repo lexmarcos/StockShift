@@ -107,6 +107,31 @@ proptest! {
         }
     }
 
+    /// Every stored amount written as a decimal comes back as itself, and one
+    /// with a second decimal place is dropped, never rounded.
+    #[test]
+    fn a_decimal_net_content_is_kept_only_when_it_is_exact_in_tenths(
+        tenths in 1..=MAX_NET_CONTENT_TENTHS,
+        hundredths in 1..=9_i32,
+        unit in prop_oneof![Just(NetContentUnit::Grams), Just(NetContentUnit::Milliliters)],
+    ) {
+        let printed: f64 = format!("{}.{}", tenths / 10, tenths % 10).parse().unwrap();
+        prop_assert_eq!(
+            VariantNetContent::from_decimal(printed, unit),
+            VariantNetContent::new(i64::from(tenths), unit).ok()
+        );
+        let finer: f64 = format!("{}.{}{hundredths}", tenths / 10, tenths % 10).parse().unwrap();
+        prop_assert_eq!(VariantNetContent::from_decimal(finer, unit), None);
+    }
+
+    #[test]
+    fn decimals_out_of_range_or_not_numbers_are_dropped(amount in prop_oneof![
+        Just(f64::NAN), Just(f64::INFINITY), Just(f64::NEG_INFINITY), Just(0.0),
+        -1e18_f64..=0.0, 100_000.1_f64..1e30,
+    ]) {
+        prop_assert_eq!(VariantNetContent::from_decimal(amount, NetContentUnit::Grams), None);
+    }
+
     #[test]
     fn a_stored_unit_is_read_back_only_when_it_is_exactly_g_or_ml(
         code in prop_oneof![Just("g".to_owned()), Just("ml".to_owned()), "[gGmMlLkun ]{0,3}", "\\PC{0,3}"],

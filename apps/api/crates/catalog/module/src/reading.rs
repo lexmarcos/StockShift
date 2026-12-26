@@ -38,11 +38,17 @@ impl fmt::Debug for PhotoReadingRequest {
 
 /// The model's answer, field for field as the JSON schema asks for it.
 /// Unchecked: names may be unknown, the barcode may fail its check digit.
+/// The schema's `notes` is not read: it only keeps remarks out of the
+/// fields that are used.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 pub struct ModelReading {
     pub visible_text: Vec<String>,
     pub name: Option<String>,
-    pub net_content: Option<ModelNetContent>,
+    /// The size as printed ("CONTEÚDO 400 ml"); must be in `visible_text`.
+    pub net_content_text: Option<String>,
+    pub net_content_amount: Option<f64>,
+    /// "ml" or "g" by the schema; anything else is dropped later.
+    pub net_content_unit: Option<String>,
     pub brand: Option<String>,
     pub brand_on_label: Option<String>,
     pub product_type: Option<String>,
@@ -53,20 +59,6 @@ pub struct ModelReading {
     pub barcode: Option<String>,
     pub uncertain: Vec<ReadField>,
     pub is_product: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
-pub struct ModelNetContent {
-    pub amount: f64,
-    pub unit: ModelUnit,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ModelUnit {
-    Ml,
-    G,
-    Un,
 }
 
 /// The fields the model may flag as uncertain, by their schema names.

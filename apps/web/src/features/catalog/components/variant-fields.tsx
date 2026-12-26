@@ -16,7 +16,6 @@ import {
 } from "../utils/product-form"
 import { BarcodeList, type RenderScanButton } from "./barcode-list"
 import { NetContentField } from "./net-content-field"
-import { usePhotoHintNote } from "./photo-reading-hints"
 
 type VariantProps = { index: number; renderScanButton?: RenderScanButton }
 
@@ -43,8 +42,6 @@ function VariantCard(
 ) {
   const { control } = useFormContext<ProductFormValues>()
   const label = useWatch({ control, name: `variants.${props.index}.label` })
-  // A photo reading only ever fills the first (and only) row.
-  const labelNote = usePhotoHintNote("label")
   const title = label.trim() || `Variação ${props.index + 1}`
   return (
     <li>
@@ -71,7 +68,6 @@ function VariantCard(
           name={`variants.${props.index}.label`}
           label="Nome da variação"
           description="Como 50 ml, 100 ml, P, Vermelho."
-          note={props.index === 0 ? labelNote : undefined}
         >
           {(field) => <Input autoComplete="off" {...field} />}
         </FormField>

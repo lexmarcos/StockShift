@@ -5,15 +5,16 @@
 use std::collections::BTreeSet;
 
 use catalog_domain::{
-    CatalogName, Description, Gtin, MAX_DESCRIPTION_CHARS, MAX_TAGS_PER_PRODUCT, NetContent,
-    NetUnit, ProductName,
+    CatalogName, Description, Gtin, MAX_DESCRIPTION_CHARS, MAX_TAGS_PER_PRODUCT, NetContentUnit,
+    ProductName, VariantNetContent,
 };
 use serde::Serialize;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::app::views::NetContentView;
 use crate::infra::photo_readings::CompanyNames;
-use crate::reading::{ModelNetContent, ModelReading, ModelUnit, ReadField};
+use crate::reading::{ModelReading, ReadField};
 
 /// Suggestions for the new-product form. Every field may be empty; ids are
 /// the company's own.
@@ -21,8 +22,8 @@ use crate::reading::{ModelNetContent, ModelReading, ModelUnit, ReadField};
 pub struct PhotoReading {
     /// The commercial name ("Essencial Duo"), without brand, size or type.
     pub name: Option<String>,
-    /// The net content as a variant label: "50 ml", "7,5 g", "3 un".
-    pub label: Option<String>,
+    /// The net content printed on the package, for "Peso ou volume".
+    pub net_content: Option<NetContentView>,
     pub brand_id: Option<Uuid>,
     /// The brand printed on the package when the company has no such brand.
     pub brand_on_label: Option<String>,
@@ -40,7 +41,7 @@ pub struct PhotoReading {
 #[serde(rename_all = "snake_case")]
 pub enum ReadingField {
     Name,
-    Label,
+    NetContent,
     BrandId,
     CategoryId,
     TagIds,
@@ -61,7 +62,7 @@ pub(crate) fn check_reading(reading: ModelReading, names: &CompanyNames) -> Phot
     let (brand_id, brand_on_label) = brand_of(&reading, &names.brands);
     let mut checked = PhotoReading {
         name: reading.name.as_deref().and_then(product_name),
-        label: reading.net_content.and_then(label_of),
+        net_content: net_content(&reading),
         brand_id,
         brand_on_label,
         category_id: reading
@@ -77,18 +78,66 @@ pub(crate) fn check_reading(reading: ModelReading, names: &CompanyNames) -> Phot
     checked
 }
 
+/// Words of someone talking about the photo, not of a product's package.
+const REMARK_WORDS: [&str; 9] = [
+    "legível",
+    "legíveis",
+    "ilegível",
+    "ilegíveis",
+    "foto",
+    "imagem",
+    "null",
+    "none",
+    "n/a",
+];
+
+/// Whether the model talked to itself in a field ("100 ml? Não — nada além
+/// do nome está legível.") instead of answering it or leaving it null. A
+/// question mark or one of [`REMARK_WORDS`] is enough: the field stays empty.
+fn is_a_remark(raw: &str) -> bool {
+    let text = raw.to_lowercase();
+    text.contains('?')
+        || text
+            .split(|c: char| !c.is_alphanumeric() && c != '/')
+            .any(|word| REMARK_WORDS.contains(&word))
+}
+
 fn product_name(raw: &str) -> Option<String> {
+    if is_a_remark(raw) {
+        return None;
+    }
     ProductName::parse(raw).ok().map(|n| n.as_str().to_owned())
 }
 
-fn label_of(net: ModelNetContent) -> Option<String> {
-    let unit = match net.unit {
-        ModelUnit::Ml => NetUnit::Milliliters,
-        ModelUnit::G => NetUnit::Grams,
-        ModelUnit::Un => NetUnit::Units,
+/// The numbers in `text`, as printed: "100 mL / 3.4 FL OZ" → 100, 3, 4.
+fn numbers(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_ascii_digit())
+        .filter(|n| !n.is_empty())
+}
+
+/// Whether the size the model copied is in what it transcribed. Without
+/// this, a package with no size got "100 ml" from nowhere (2026-12-25).
+fn size_was_seen(reading: &ModelReading) -> bool {
+    let Some(copied) = reading.net_content_text.as_deref() else {
+        return false;
     };
-    let content = NetContent::new(net.amount, unit).ok()?;
-    Some(content.label().as_str().to_owned())
+    let seen: BTreeSet<&str> = reading
+        .visible_text
+        .iter()
+        .flat_map(|t| numbers(t))
+        .collect();
+    let mut copied = numbers(copied).peekable();
+    copied.peek().is_some() && copied.all(|n| seen.contains(n))
+}
+
+/// Amount and unit together or nothing, by the variant's own rules, and
+/// only when the package's own text says so.
+fn net_content(reading: &ModelReading) -> Option<NetContentView> {
+    if !size_was_seen(reading) {
+        return None;
+    }
+    let unit = NetContentUnit::parse(reading.net_content_unit.as_deref()?).ok()?;
+    VariantNetContent::from_decimal(reading.net_content_amount?, unit).map(NetContentView::from)
 }
 
 /// The id of the one entry named exactly `name`.
@@ -107,6 +156,7 @@ fn brand_of(reading: &ModelReading, brands: &[(Uuid, String)]) -> (Option<Uuid>,
         .brand_on_label
         .as_deref()
         .or(reading.brand.as_deref());
+    let printed = printed.filter(|p| !is_a_remark(p));
     let Some(printed) = printed.and_then(|p| CatalogName::parse("brand", p).ok()) else {
         return (None, None);
     };
@@ -130,6 +180,9 @@ fn tag_ids(read: &[String], tags: &[(Uuid, String)]) -> Vec<Uuid> {
 
 /// Cut to the limit, then the description rules (a cut can leave a space).
 fn description(raw: &str) -> Option<String> {
+    if is_a_remark(raw) {
+        return None;
+    }
     let cut: String = raw.chars().take(MAX_DESCRIPTION_CHARS).collect();
     let parsed = Description::parse_optional(Some(&cut)).ok()??;
     Some(parsed.as_str().to_owned())
@@ -156,7 +209,7 @@ fn uncertain_fields(doubts: &[ReadField], checked: &PhotoReading) -> Vec<Reading
 fn answer_field(doubt: ReadField, checked: &PhotoReading) -> Option<ReadingField> {
     let (field, filled) = match doubt {
         ReadField::Name => (ReadingField::Name, checked.name.is_some()),
-        ReadField::NetContent => (ReadingField::Label, checked.label.is_some()),
+        ReadField::NetContent => (ReadingField::NetContent, checked.net_content.is_some()),
         ReadField::Brand => (ReadingField::BrandId, checked.brand_id.is_some()),
         ReadField::Category => (ReadingField::CategoryId, checked.category_id.is_some()),
         ReadField::Tags => (ReadingField::TagIds, !checked.tag_ids.is_empty()),
@@ -190,6 +243,68 @@ mod tests {
             MAX_DESCRIPTION_CHARS
         );
         assert_eq!(description("   "), None);
+    }
+
+    /// The first is what a photo of a jar left in her form on 2026-12-25.
+    #[test]
+    fn remarks_about_the_photo_never_become_a_description_or_a_name() {
+        for remark in [
+            "100 ml? Não — nada além do nome está legível.",
+            "Texto ilegível.",
+            "Não informado na foto",
+            "null",
+            "N/A",
+        ] {
+            assert_eq!(description(remark), None, "{remark}");
+            assert_eq!(product_name(remark), None, "{remark}");
+        }
+        for fact in [
+            "Hidratante corporal com fotoproteção FPS 30.",
+            "Creme que reduz linhas visíveis.",
+        ] {
+            assert_eq!(description(fact).as_deref(), Some(fact));
+        }
+    }
+
+    #[test]
+    fn a_net_content_needs_both_halves_and_an_exact_tenth() {
+        let read = |amount, unit: Option<&str>| {
+            net_content(&ModelReading {
+                visible_text: vec!["CONTEÚDO 1".into()],
+                net_content_text: Some("CONTEÚDO 1".into()),
+                net_content_amount: amount,
+                net_content_unit: unit.map(str::to_owned),
+                ..ModelReading::default()
+            })
+            .map(|n| n.amount_tenths)
+        };
+        assert_eq!(read(Some(3.5), Some("g")), Some(35));
+        assert_eq!(read(Some(1000.0), Some("ml")), Some(10_000));
+        assert_eq!(read(Some(100.0), None), None);
+        assert_eq!(read(None, Some("ml")), None);
+        assert_eq!(read(Some(3.0), Some("un")), None);
+        assert_eq!(read(Some(0.25), Some("g")), None);
+        assert_eq!(read(Some(0.0), Some("g")), None);
+    }
+
+    #[test]
+    fn a_size_that_is_not_in_the_transcribed_text_is_dropped() {
+        let read = |visible: &[&str], copied: Option<&str>| {
+            net_content(&ModelReading {
+                visible_text: visible.iter().map(|&t| t.to_owned()).collect(),
+                net_content_text: copied.map(str::to_owned),
+                net_content_amount: Some(100.0),
+                net_content_unit: Some("ml".into()),
+                ..ModelReading::default()
+            })
+            .is_some()
+        };
+        assert!(read(&["LILY", "100 mL / 3.4 FL OZ"], Some("100 ml")));
+        assert!(read(&["conteúdo", "100", "ml"], Some("CONTEÚDO 100 ml")));
+        assert!(!read(&["O BOTICÁRIO", "LILY"], Some("100 ml")));
+        assert!(!read(&["1000 ml"], Some("100 ml")));
+        assert!(!read(&["100 ml"], None));
+        assert!(!read(&["100 ml"], Some("ml")));
     }
 
     #[test]

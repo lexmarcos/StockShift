@@ -1,13 +1,15 @@
 import type { FieldPath } from "react-hook-form"
 
-import type { PhotoReading, ReadingField } from "@/types/api"
+import type { NetContent, PhotoReading, ReadingField } from "@/types/api"
 
-import type { ProductFormValues } from "./product-form"
+import type { ProductFormValues, VariantFormValues } from "./product-form"
 
 // What a photo reading may write into "Novo produto": only fields still
 // empty at the moment the answer arrives, never one she typed (even while
-// the photo was being read). Size and barcode go to the only variant row;
-// with several rows it's unclear which one the photo shows, so they stay.
+// the photo was being read). The photo is of one product: the reading never
+// turns variations on. Weight or volume and barcode go to the product's row,
+// or to the first variation while the others are still blank; once she
+// filled another one it's unclear which the photo shows, so they stay.
 
 /** A form field a reading can fill, as the hints name it. */
 export type HintField =
@@ -16,7 +18,7 @@ export type HintField =
   | "categoryId"
   | "tags"
   | "description"
-  | "label"
+  | "netContent"
   | "barcode"
 
 /** "read" = filled from the photo; "uncertain" = filled, but the model doubted it. */
@@ -30,7 +32,7 @@ export const HINT_FIELDS: readonly HintField[] = [
   "categoryId",
   "tags",
   "description",
-  "label",
+  "netContent",
   "barcode",
 ]
 
@@ -44,13 +46,13 @@ export const HINT_FIELD_PATHS: Record<
   categoryId: "categoryId",
   tags: "tags",
   description: "description",
-  label: "variants.0.label",
+  netContent: "variants.0.netContent",
   barcode: "variants.0.barcodes.0.value",
 }
 
 const FROM_ANSWER: Record<ReadingField, HintField> = {
   name: "name",
-  label: "label",
+  net_content: "netContent",
   brand_id: "brandId",
   category_id: "categoryId",
   tag_ids: "tags",
@@ -58,15 +60,14 @@ const FROM_ANSWER: Record<ReadingField, HintField> = {
   barcode: "barcode",
 }
 
-/** What to write: plain values, the variant row's label and barcode apart. */
+/** What to write: plain values, the first row's net content and barcode apart. */
 export type ReadingFill = {
   name?: string
   brandId?: string
   categoryId?: string
   tags?: string[]
   description?: string
-  /** Turns on "Este produto tem variações" with this one labelled row. */
-  label?: string
+  netContent?: NetContent
   barcode?: string
   hints: ReadingHints
   /** A brand printed on the package that she hasn't registered. */
@@ -75,8 +76,17 @@ export type ReadingFill = {
 
 const blank = (text: string) => text.trim() === ""
 
-function onlyRow(values: ProductFormValues) {
-  return values.variants.length === 1 ? values.variants[0] : undefined
+function isBlankRow(row: VariantFormValues): boolean {
+  const { label, price, netContent, barcodes } = row
+  return [label, price, netContent, ...barcodes.map((b) => b.value)].every(
+    blank
+  )
+}
+
+/** The first row, while no other says anything yet. */
+function rowToFill(values: ProductFormValues): VariantFormValues | undefined {
+  const [first, ...others] = values.variants
+  return others.every(isBlankRow) ? first : undefined
 }
 
 /**
@@ -89,14 +99,14 @@ export function hasEmptyReadableField(values: ProductFormValues): boolean {
 }
 
 function emptyTargets(values: ProductFormValues): Set<HintField> {
-  const row = onlyRow(values)
+  const row = rowToFill(values)
   const empty = new Set<HintField>()
   if (blank(values.name)) empty.add("name")
   if (values.brandId === null) empty.add("brandId")
   if (values.categoryId === null) empty.add("categoryId")
   if (values.tags.length === 0) empty.add("tags")
   if (blank(values.description)) empty.add("description")
-  if (row && blank(row.label)) empty.add("label")
+  if (row && blank(row.netContent)) empty.add("netContent")
   if (row?.barcodes.every((b) => blank(b.value))) empty.add("barcode")
   return empty
 }
@@ -104,7 +114,7 @@ function emptyTargets(values: ProductFormValues): Set<HintField> {
 function suggestions(
   reading: PhotoReading,
   tagNames: ReadonlyMap<string, string>
-): Partial<Record<HintField, string | string[]>> {
+): Omit<ReadingFill, "hints" | "brandOnLabel"> {
   const tags = reading.tag_ids.flatMap((id) => tagNames.get(id) ?? [])
   return {
     name: reading.name ?? undefined,
@@ -112,7 +122,7 @@ function suggestions(
     categoryId: reading.category_id ?? undefined,
     tags: tags.length > 0 ? tags : undefined,
     description: reading.description ?? undefined,
-    label: reading.label ?? undefined,
+    netContent: reading.net_content ?? undefined,
     barcode: reading.barcode ?? undefined,
   }
 }

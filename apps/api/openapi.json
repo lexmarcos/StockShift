@@ -11256,19 +11256,23 @@
               "null"
             ]
           },
-          "label": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The net content as a variant label: \"50 ml\", \"7,5 g\", \"3 un\"."
-          },
           "name": {
             "type": [
               "string",
               "null"
             ],
             "description": "The commercial name (\"Essencial Duo\"), without brand, size or type."
+          },
+          "net_content": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NetContent",
+                "description": "The net content printed on the package, for \"Peso ou volume\"."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "tag_ids": {
             "type": "array",
@@ -11600,7 +11604,7 @@
         "description": "A field of a photo reading that `uncertain` can name.",
         "enum": [
           "name",
-          "label",
+          "net_content",
           "brand_id",
           "category_id",
           "tag_ids",

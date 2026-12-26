@@ -3,6 +3,8 @@ import { z } from "zod"
 import { api } from "@/lib/api-client"
 import type { PhotoReading, ReadingField } from "@/types/api"
 
+import { netContentSchema } from "./schemas"
+
 /**
  * The API's 503 detail when no model is configured
  * (apps/api/crates/catalog/module/src/app/error.rs `READING_NOT_CONFIGURED`):
@@ -12,7 +14,7 @@ export const READING_NOT_CONFIGURED = "photo reading is not configured"
 
 const readingFieldSchema: z.ZodType<ReadingField> = z.enum([
   "name",
-  "label",
+  "net_content",
   "brand_id",
   "category_id",
   "tag_ids",
@@ -22,7 +24,7 @@ const readingFieldSchema: z.ZodType<ReadingField> = z.enum([
 
 export const photoReadingSchema: z.ZodType<PhotoReading> = z.object({
   name: z.string().nullable(),
-  label: z.string().nullable(),
+  net_content: netContentSchema.nullable(),
   brand_id: z.string().nullable(),
   brand_on_label: z.string().nullable(),
   category_id: z.string().nullable(),

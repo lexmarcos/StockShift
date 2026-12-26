@@ -6,7 +6,6 @@
 
 mod gtin;
 mod label_order;
-mod net_content;
 mod photo;
 mod tags;
 mod text;
@@ -15,7 +14,6 @@ mod variants;
 
 pub use gtin::Gtin;
 pub use label_order::label_sort_key;
-pub use net_content::{MAX_NET_CONTENT, NetContent, NetUnit};
 pub use photo::{ImageFormat, MAX_PHOTO_BYTES, MAX_PHOTO_SIDE, MAX_PHOTOS_PER_PRODUCT, PhotoFacts};
 pub use tags::{MAX_TAGS_PER_PRODUCT, parse_tag_names};
 pub use text::{
@@ -51,12 +49,6 @@ pub enum CatalogRuleError {
     NetContentHalfSet { missing: &'static str },
     #[error("sale_price_cents must be >= 0, got {value}")]
     InvalidPrice { value: i64 },
-    #[error("net_content {amount} {unit} is invalid: {reason}")]
-    InvalidNetContent {
-        amount: String,
-        unit: &'static str,
-        reason: &'static str,
-    },
     #[error("{0}")]
     Variants(String),
     #[error("tags: {0}")]

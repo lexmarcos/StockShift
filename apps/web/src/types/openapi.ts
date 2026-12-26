@@ -3063,10 +3063,9 @@ export interface components {
       /** Format: uuid */
       category_id?: string | null
       description?: string | null
-      /** @description The net content as a variant label: "50 ml", "7,5 g", "3 un". */
-      label?: string | null
       /** @description The commercial name ("Essencial Duo"), without brand, size or type. */
       name?: string | null
+      net_content?: components["schemas"]["NetContent"] | null
       tag_ids: string[]
       /** @description Filled fields the model was not sure about. */
       uncertain: components["schemas"]["ReadingField"][]
@@ -3184,7 +3183,7 @@ export interface components {
      */
     ReadingField:
       | "name"
-      | "label"
+      | "net_content"
       | "brand_id"
       | "category_id"
       | "tag_ids"

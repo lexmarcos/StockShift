@@ -41,7 +41,7 @@ function essencialDuo(session: Session): Partial<PhotoReading> {
   const tag = catalog.store.tags.find((t) => t.name === "Amadeirado")
   return {
     name: "Essencial Duo",
-    label: "100 ml",
+    net_content: { amount_tenths: 1000, unit: "ml" },
     brand_id: catalog.brandNamed("Natura").id,
     category_id: catalog.categoryNamed("Masculino").id,
     tag_ids: tag ? [tag.id] : [],
@@ -64,8 +64,28 @@ function expectChosen(device: Device, label: string, option: string) {
   else expect(picker).toHaveTextContent(option)
 }
 
+/** Two variations: the size and the code are in the first, neither is named. */
+function expectReadIntoFirstVariation() {
+  const cards = within(
+    screen.getByRole("list", { name: "Variações" })
+  ).getAllByRole("listitem")
+  const read = cards.map((card) => {
+    const field = (label: string) =>
+      within(card).getByLabelText<HTMLInputElement>(label).value
+    return [
+      field("Nome da variação"),
+      field("Peso ou volume (opcional)"),
+      field("Código"),
+    ]
+  })
+  expect(read).toEqual([
+    ["", "100", GTIN.kaiak],
+    ["", "", ""],
+  ])
+}
+
 describe.each(DEVICES)("reading the photo on %s", (device) => {
-  it("fills every empty field, each with a quiet hint, and the size as a variation", async () => {
+  it("fills every empty field, each with a quiet hint, as one product without variations", async () => {
     const session = readerSession()
     session.catalog.photoReader.answer(essencialDuo(session))
     const app = openCatalog("/produtos/novo", device, session)
@@ -90,19 +110,21 @@ describe.each(DEVICES)("reading the photo on %s", (device) => {
     )
     expect(
       screen.getByRole("checkbox", { name: /Este produto tem variações/ })
-    ).toBeChecked()
-    const variations = screen.getByRole("list", { name: "Variações" })
-    expect(within(variations).getAllByRole("listitem")).toHaveLength(1)
-    const label = screen.getByLabelText("Nome da variação")
-    expect(label).toHaveValue("100 ml")
-    expect(label).toHaveAccessibleDescription(READ)
+    ).not.toBeChecked()
+    expect(screen.queryByRole("list", { name: "Variações" })).toBeNull()
+    const netContent = screen.getByLabelText("Peso ou volume (opcional)")
+    expect(netContent).toHaveValue("100")
+    expect(netContent).toHaveAccessibleDescription(READ)
+    expect(screen.getByRole("button", { name: "ml" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
     expect(screen.getByLabelText("Código")).toHaveValue(GTIN.kaiak)
     expect(screen.getByLabelText("Preço de venda")).toHaveValue("")
-    expect(screen.getByLabelText("Peso ou volume (opcional)")).toHaveValue("")
     expect(session.catalog.photoReader.photosRead).toHaveLength(1)
   })
 
-  it("saves what was read as one labelled variation", async () => {
+  it("saves what was read as a simple product with its net content", async () => {
     const session = readerSession()
     session.catalog.photoReader.answer(essencialDuo(session))
     const app = openCatalog("/produtos/novo", device, session)
@@ -114,9 +136,39 @@ describe.each(DEVICES)("reading the photo on %s", (device) => {
 
     await screen.findByRole("heading", { name: "Essencial Duo" })
     const saved = session.catalog.productNamed("Essencial Duo")
-    expect(saved.variants.map((v) => [v.label, v.barcodes])).toEqual([
-      ["100 ml", [GTIN.kaiak]],
-    ])
+    expect(
+      saved.variants.map((v) => [v.label, v.net_content, v.barcodes])
+    ).toEqual([[null, { amount_tenths: 1000, unit: "ml" }, [GTIN.kaiak]]])
+  })
+
+  it("keeps what was read in the first variation once she says it has variations", async () => {
+    const session = readerSession()
+    session.catalog.photoReader.answer(essencialDuo(session))
+    const app = openCatalog("/produtos/novo", device, session)
+    await addPhoto(app.user)
+    await screen.findByDisplayValue("Essencial Duo")
+
+    await app.user.click(
+      screen.getByRole("checkbox", { name: /Este produto tem variações/ })
+    )
+
+    expectReadIntoFirstVariation()
+  })
+
+  it("fills the first variation when she said so before the photo", async () => {
+    const session = readerSession()
+    session.catalog.photoReader.answer(essencialDuo(session))
+    const app = openCatalog("/produtos/novo", device, session)
+    await app.user.click(
+      await screen.findByRole("checkbox", {
+        name: /Este produto tem variações/,
+      })
+    )
+
+    await addPhoto(app.user)
+    await screen.findByDisplayValue("Essencial Duo")
+
+    expectReadIntoFirstVariation()
   })
 
   it("never overwrites what she typed, before or during the reading", async () => {
@@ -148,19 +200,21 @@ describe.each(DEVICES)("reading the photo on %s", (device) => {
     const session = readerSession()
     session.catalog.photoReader.answer({
       ...essencialDuo(session),
-      uncertain: ["label"],
+      uncertain: ["net_content"],
     })
     const app = openCatalog("/produtos/novo", device, session)
 
     await addPhoto(app.user)
 
-    const label = await screen.findByDisplayValue("100 ml")
-    expect(label).toHaveAccessibleDescription(DOUBTFUL)
+    const netContent = await screen.findByDisplayValue("100")
+    expect(netContent).toHaveAccessibleDescription(DOUBTFUL)
     const name = screen.getByLabelText("Nome")
     expect(name).toHaveAccessibleDescription(READ)
     await app.user.type(name, " Masculino")
     expect(name).not.toHaveAccessibleDescription(READ)
-    expect(label).toHaveAccessibleDescription(DOUBTFUL)
+    expect(netContent).toHaveAccessibleDescription(DOUBTFUL)
+    await app.user.click(screen.getByRole("button", { name: "g" }))
+    expect(netContent).not.toHaveAccessibleDescription(DOUBTFUL)
   })
 
   it("clears the error of a field she had left blank once it's filled", async () => {
