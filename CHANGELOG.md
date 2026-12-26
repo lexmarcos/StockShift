@@ -2,6 +2,7 @@
 
 ### Added
 
+- Added a price check page that reads a product barcode and shows its purchase and selling prices.
 - Added production-only Microsoft Clarity tracking.
 - Added AI product image prompt generation, including prompt management, price overlay controls, image sharing support, and a dedicated prompt generation page.
 - Added a stock movement detail page with model, view, types, and focused tests.

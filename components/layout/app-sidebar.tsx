@@ -11,6 +11,7 @@ import {
   Activity,
   ShoppingCart,
   ClipboardCheck,
+  ScanBarcode,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/contexts/auth-context";
@@ -32,6 +33,12 @@ const navItems: NavItem[] = [
     label: "Produtos",
     Icon: Package,
     requiredPermission: "products:read",
+  },
+  {
+    href: "/price-check",
+    label: "Consultar preço",
+    Icon: ScanBarcode,
+    requiredPermission: "batches:read",
   },
   {
     href: "/sales",

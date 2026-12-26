@@ -74,6 +74,20 @@ describe("AppSidebar", () => {
     ).toBeNull();
   });
 
+  it("shows the price check only to who can read batches", () => {
+    authMockState.permissions = ["products:read"];
+    const { rerender } = render(<AppSidebar />);
+    expect(screen.queryByRole("link", { name: /consultar preço/i })).toBeNull();
+
+    authMockState.permissions = ["products:read", "batches:read"];
+    rerender(<AppSidebar />);
+    expect(
+      screen
+        .getByRole("link", { name: /consultar preço/i })
+        .getAttribute("href"),
+    ).toBe("/price-check");
+  });
+
   it("shows system link when user has system read permission", () => {
     authMockState.permissions = ["roles:read"];
 
