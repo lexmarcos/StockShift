@@ -6,7 +6,6 @@ import { useNavigate } from "react-router"
 import { ErrorAlert } from "@/components/feedback/error-alert"
 import { Page } from "@/components/layouts/page"
 import { PendingButton } from "@/components/overlay-task/overlay-buttons"
-import { FieldGroup } from "@/components/ui/field"
 import { useUnsavedChanges } from "@/components/unsaved-changes/use-unsaved-changes"
 import { paths } from "@/config/paths"
 import { useShowToast, type NoticeAction } from "@/lib/toasts"
@@ -22,24 +21,14 @@ import {
   type ProductFormValues,
 } from "../utils/product-form"
 import { useBarcodeFieldScanner } from "./barcode-scan"
-import { PhotoHintsProvider, PhotoReadingLine } from "./photo-reading-hints"
-import { PhotosField } from "./photos-field"
-import { ProductBasicsFields } from "./product-basics-fields"
-import { VariantFields } from "./variant-fields"
+import { PhotoHintsProvider } from "./photo-reading-hints"
+import { ProductFormFields } from "./product-form-fields"
 
 type ProductFormScreenProps = {
   /** The product to edit; absent for "Novo produto". */
   product?: Product
   /** A new product's first barcode (a scanned code no product has yet). */
   barcode?: string
-  /**
-   * Where she goes after saving, instead of the product's page (another
-   * screen started the registration and takes her back). Runs after the
-   * unsaved-changes guard let go, so it may navigate.
-   */
-  onSaved?: (productId: string) => Promise<void> | void
-  /** The way back, when another screen started the registration. */
-  back?: { to: string; label: string }
   /**
    * A button for the "Produto cadastrado" toast (a new product only), e.g.
    * "Dar entrada", composed in by the route; undefined = none.
@@ -53,15 +42,6 @@ function formBack(product?: Product): { to: string; label: string } {
     : { to: paths.catalog.products.getHref(), label: "Produtos" }
 }
 
-function Section(props: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="flex flex-col gap-6">
-      <h2 className="text-lg font-medium">{props.title}</h2>
-      {props.children}
-    </section>
-  )
-}
-
 /**
  * "Novo produto" and "Editar produto" as a page, not an overlay: it's long
  * (photos, variations), each photo has its own menu (an action sheet on
@@ -73,8 +53,6 @@ function Section(props: { title: string; children: React.ReactNode }) {
 export function ProductFormScreen({
   product,
   barcode,
-  onSaved,
-  back,
   savedAction,
 }: ProductFormScreenProps) {
   const formId = useId()
@@ -109,14 +87,13 @@ export function ProductFormScreen({
       title: product ? "Alterações salvas" : "Produto cadastrado",
       ...(action && { action }),
     })
-    if (onSaved) return onSaved(id)
     void navigate(paths.catalog.product.getHref(id))
   }
   const rootError = form.formState.errors.root?.message
   return (
     <Page
       title={product ? "Editar produto" : "Novo produto"}
-      back={back ?? formBack(product)}
+      back={formBack(product)}
       primaryAction={
         <PendingButton
           form={formId}
@@ -137,21 +114,12 @@ export function ProductFormScreen({
             onSubmit={(event) => void form.handleSubmit(submit)(event)}
             className="flex flex-col gap-10"
           >
-            <div className="flex flex-col gap-3">
-              <PhotosField
-                photos={photos}
-                onPhotoAdded={product ? undefined : reading.read}
-              />
-              <PhotoReadingLine status={reading.status} />
-            </div>
-            <Section title="Dados do produto">
-              <FieldGroup>
-                <ProductBasicsFields productId={productId} />
-              </FieldGroup>
-            </Section>
-            <Section title="Preço e variações">
-              <VariantFields renderScanButton={renderScanButton} />
-            </Section>
+            <ProductFormFields
+              photos={photos}
+              reading={product ? undefined : reading}
+              productId={productId}
+              renderScanButton={renderScanButton}
+            />
             {rootError && <ErrorAlert message={rootError} />}
           </form>
         </PhotoHintsProvider>

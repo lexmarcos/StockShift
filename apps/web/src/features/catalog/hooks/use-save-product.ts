@@ -137,7 +137,8 @@ function stepScope(step: SaveStep | null, productId: string | null) {
  * assigns go back into the form, so pressing "Salvar" again after a failure
  * finishes the job instead of creating twice. Progress reads "Enviando
  * foto 2 de 3" while photos go up. `takeError` lets the caller handle a
- * failure itself (true = taken, nothing is placed on the form).
+ * failure itself (true = taken, nothing is placed on the form); `saveLabel`
+ * is the page's own button, named when a photo has to be sent again.
  *
  * @example const { save, saving, progress } = useSaveProduct({ form, photos, productId })
  */
@@ -146,6 +147,7 @@ export function useSaveProduct(options: {
   photos: PhotoList
   productId: string | null
   takeError?: (error: unknown) => boolean
+  saveLabel?: string
 }) {
   const queryClient = useQueryClient()
   const [productId, setProductId] = useState(options.productId)
@@ -201,7 +203,7 @@ export function useSaveProduct(options: {
         )
       )
       options.form.setError("root", {
-        message: `${id ? "Produto salvo, mas uma foto não foi enviada" : "Uma foto não foi enviada"}: ${message} Toque em Salvar produto para tentar de novo, ou remova a foto.`,
+        message: `${id ? "Produto salvo, mas uma foto não foi enviada" : "Uma foto não foi enviada"}: ${message} Toque em ${options.saveLabel ?? "Salvar produto"} para tentar de novo, ou remova a foto.`,
       })
       return
     }

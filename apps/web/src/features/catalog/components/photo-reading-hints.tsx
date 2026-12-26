@@ -77,10 +77,8 @@ export function useBrandOnLabelNote(): ((id: string) => ReactNode) | undefined {
   )
 }
 
-/** The line's words by status; "idle" says nothing, and so does "read" here. */
-export type PhotoReadingTexts = Partial<Record<PhotoReadingStatus, string>>
-
-const STATUS_TEXT: PhotoReadingTexts = {
+/** The line's words by status; "idle" and "read" say nothing. */
+const STATUS_TEXT: Partial<Record<PhotoReadingStatus, string>> = {
   reading: "Lendo a foto…",
   failed: "Não consegui ler a foto. Preencha à mão.",
   limited:
@@ -92,23 +90,15 @@ const STATUS_TEXT: PhotoReadingTexts = {
  * live region that's always there so screen readers hear each change.
  *
  * @example <PhotoReadingLine status={reading.status} />
- * @example <PhotoReadingLine status={reading.status} texts={{ read: "Nome lido da foto. Confira." }} />
  */
-export function PhotoReadingLine({
-  status,
-  texts,
-}: {
-  status: PhotoReadingStatus
-  /** A page's own words, over the defaults ("Produto novo" in the entry). */
-  texts?: PhotoReadingTexts
-}) {
+export function PhotoReadingLine({ status }: { status: PhotoReadingStatus }) {
   return (
     <output
       aria-live="polite"
       className="flex items-center gap-2 text-sm text-muted-foreground empty:sr-only"
     >
       {status === "reading" && <Spinner />}
-      {texts?.[status] ?? STATUS_TEXT[status]}
+      {STATUS_TEXT[status]}
     </output>
   )
 }

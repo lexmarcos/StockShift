@@ -6,10 +6,6 @@ function withRedirect(path: string, redirectTo?: string | null): string {
   return `${path}?${new URLSearchParams({ redirectTo }).toString()}`
 }
 
-/** `/produtos/novo?voltar=entrada`: a product registered from "Dar entrada". */
-export const RETURN_PARAM = "voltar"
-export const RETURN_TO_ENTRY = "entrada"
-
 /** `?lojas=todas`: every store she reaches instead of the current one (`useStoreScope`). */
 export const ALL_STORES_PARAM = "lojas"
 export const ALL_STORES_VALUE = "todas"
@@ -63,23 +59,11 @@ export const paths = {
     },
     newProduct: {
       path: "/produtos/novo",
-      /**
-       * `forEntry`: registered from "Dar entrada", saving goes back there
-       * with the product as a line (`?voltar=entrada`).
-       *
-       * @example paths.catalog.newProduct.getHref("7891000315507") // "/produtos/novo?codigo=7891000315507"
-       * @example paths.catalog.newProduct.getHref(undefined, { forEntry: true }) // "/produtos/novo?voltar=entrada"
-       */
-      getHref: (
-        barcode?: string,
-        options: { forEntry?: boolean } = {}
-      ): string => {
-        const query = new URLSearchParams()
-        if (barcode) query.set("codigo", barcode)
-        if (options.forEntry) query.set(RETURN_PARAM, RETURN_TO_ENTRY)
-        const search = query.toString()
-        return search ? `/produtos/novo?${search}` : "/produtos/novo"
-      },
+      /** @example paths.catalog.newProduct.getHref("7891000315507") // "/produtos/novo?codigo=7891000315507" */
+      getHref: (barcode?: string): string =>
+        barcode
+          ? `/produtos/novo?codigo=${encodeURIComponent(barcode)}`
+          : "/produtos/novo",
     },
     product: {
       path: "/produtos/:productId",

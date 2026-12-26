@@ -39,7 +39,7 @@ async function scanUnknownTwice(user: UserEvent) {
   return missed
 }
 
-/** The full form (the Produtos tab, or "Abrir cadastro completo"). */
+/** "Novo produto" of the Produtos tab. */
 async function registerProduct(user: UserEvent, name: string) {
   const nameField = await screen.findByLabelText("Nome")
   await user.type(nameField, name)
@@ -113,7 +113,7 @@ describe.each<Device>(["phone", "desktop"])(
   }
 )
 
-describe("Dar entrada: registering from the search", () => {
+describe("Dar entrada: registering from the search, and outside the entry", () => {
   it("offers to register what the search didn't find, and brings it back", async () => {
     const app = openInventory("/estoque/entrada", "phone", natalSession())
 
@@ -139,28 +139,6 @@ describe("Dar entrada: registering from the search", () => {
       await screen.findByRole("article", { name: "Batom Matte" })
     ).toBeVisible()
     expect(lines()).toEqual([["Batom Matte", "1"]])
-  })
-
-  it("still brings back a product saved on the full form (“Abrir cadastro completo”)", async () => {
-    const app = openInventory("/estoque/entrada", "phone", natalSession())
-    const missed = await scanUnknownTwice(app.user)
-    await app.user.click(
-      within(missed).getByRole("link", { name: "Cadastrar produto" })
-    )
-    await app.user.click(
-      await screen.findByRole("link", { name: /^Abrir cadastro completo/ })
-    )
-    expect(app.router.state.location.pathname).toBe("/produtos/novo")
-    expect(await screen.findByLabelText("Código")).toHaveValue(BARCODE.unknown)
-    await registerProduct(app.user, "Batom Matte")
-
-    expect(
-      await screen.findByRole("article", { name: "Batom Matte" })
-    ).toBeVisible()
-    expect(lines()).toEqual([
-      ["Kaiak · 25 ml", "1"],
-      ["Batom Matte", "2"],
-    ])
   })
 
   it("keeps the product page when the registration didn't start in an entry", async () => {

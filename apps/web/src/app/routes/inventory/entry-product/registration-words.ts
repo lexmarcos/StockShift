@@ -1,4 +1,3 @@
-import type { HintField } from "@/features/catalog/utils/photo-reading-fill"
 import { MAX_ENTRY_ITEMS } from "@/features/inventory/utils/entry-draft"
 import type { RegisteredOutcome } from "@/features/inventory/utils/entry-missed-codes"
 import type { Notice } from "@/lib/toasts"
@@ -22,38 +21,15 @@ export function belowCostWarning(price: string, cost: string): string | null {
   return `O preço de venda (${formatBrl(sale.cents)}) está abaixo do custo (${formatBrl(paid.cents)}). Confira se os valores não estão trocados.`
 }
 
-/** Read from the photo, by field: the word and whether it's feminine. */
-const READ_FIELD_WORDS: Partial<Record<HintField, [string, boolean]>> = {
-  name: ["nome", false],
-  brandId: ["marca", true],
-  categoryId: ["categoria", true],
-  label: ["tamanho", false],
-}
-
-function capitalized(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1)
-}
-
 /**
- * The line under the photo once the reading answered: what it filled.
+ * With several variations, which one "Nesta entrada" is about: the others
+ * are only registered.
  *
- * @example photoReadWords(["name", "brandId", "label"]) // "Nome, marca e tamanho lidos da foto. Confira."
+ * @example lineVariationWords("50 ml", true) // "Vale para 50 ml, a variação do código lido. As outras…"
  */
-export function photoReadWords(filled: readonly HintField[]): string {
-  const words = filled.flatMap((field) => {
-    const word = READ_FIELD_WORDS[field]
-    return word ? [word] : []
-  })
-  if (words.length === 0)
-    return "A foto não trouxe nome, marca nem tamanho. Preencha à mão."
-  const names = words.map(([word]) => word)
-  const list =
-    names.length === 1
-      ? (names[0] ?? "")
-      : `${names.slice(0, -1).join(", ")} e ${names.at(-1) ?? ""}`
-  const only = words.length === 1 ? words[0] : undefined
-  const read = only ? (only[1] ? "lida" : "lido") : "lidos"
-  return `${capitalized(list)} ${read} da foto. Confira.`
+export function lineVariationWords(label: string, byCode: boolean): string {
+  const which = byCode ? "a variação do código lido" : "a primeira variação"
+  return `Vale para ${label}, ${which}. As outras ficam só cadastradas: para dar entrada nelas, leia o código ou busque o produto na entrada.`
 }
 
 /** How the line came into the entry. */

@@ -154,21 +154,6 @@ describe("Produto novo: checks before anything is created", () => {
     await findToast("Batom Matte cadastrado: 2 un. na entrada")
   })
 
-  it("makes a size or color one labelled variation", async () => {
-    readUnknownTwice()
-    const session = natalSession()
-    const app = openInventory(PAGE, "phone", session)
-    await fill(app.user, { name: "Batom Matte", price: "49,90", cost: "24,90" })
-    const size = screen.getByLabelText("Tamanho ou cor (opcional)")
-    await app.user.type(size, "Vermelho")
-    await app.user.click(screen.getByRole("button", { name: SUBMIT }))
-
-    await findToast("Batom Matte · Vermelho cadastrado: 2 un. na entrada")
-    expect(
-      session.catalog.productNamed("Batom Matte").variants.map((v) => v.label)
-    ).toEqual(["Vermelho"])
-  })
-
   it("asks with the search's text as the name and one unit", async () => {
     const app = openInventory(
       "/estoque/entrada/produto-novo?nome=batom",
@@ -178,6 +163,7 @@ describe("Produto novo: checks before anything is created", () => {
     expect(await screen.findByLabelText("Nome")).toHaveValue("batom")
     expect(screen.getByLabelText("Quantidade")).toHaveValue("1")
     expect(screen.getByText("Sem código de barras.")).toBeVisible()
+    expect(screen.getByLabelText("Código")).toHaveValue("")
     expect(app.router.state.location.pathname).toBe(
       "/estoque/entrada/produto-novo"
     )
@@ -187,7 +173,7 @@ describe("Produto novo: checks before anything is created", () => {
 describe.each<Device>(["phone", "desktop"])(
   "Produto novo: the photo (%s)",
   (device) => {
-    it("fills only the page's fields: no description or características in the product", async () => {
+    it("fills the whole form, each field saying it came from the photo", async () => {
       readUnknownTwice()
       const session = natalSession()
       const { catalog } = session
@@ -212,15 +198,15 @@ describe.each<Device>(["phone", "desktop"])(
       )
 
       expect(
-        await screen.findByText("Nome, marca e tamanho lidos da foto. Confira.")
-      ).toBeVisible()
-      expect(screen.getByLabelText("Nome")).toHaveValue("Essencial Duo")
-      expect(screen.getByLabelText("Nome")).not.toHaveAccessibleDescription(
-        /Lido da foto/
-      )
-      expect(
-        screen.getByLabelText("Tamanho ou cor (opcional)")
+        await screen.findByLabelText("Nome da variação")
       ).toHaveAccessibleDescription(/Lido da foto, mas pode estar errado/)
+      expect(screen.getByLabelText("Nome")).toHaveValue("Essencial Duo")
+      expect(screen.getByLabelText("Nome")).toHaveAccessibleDescription(
+        /Lido da foto, confira/
+      )
+      expect(screen.getByLabelText("Descrição (opcional)")).toHaveValue(
+        "Deo parfum masculino."
+      )
       await fill(app.user, { price: "149,90", cost: "89,90" })
       await app.user.click(screen.getByRole("button", { name: SUBMIT }))
 
@@ -228,8 +214,8 @@ describe.each<Device>(["phone", "desktop"])(
       expect(createdBodies(session)).toEqual([
         expect.objectContaining({
           name: "Essencial Duo",
-          description: null,
-          tags: [],
+          description: "Deo parfum masculino.",
+          tags: ["Amadeirado"],
           variants: [
             expect.objectContaining({
               label: "100 ml",
@@ -242,6 +228,108 @@ describe.each<Device>(["phone", "desktop"])(
     })
   }
 )
+
+/** Turns the product into Rosa (the code read) and Nude (`nudeCode`). */
+async function addNude(user: UserEvent, nudeCode?: string) {
+  await user.click(
+    screen.getByRole("checkbox", { name: /Este produto tem variações/ })
+  )
+  const [rosa, nude] = within(
+    screen.getByRole("list", { name: "Variações" })
+  ).getAllByRole("listitem")
+  if (!rosa || !nude) throw new Error("expected two variations")
+  await user.type(within(rosa).getByLabelText("Nome da variação"), "Rosa")
+  await user.type(within(rosa).getByLabelText("Preço de venda"), "49,90")
+  await user.type(within(nude).getByLabelText("Nome da variação"), "Nude")
+  await user.type(within(nude).getByLabelText("Preço de venda"), "39,90")
+  if (nudeCode) await user.type(within(nude).getByLabelText("Código"), nudeCode)
+  return { rosa, nude }
+}
+
+describe("Produto novo: the whole product form", () => {
+  it("saves description, characteristics and net content with the line", async () => {
+    readUnknownTwice()
+    const session = natalSession()
+    const app = openInventory(PAGE, "phone", session)
+    await fill(app.user, { name: "Batom Matte", price: "49,90", cost: "24,90" })
+    expect(screen.getByLabelText("Código")).toHaveValue(BARCODE.unknown)
+    expect(screen.queryByRole("link", { name: /cadastro completo/ })).toBeNull()
+    await app.user.type(
+      screen.getByLabelText("Descrição (opcional)"),
+      "Longa duração."
+    )
+    await app.user.type(
+      screen.getByLabelText("Peso ou volume (opcional)"),
+      "3,5"
+    )
+    await app.user.click(screen.getByRole("button", { name: SUBMIT }))
+
+    await findToast("Batom Matte cadastrado: 2 un. na entrada")
+    expect(createdBodies(session)).toEqual([
+      expect.objectContaining({
+        description: "Longa duração.",
+        variants: [
+          expect.objectContaining({
+            label: null,
+            net_content: { amount_tenths: 35, unit: "g" },
+          }),
+        ],
+      }),
+    ])
+  })
+
+  it("with variations, puts the one of the code read in the entry", async () => {
+    readUnknownTwice()
+    const session = natalSession()
+    const app = openInventory(PAGE, "phone", session)
+    await fill(app.user, { name: "Batom Matte" })
+    await addNude(app.user)
+    expect(
+      screen.getByText(/^Vale para Rosa, a variação do código lido\./)
+    ).toBeVisible()
+    await fill(app.user, { cost: "45,00" })
+    // Against Rosa's price (49,90), not Nude's (39,90).
+    expect(screen.queryByText(/está abaixo do custo/)).toBeNull()
+    await app.user.click(screen.getByRole("button", { name: SUBMIT }))
+
+    await findToast("Batom Matte · Rosa cadastrado: 2 un. na entrada")
+    await screen.findByRole("article", { name: "Batom Matte · Rosa" })
+    expect(screen.getAllByRole("article")).toHaveLength(1)
+    expect(
+      session.catalog.productNamed("Batom Matte").variants.map((v) => v.label)
+    ).toEqual(["Rosa", "Nude"])
+  })
+
+  it("without a code, puts the first variation in the entry", async () => {
+    const app = openInventory(
+      "/estoque/entrada/produto-novo?nome=Batom",
+      "phone",
+      natalSession()
+    )
+    await screen.findByLabelText("Nome")
+    await addNude(app.user)
+    expect(
+      screen.getByText(/^Vale para Rosa, a primeira variação\./)
+    ).toBeVisible()
+    await fill(app.user, { cost: "24,90" })
+    await app.user.click(screen.getByRole("button", { name: SUBMIT }))
+    await findToast("Batom · Rosa cadastrado: 1 un. na entrada")
+  })
+
+  it("says it on the field when another variation's code is taken", async () => {
+    readUnknownTwice()
+    const app = openInventory(PAGE, "phone", natalSession())
+    await fill(app.user, { name: "Batom Matte" })
+    const { nude } = await addNude(app.user, BARCODE.kaiak25)
+    await fill(app.user, { cost: "24,90" })
+    await app.user.click(screen.getByRole("button", { name: SUBMIT }))
+
+    await waitFor(() =>
+      expect(within(nude).getByLabelText("Código")).toBeInvalid()
+    )
+    expect(screen.queryByText(/Alguém acabou de cadastrar/)).toBeNull()
+  })
+})
 
 describe("Produto novo: a code that has a product", () => {
   it("adds the line at once when someone registered the code meanwhile", async () => {
@@ -302,6 +390,7 @@ describe("Produto novo: a reload", () => {
     readUnknownTwice()
     const app = openInventory(PAGE, "phone", natalSession())
     await fill(app.user, { name: "Batom Matte", price: "49,90", cost: "24,90" })
+    await app.user.type(screen.getByLabelText("Descrição (opcional)"), "Longa")
     await app.user.upload(
       screen.getByLabelText("Escolher fotos da galeria"),
       new File([TINY_PNG], "batom.png", { type: "image/png" })
@@ -313,6 +402,7 @@ describe("Produto novo: a reload", () => {
     expect(await screen.findByLabelText("Nome")).toHaveValue("Batom Matte")
     expect(screen.getByLabelText("Preço de venda")).toHaveValue("49,90")
     expect(screen.getByLabelText("Custo por unidade")).toHaveValue("24,90")
+    expect(screen.getByLabelText("Descrição (opcional)")).toHaveValue("Longa")
     expect(
       screen.getByText(
         "A foto não fica guardada no aparelho. Fotografe de novo, se quiser."

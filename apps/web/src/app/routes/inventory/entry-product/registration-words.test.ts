@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   belowCostWarning,
   entryLineToast,
-  photoReadWords,
+  lineVariationWords,
 } from "./registration-words"
 
 /** Intl puts a no-break space after "R$"; compare with plain spaces. */
@@ -28,24 +28,13 @@ describe("the sale price below the cost", () => {
   })
 })
 
-describe("what the photo filled", () => {
-  it("lists the fields in words, agreeing in gender and number", () => {
-    expect(photoReadWords(["name", "brandId", "label"])).toBe(
-      "Nome, marca e tamanho lidos da foto. Confira."
+describe("the variation the line is of", () => {
+  it("is the code's, or the first without a code", () => {
+    expect(lineVariationWords("50 ml", true)).toBe(
+      "Vale para 50 ml, a variação do código lido. As outras ficam só cadastradas: para dar entrada nelas, leia o código ou busque o produto na entrada."
     )
-    expect(photoReadWords(["brandId"])).toBe("Marca lida da foto. Confira.")
-    expect(photoReadWords(["name"])).toBe("Nome lido da foto. Confira.")
-    expect(photoReadWords(["categoryId", "label"])).toBe(
-      "Categoria e tamanho lidos da foto. Confira."
-    )
-  })
-
-  it("says when it filled nothing the page shows", () => {
-    expect(photoReadWords([])).toBe(
-      "A foto não trouxe nome, marca nem tamanho. Preencha à mão."
-    )
-    expect(photoReadWords(["description"])).toBe(
-      "A foto não trouxe nome, marca nem tamanho. Preencha à mão."
+    expect(lineVariationWords("Rosa", false)).toMatch(
+      /^Vale para Rosa, a primeira variação\./
     )
   })
 })

@@ -1,8 +1,7 @@
 import { Alert02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { useId, type ReactNode } from "react"
+import { useId } from "react"
 import { FormProvider, useWatch } from "react-hook-form"
-import { Link } from "react-router"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
 import { ListSkeleton } from "@/components/feedback/list-states"
@@ -12,16 +11,14 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { FieldGroup } from "@/components/ui/field"
 import { paths } from "@/config/paths"
+import type { RenderScanButton } from "@/features/catalog/components/barcode-list"
+import { useBarcodeFieldScanner } from "@/features/catalog/components/barcode-scan"
+import { PhotoHintsProvider } from "@/features/catalog/components/photo-reading-hints"
 import {
-  EntryProductFields,
-  SalePriceField,
-} from "@/features/catalog/components/entry-product-fields"
-import {
-  PhotoHintsProvider,
-  PhotoReadingLine,
-} from "@/features/catalog/components/photo-reading-hints"
-import { PhotosField } from "@/features/catalog/components/photos-field"
-import type { ReadingHints } from "@/features/catalog/utils/photo-reading-fill"
+  ProductFormFields,
+  ProductFormSection,
+} from "@/features/catalog/components/product-form-fields"
+import { entryVariation } from "@/features/catalog/utils/entry-product-form"
 import { CodeDigits } from "@/features/inventory/components/code-digits"
 import {
   CostField,
@@ -33,31 +30,20 @@ import { itemProblems } from "@/features/inventory/utils/entry-request"
 import { companyToday } from "@/utils/expiry"
 import { variantTitle } from "@/utils/variant-words"
 
-import { belowCostWarning, photoReadWords } from "./registration-words"
+import { belowCostWarning, lineVariationWords } from "./registration-words"
 import type { RegistrationOrigin } from "./saved-registration"
-import { useEntryRegistration, type TakenCode } from "./use-entry-registration"
+import {
+  SUBMIT_LABEL,
+  useEntryRegistration,
+  type TakenCode,
+} from "./use-entry-registration"
 
 type Registration = ReturnType<typeof useEntryRegistration>
 
 const TITLE = "Produto novo"
 const BACK = { to: paths.stock.newEntry.getHref(), label: "Dar entrada" }
-const PHOTO_LABELS = {
-  legend: "Foto (opcional)",
-  camera: "Fotografar o produto",
-  gallery: "Escolher da galeria",
-}
-
-function Section(props: { title: string; children: ReactNode }) {
-  const id = useId()
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-6">
-      <h2 id={id} className="text-lg font-medium">
-        {props.title}
-      </h2>
-      {props.children}
-    </section>
-  )
-}
+const PHOTO_LOST =
+  "A foto não fica guardada no aparelho. Fotografe de novo, se quiser."
 
 /** "Código 400638133**3931** · lido 2 vezes". */
 function CodeLine(props: { code: string | null; reads: number }) {
@@ -74,55 +60,46 @@ function CodeLine(props: { code: string | null; reads: number }) {
   )
 }
 
-/** Only doubtful readings get a note under their field (no layout jumps). */
-function doubtsOnly(hints: ReadingHints): ReadingHints {
-  return Object.fromEntries(
-    Object.entries(hints).filter(([, strength]) => strength === "uncertain")
-  )
-}
-
-function PhotoSection({ registration }: { registration: Registration }) {
-  const { reading, photos } = registration.product
-  return (
-    <Section title="Foto">
-      <div className="flex flex-col gap-3">
-        <PhotosField
-          photos={photos}
-          labels={PHOTO_LABELS}
-          onPhotoAdded={reading.read}
-        />
-        <PhotoReadingLine
-          status={reading.status}
-          texts={{
-            reading: "Lendo a foto… Enquanto isso, preencha os preços.",
-            read: photoReadWords(reading.filled),
-          }}
-        />
-        {registration.photoLost && (
-          <p className="text-sm text-muted-foreground">
-            A foto não fica guardada no aparelho. Fotografe de novo, se quiser.
-          </p>
-        )}
-      </div>
-    </Section>
-  )
-}
-
-function PriceSection({ registration }: { registration: Registration }) {
-  const { line, setLine, submission, product } = registration
-  const price = useWatch({
-    control: product.form.control,
-    name: "variants.0.price",
+/** The row the line is of, as it is now: its price, and its name when there are others. */
+function useLineVariation(registration: Registration) {
+  const { control } = registration.product.form
+  const [hasVariants, variants] = useWatch({
+    control,
+    name: ["hasVariants", "variants"],
   })
-  const warning = belowCostWarning(price ?? "", line.cost)
+  const { index, byCode } = entryVariation(variants, registration.code)
+  const row = variants[index]
+  const label = row?.label.trim() || `Variação ${index + 1}`
+  return {
+    price: row?.price ?? "",
+    note:
+      hasVariants && variants.length > 1
+        ? lineVariationWords(label, byCode)
+        : null,
+  }
+}
+
+/** The item she holds: how many came, what each cost, expiry and lot. */
+function LineSection({ registration }: { registration: Registration }) {
+  const { line, setLine, submission, product } = registration
+  const name = useWatch({ control: product.form.control, name: "name" })
+  const variation = useLineVariation(registration)
+  const warning = belowCostWarning(variation.price, line.cost)
+  const problems = submission.checked ? itemProblems(line) : {}
   return (
-    <Section title="Preços">
+    <ProductFormSection title="Nesta entrada">
+      {variation.note && <p className="text-base">{variation.note}</p>}
       <FieldGroup>
-        <SalePriceField />
+        <QuantityField
+          value={line.quantity}
+          error={problems.quantity}
+          subject={name.trim() || TITLE}
+          onChange={(quantity) => setLine((l) => ({ ...l, quantity }))}
+        />
         <CostField
           value={line.cost}
           hint="Quanto você pagou, como no pedido."
-          error={submission.checked ? itemProblems(line).cost : undefined}
+          error={problems.cost}
           onChange={(cost) => setLine((l) => ({ ...l, cost }))}
         />
         {warning && (
@@ -131,24 +108,6 @@ function PriceSection({ registration }: { registration: Registration }) {
             <AlertDescription>{warning}</AlertDescription>
           </Alert>
         )}
-      </FieldGroup>
-    </Section>
-  )
-}
-
-function LineSection({ registration }: { registration: Registration }) {
-  const { line, setLine, submission, product } = registration
-  const name = useWatch({ control: product.form.control, name: "name" })
-  const problems = submission.checked ? itemProblems(line) : {}
-  return (
-    <Section title="Nesta entrada">
-      <FieldGroup>
-        <QuantityField
-          value={line.quantity}
-          error={problems.quantity}
-          subject={name.trim() || TITLE}
-          onChange={(quantity) => setLine((l) => ({ ...l, quantity }))}
-        />
         <ExpiryField
           value={line.expiry}
           error={problems.expiry}
@@ -161,7 +120,7 @@ function LineSection({ registration }: { registration: Registration }) {
           onChange={(lotCode) => setLine((l) => ({ ...l, lotCode }))}
         />
       </FieldGroup>
-    </Section>
+    </ProductFormSection>
   )
 }
 
@@ -192,6 +151,7 @@ function TakenNotice(props: { taken: TakenCode; onUse: () => void }) {
 function RegistrationForm(props: {
   registration: Registration
   formId: string
+  renderScanButton: RenderScanButton
 }) {
   const { registration } = props
   const { product, submission, line, finish } = registration
@@ -208,13 +168,13 @@ function RegistrationForm(props: {
       }}
       className="flex flex-col gap-10"
     >
-      <PhotoSection registration={registration} />
-      <Section title="O produto">
-        <FieldGroup>
-          <EntryProductFields productId={product.productId} />
-        </FieldGroup>
-      </Section>
-      <PriceSection registration={registration} />
+      <ProductFormFields
+        photos={product.photos}
+        reading={product.reading}
+        photoNote={registration.photoLost ? PHOTO_LOST : null}
+        productId={product.productId}
+        renderScanButton={props.renderScanButton}
+      />
       <LineSection registration={registration} />
       {taken && (
         <TakenNotice
@@ -228,11 +188,8 @@ function RegistrationForm(props: {
 }
 
 /**
- * "Produto novo" inside the entry: a short page (photo, the product, its
- * prices, its line in this entry) that registers the product and puts it
- * in the entry in one go. "Abrir cadastro completo" leads to the full form
- * for what it lacks (description, características, net content, more
- * photos).
+ * "Produto novo" inside the entry: the whole product form, then this
+ * item's line in the entry (quantity, cost, expiry, lot), saved in one go.
  *
  * @example <EntryProductPage origin={{ code: "4006381333931", name: "" }} resume={false} />
  */
@@ -243,6 +200,7 @@ export function EntryProductPage(props: {
   const formId = useId()
   const registration = useEntryRegistration(props.origin, props.resume)
   const { product, submission, checking } = registration
+  const { renderScanButton, scanner } = useBarcodeFieldScanner()
   const code = props.origin.code
   if (checking)
     return (
@@ -259,27 +217,25 @@ export function EntryProductPage(props: {
         <PendingButton
           form={formId}
           pending={submission.submitting}
-          label="Cadastrar e incluir na entrada"
+          label={SUBMIT_LABEL}
           pendingLabel={product.progress ?? "Cadastrando produto"}
         />
       }
     >
       <FormProvider {...product.form}>
         <PhotoHintsProvider
-          hints={doubtsOnly(product.reading.hints)}
+          hints={product.reading.hints}
           brandOnLabel={product.reading.brandOnLabel}
         >
-          <RegistrationForm registration={registration} formId={formId} />
+          <RegistrationForm
+            registration={registration}
+            formId={formId}
+            renderScanButton={renderScanButton}
+          />
         </PhotoHintsProvider>
       </FormProvider>
-      <Link
-        to={paths.catalog.newProduct.getHref(code ?? undefined, {
-          forEntry: true,
-        })}
-        className="self-start text-base text-link underline-offset-4 hover:underline"
-      >
-        Abrir cadastro completo (descrição, características, peso, mais fotos)
-      </Link>
+      {/* Outside the <form>: its own "Usar código" submit would bubble. */}
+      {scanner}
     </Page>
   )
 }

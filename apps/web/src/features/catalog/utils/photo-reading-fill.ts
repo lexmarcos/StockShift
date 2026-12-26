@@ -79,26 +79,16 @@ function onlyRow(values: ProductFormValues) {
   return values.variants.length === 1 ? values.variants[0] : undefined
 }
 
-/** The fields a reading may write into: every one, or a page's own (`only`). */
-export type ReadableFields = ReadonlySet<HintField> | undefined
-
 /**
- * Whether a reading could still fill something: any readable field (of
- * `only`, when given) empty.
+ * Whether a reading could still fill something: any readable field empty.
  *
  * @example hasEmptyReadableField(emptyProductForm()) // true
  */
-export function hasEmptyReadableField(
-  values: ProductFormValues,
-  only?: ReadableFields
-): boolean {
-  return emptyTargets(values, only).size > 0
+export function hasEmptyReadableField(values: ProductFormValues): boolean {
+  return emptyTargets(values).size > 0
 }
 
-function emptyTargets(
-  values: ProductFormValues,
-  only?: ReadableFields
-): Set<HintField> {
+function emptyTargets(values: ProductFormValues): Set<HintField> {
   const row = onlyRow(values)
   const empty = new Set<HintField>()
   if (blank(values.name)) empty.add("name")
@@ -108,7 +98,7 @@ function emptyTargets(
   if (blank(values.description)) empty.add("description")
   if (row && blank(row.label)) empty.add("label")
   if (row?.barcodes.every((b) => blank(b.value))) empty.add("barcode")
-  return only ? new Set([...empty].filter((field) => only.has(field))) : empty
+  return empty
 }
 
 function suggestions(
@@ -131,20 +121,16 @@ function suggestions(
  * The part of `reading` that goes into `values` (the form as it is now):
  * each suggestion lands only where the field is empty, and gets a hint,
  * stronger when the model listed it as uncertain. Tags come back as ids
- * and are written by name (`tagNames`: id → name). `only` keeps it to the
- * fields a page shows ("Produto novo" in the entry: never a description or
- * características she never saw, which would be saved with the product).
+ * and are written by name (`tagNames`: id → name).
  *
  * @example fillFromReading(form.getValues(), reading, new Map([[tag.id, tag.name]]))
- * @example fillFromReading(values, reading, names, new Set(["name", "brandId", "categoryId", "label"]))
  */
 export function fillFromReading(
   values: ProductFormValues,
   reading: PhotoReading,
-  tagNames: ReadonlyMap<string, string>,
-  only?: ReadableFields
+  tagNames: ReadonlyMap<string, string>
 ): ReadingFill {
-  const empty = emptyTargets(values, only)
+  const empty = emptyTargets(values)
   const doubts = new Set(reading.uncertain.map((field) => FROM_ANSWER[field]))
   const fill: ReadingFill = { hints: {}, brandOnLabel: null }
   const offered = suggestions(reading, tagNames)
@@ -154,13 +140,7 @@ export function fillFromReading(
     Object.assign(fill, { [field]: value })
     fill.hints[field] = doubts.has(field) ? "uncertain" : "read"
   }
-  const brandShown = only?.has("brandId") ?? true
-  if (
-    brandShown &&
-    values.brandId === null &&
-    !reading.brand_id &&
-    reading.brand_on_label
-  )
+  if (values.brandId === null && !reading.brand_id && reading.brand_on_label)
     fill.brandOnLabel = reading.brand_on_label
   return fill
 }

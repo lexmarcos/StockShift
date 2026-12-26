@@ -15,10 +15,10 @@ import { useSameNameNote } from "./same-name-note"
 import { SetupSuggestions } from "./setup-suggestions"
 import { TagsField } from "./tags-field"
 
-export type Note = ((id: string) => ReactNode) | undefined
+type Note = ((id: string) => ReactNode) | undefined
 
 /** Both notes under one id, so the field is described by both. */
-export function bothNotes(first: Note, second: Note): Note {
+function bothNotes(first: Note, second: Note): Note {
   if (!first || !second) return first ?? second
   return (id) => (
     <div id={id} className="flex flex-col gap-1">

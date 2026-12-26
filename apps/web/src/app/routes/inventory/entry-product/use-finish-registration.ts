@@ -79,22 +79,32 @@ export function useFinishRegistration(options: {
   return { finish, isDone }
 }
 
+/** What a registration created: the product and its line's variation. */
+export type CreatedProduct = {
+  productId: string
+  variantId: string | undefined
+}
+
 /**
- * The variant a product just created brings into the entry (the one with
- * `code`, or its only one), or null when it can't be read.
+ * The variant a product just created brings into the entry (`variantId`;
+ * without it the one with `code`, or its only one), or null when it can't
+ * be read.
  *
- * @example await createdVariant(queryClient, "p-1", "4006381333931")
+ * @example await createdVariant(queryClient, { productId: "p-1", variantId: "v-2" }, "4006381333931")
  */
 export async function createdVariant(
   queryClient: QueryClient,
-  productId: string,
+  created: CreatedProduct,
   code: string | null
 ): Promise<VariantRef | null> {
   const product = await queryClient
-    .fetchQuery(getProductQueryOptions(productId))
+    .fetchQuery(getProductQueryOptions(created.productId))
     .catch(() => null)
-  const variant = product && registeredVariant(product, code)
-  return product && variant ? variantRef(variant, product) : null
+  if (!product) return null
+  const variant =
+    product.variants.find(({ id }) => id === created.variantId) ??
+    registeredVariant(product, code)
+  return variant ? variantRef(variant, product) : null
 }
 
 type Found = { variant: VariantRef; source: LineSource }
@@ -103,11 +113,11 @@ async function variantOnOpen(
   queryClient: QueryClient,
   lookup: CatalogLookup,
   code: string | null,
-  productId: string | null
+  created: CreatedProduct | null
 ): Promise<Found | null> {
-  if (productId) {
-    const created = await createdVariant(queryClient, productId, code)
-    if (created) return { variant: created, source: "registered" }
+  if (created) {
+    const variant = await createdVariant(queryClient, created, code)
+    if (variant) return { variant, source: "registered" }
   }
   if (code === null) return null
   const variant = await lookup.findBarcode(code)
@@ -117,25 +127,25 @@ async function variantOnOpen(
 /**
  * Before the form: does the code already have a product (someone else
  * registered it, or the POST went through before a reload), or did this
- * registration create one already (`productId` kept on the device)? Then
+ * registration create one already (`created`, kept on the device)? Then
  * the line goes in at once and she goes back. Asked once per visit; a
  * failure shows the form (a duplicate then comes back as a 409).
  *
- * @example const checking = useCheckOnOpen({ lookup, code, productId, line, finish })
+ * @example const checking = useCheckOnOpen({ lookup, code, created, line, finish })
  */
 export function useCheckOnOpen(options: {
   lookup: CatalogLookup
   code: string | null
-  productId: string | null
+  created: CreatedProduct | null
   line: RegisteredLineValues | undefined
   finish: FinishRegistration
 }): boolean {
   const queryClient = useQueryClient()
-  const { lookup, code, productId } = options
-  const asks = code !== null || productId !== null
+  const { lookup, code, created } = options
+  const asks = code !== null || created !== null
   const found = useQuery({
-    queryKey: ["entry-registration", "on-open", code, productId],
-    queryFn: () => variantOnOpen(queryClient, lookup, code, productId),
+    queryKey: ["entry-registration", "on-open", code, created],
+    queryFn: () => variantOnOpen(queryClient, lookup, code, created),
     enabled: asks,
     retry: false,
     gcTime: 0,

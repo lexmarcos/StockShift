@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { emptyProductForm } from "@/features/catalog/utils/product-form"
 import { MemoryStorage } from "@/testing/memory-storage"
 
 import {
@@ -15,13 +16,7 @@ const UPC = "036000291452"
 function registration(origin: SavedRegistration["origin"]): SavedRegistration {
   return {
     origin,
-    values: {
-      name: "Batom Matte",
-      label: "",
-      brandId: null,
-      categoryId: null,
-      price: "49,90",
-    },
+    values: { ...emptyProductForm(origin.code ?? ""), name: "Batom Matte" },
     line: { quantity: 2, cost: "24,90", expiry: "03/28", lotCode: "" },
     hadPhoto: true,
     productId: null,

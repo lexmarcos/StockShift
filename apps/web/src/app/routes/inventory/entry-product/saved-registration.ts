@@ -1,9 +1,7 @@
 import { z } from "zod"
 
-import {
-  entryProductValuesSchema,
-  type EntryProductValues,
-} from "@/features/catalog/utils/entry-product-form"
+import { keptProductFormSchema } from "@/features/catalog/utils/entry-product-form"
+import type { ProductFormValues } from "@/features/catalog/utils/product-form"
 import { MAX_ITEM_QUANTITY } from "@/features/inventory/utils/entry-draft"
 import type { RegisteredLineValues } from "@/features/inventory/utils/entry-missed-codes"
 import {
@@ -26,7 +24,7 @@ export type RegistrationOrigin = { code: string | null; name: string }
 
 export type SavedRegistration = {
   origin: RegistrationOrigin
-  values: EntryProductValues
+  values: ProductFormValues
   line: RegisteredLineValues
   hadPhoto: boolean
   productId: string | null
@@ -34,7 +32,7 @@ export type SavedRegistration = {
 
 const savedRegistrationSchema: z.ZodType<SavedRegistration> = z.object({
   origin: z.object({ code: z.string().nullable(), name: z.string() }),
-  values: entryProductValuesSchema,
+  values: keptProductFormSchema,
   line: z.object({
     quantity: z.number().int().min(1).max(MAX_ITEM_QUANTITY),
     cost: z.string(),
