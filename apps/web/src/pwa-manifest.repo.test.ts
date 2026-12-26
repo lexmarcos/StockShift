@@ -15,7 +15,6 @@ const PUBLIC = path.join(WEB, "public")
 // Parsed, not cast: a typo in the JSON fails here naming the field.
 const manifestSchema = z.looseObject({
   background_color: z.string(),
-  theme_color: z.string(),
   icons: z.array(
     z.object({
       src: z.string(),
@@ -88,9 +87,14 @@ describe("web app manifest", () => {
     )
   })
 
-  it("uses the light theme's background for the splash and title bar", () => {
+  it("uses the light theme's background for the splash", () => {
     expect(manifest.background_color).toBe(backgroundToken(":root"))
-    expect(manifest.theme_color).toBe(backgroundToken(":root"))
+  })
+
+  // Chrome paints Android's navigation bar with it, in dark mode too: a white
+  // strip under the dark app. Without it the bar follows the phone's theme.
+  it("has no theme_color, a single color for light and dark", () => {
+    expect(manifest).not.toHaveProperty("theme_color")
   })
 
   it("has 192 and 512 px icons, plain and maskable", () => {
