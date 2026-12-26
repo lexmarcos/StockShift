@@ -13,3 +13,10 @@ rustc-wrapper = "scripts/heavy-exec.sh"
 # So does every test binary and `cargo run`.
 [target.'cfg(target_os = "linux")']
 runner = "scripts/heavy-exec.sh"
+
+# At most 4 tests of a binary at once. `sqlx::test` shares 20 connections among
+# the tests of a process, up to 5 each, and a test gives none back until it
+# ends: more than 4 could hold them all and wait for one another until their
+# timeouts (`payment_link_concurrency` failed 1 run in 6, 2026-12-26).
+[env]
+RUST_TEST_THREADS = "4"

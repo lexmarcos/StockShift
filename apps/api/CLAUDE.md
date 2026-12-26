@@ -286,6 +286,7 @@ No CI yet — everything runs locally.
   - **HTTP tests** (`bin/server/tests/http_api.rs`): real router + middleware + Postgres via `tower::ServiceExt::oneshot`. Every route gets one.
   - **Property tests** (`proptest`, `tests/properties.rs` per crate): state a rule that holds for any input — invariants (a unit code with one wrong or two swapped symbols never passes), idempotency (same key twice = once), round-trips (JSON in/out). Generators must hit the edges (0, ±1, min, max): see `edge_biased_i64` — plain `any::<i64>()` missed a `< 0` vs `<= 0` bug.
   - Unit tests for pure domain rules.
+- At most 4 tests of a binary run at once (`RUST_TEST_THREADS` in the root `.cargo/config.toml`): `sqlx::test` has 20 connections per process, 5 per test, kept until the test ends. A test binary run by hand, without cargo, needs `--test-threads=4`.
 - Flaky tests: never skip, add sleeps, or retry until green. Find the root cause; if you can't, delete the test and say why in the commit message.
 - Database: real Postgres per test (`#[sqlx::test]`). Never fake the database — RLS, constraints and privileges are part of the behavior.
 - External I/O (payment gateway, storage, clock): named fake structs implementing the port trait, not inline stubs.
