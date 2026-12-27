@@ -97,6 +97,7 @@ export function ReadLabelButton({ catalog }: { catalog: CatalogLookup }) {
         open={open}
         title="Ler etiqueta"
         formats={ANY_CODE}
+        once
         onClose={() => setOpen(false)}
         onDetected={(result) => void read(result)}
       />

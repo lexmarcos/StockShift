@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { ScanResult } from "@/lib/barcode-decoder"
+import type { ScanFormat, ScanResult } from "@/lib/barcode-decoder"
 import { FakeBarcodeReader, FakeCamera } from "@/testing/fake-camera"
 import { installDevice, type Device } from "@/testing/render-app"
 
@@ -33,12 +33,16 @@ type Setup = {
   camera?: FakeCamera | CameraProblem
   reader?: FakeBarcodeReader
   device?: Device
+  formats?: readonly ScanFormat[]
+  once?: boolean
 }
 
 function renderScanner({
   camera = new FakeCamera(),
   reader = new FakeBarcodeReader(),
   device = "phone",
+  formats,
+  once,
 }: Setup = {}) {
   installDevice(device)
   const detected: ScanResult[] = []
@@ -56,6 +60,8 @@ function renderScanner({
       scanIntervalMs={5}
       now={clock.now}
       vibrate={vibrate}
+      formats={formats}
+      once={once}
     />
   )
   const view = render(ui(true))
@@ -67,6 +73,7 @@ function renderScanner({
     reader,
     user: userEvent.setup(),
     close: () => view.rerender(ui(false)),
+    reopen: () => view.rerender(ui(true)),
     unmount: view.unmount,
   }
 }
@@ -137,6 +144,82 @@ describe("BarcodeScanner reading codes", () => {
 
     await waitFor(() => expect(reader.frames).toBeGreaterThan(8))
     expect(detected).toEqual([{ format: "ean_13", value: "7908371662793" }])
+  })
+})
+
+function finder() {
+  return document.querySelector('[data-slot="viewfinder"]')
+}
+
+describe("BarcodeScanner viewfinder", () => {
+  it.each<[readonly ScanFormat[] | undefined, string, string]>([
+    [["qr_code"], "square", "Aponte para a etiqueta QR"],
+    [["ean_13", "ean_8"], "wide", "Aponte para o código de barras"],
+    [undefined, "square", "Aponte para o código de barras ou a etiqueta QR"],
+  ])("for %j shows a %s frame and what to aim at", async (...row) => {
+    const [formats, shape, hint] = row
+    renderScanner({ formats })
+
+    expect(await screen.findByText(hint)).toBeVisible()
+    await waitFor(() => expect(finder()).toHaveAttribute("data-shape", shape))
+  })
+
+  it("marks a read in the frame, then waits for the next one", async () => {
+    const { reader } = renderScanner()
+    reader.show(EAN)
+
+    await waitFor(() => expect(finder()).toHaveAttribute("data-read"))
+    await waitFor(() => expect(finder()).not.toHaveAttribute("data-read"))
+  })
+
+  it("says our label's code as it is printed", async () => {
+    const { reader } = renderScanner({ formats: ["qr_code"] })
+    reader.show({ format: "qr_code", rawValue: "SS1:7K3QX9M" })
+
+    expect(await screen.findByText("Lido: 7K3 QX9M")).toBeVisible()
+  })
+
+  it("opens again without the last read", async () => {
+    const { reader, close, reopen } = renderScanner()
+    reader.show(EAN)
+    await screen.findByText("Lido: 7891234567895")
+
+    reader.show()
+    close()
+    reopen()
+
+    expect(await screen.findByText(/^Aponte para/)).toBeVisible()
+    expect(screen.queryByText(/^Lido:/)).not.toBeInTheDocument()
+  })
+})
+
+describe("BarcodeScanner taking one code", () => {
+  it("shows the read before reporting it, and takes no other", async () => {
+    const { detected, vibrate, reader } = renderScanner({ once: true })
+    reader.show({ format: "qr_code", rawValue: "SS1:7K3QX9M" })
+
+    await waitFor(() => expect(finder()).toHaveAttribute("data-read"))
+    expect(detected).toEqual([])
+    reader.show({ format: "qr_code", rawValue: "SS1:OTHER" })
+
+    await waitFor(() =>
+      expect(detected).toEqual([{ format: "qr_code", value: "SS1:7K3QX9M" }])
+    )
+    const frames = reader.frames
+    await waitFor(() => expect(reader.frames).toBeGreaterThan(frames + 5))
+    expect(detected).toHaveLength(1)
+    expect(vibrate).toHaveBeenCalledTimes(1)
+  })
+
+  it("reports nothing when closed before that", async () => {
+    const { detected, reader, close } = renderScanner({ once: true })
+    reader.show({ format: "qr_code", rawValue: "SS1:7K3QX9M" })
+    await waitFor(() => expect(finder()).toHaveAttribute("data-read"))
+
+    close()
+    await new Promise((resolve) => setTimeout(resolve, 600))
+
+    expect(detected).toEqual([])
   })
 })
 

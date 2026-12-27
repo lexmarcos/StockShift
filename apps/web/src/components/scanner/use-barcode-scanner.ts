@@ -28,19 +28,21 @@ export type UseBarcodeScannerOptions = {
   scanIntervalMs?: number
   duplicateWindowMs?: number
   now?: () => number
-  /** Haptic tick on a read; Android only (iPhone browsers have no vibration). */
-  vibrate?: (ms: number) => void
+  /** The buzz of a read (see `read-haptics.tsx`). */
+  vibrate: () => void
+  /**
+   * For a screen that takes one code and closes: only the first read
+   * counts, and it is reported after the check mark was seen.
+   */
+  once?: boolean
 }
 
 // ~5 frames a second: quick enough to feel instant, light on old phones.
 const SCAN_INTERVAL_MS = 200
 const DUPLICATE_WINDOW_MS = 2000
-const READ_VIBRATION_MS = 60
 const READ_FLASH_MS = 700
-
-function browserVibrate(ms: number): void {
-  if (typeof navigator.vibrate === "function") navigator.vibrate(ms)
-}
+/** Long enough to see the check mark, too short to wait for. */
+const ONCE_HOLD_MS = 450
 
 /** What to scan for; a new object (same formats) is "Tentar de novo". */
 type ScanRequest = { formats: readonly ScanFormat[] }
@@ -58,7 +60,7 @@ export function useBarcodeScanner(options: UseBarcodeScannerOptions) {
   const [sessionStatus, setSessionStatus] = useState<ScannerStatus>("starting")
   const [track, setTrack] = useState<MediaStreamTrack | null>(null)
   const { current: scanRequest, retry } = useScanRequest(options.formats)
-  const { lastResult, justRead, show: showRead } = useReadFeedback()
+  const { show: showRead, clear: clearRead, ...feedback } = useReadFeedback()
   const latest = useRef(options)
   useEffect(() => {
     latest.current = options
@@ -69,6 +71,8 @@ export function useBarcodeScanner(options: UseBarcodeScannerOptions) {
     if (!active || !visible || !video || typeof camera === "string") {
       return undefined
     }
+    clearRead() // what an earlier opening read isn't news here
+    const report = reporter((result) => latest.current.onDetected(result))
     const session = startScanSession({
       camera,
       decoderSources,
@@ -83,24 +87,34 @@ export function useBarcodeScanner(options: UseBarcodeScannerOptions) {
         setTrack(nextTrack ?? null)
       },
       onResult: (result) => {
-        ;(latest.current.vibrate ?? browserVibrate)(READ_VIBRATION_MS)
+        if (report.isHolding()) return
+        latest.current.vibrate()
         showRead(result)
-        latest.current.onDetected(result)
+        if (latest.current.once) report.after(ONCE_HOLD_MS, result)
+        else latest.current.onDetected(result)
       },
     })
     return () => {
       session.stop()
+      report.cancel()
       setTrack(null)
       setSessionStatus("starting")
     }
-  }, [active, visible, video, camera, decoderSources, scanRequest, showRead])
+  }, [
+    active,
+    visible,
+    video,
+    camera,
+    decoderSources,
+    scanRequest,
+    showRead,
+    clearRead,
+  ])
 
   return {
     status: typeof camera === "string" ? camera : sessionStatus,
     videoRef: setVideo,
-    lastResult,
-    /** True for a moment after each read, to flash the viewfinder. */
-    justRead,
+    ...feedback,
     torch: useTorch(track),
     retry,
   }
@@ -117,18 +131,39 @@ function useScanRequest(formats: readonly ScanFormat[]) {
   return { current, retry }
 }
 
+/** Reports the one read of a `once` scanner a moment later, unless cancelled. */
+function reporter(onDetected: (result: ScanResult) => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return {
+    /** From the first read on: whatever else is in view doesn't count. */
+    isHolding: () => timer !== undefined,
+    after: (ms: number, result: ScanResult) => {
+      timer = setTimeout(() => onDetected(result), ms)
+    },
+    cancel: () => clearTimeout(timer),
+  }
+}
+
+/** `justRead` is true for a moment after each read; `readCount` counts them. */
 function useReadFeedback() {
   const [lastResult, setLastResult] = useState<ScanResult | null>(null)
+  const [readCount, setReadCount] = useState(0)
   const [justRead, setJustRead] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
   const show = useCallback((result: ScanResult) => {
     setLastResult(result)
+    setReadCount((count) => count + 1)
     setJustRead(true)
     clearTimeout(timer.current)
     timer.current = setTimeout(() => setJustRead(false), READ_FLASH_MS)
   }, [])
-  return { lastResult, justRead, show }
+  const clear = useCallback(() => {
+    setLastResult(null)
+    setReadCount(0)
+    setJustRead(false)
+  }, [])
+  return { lastResult, readCount, justRead, show, clear }
 }
 
 /** Flashlight switch for the live track, when its camera has one. */

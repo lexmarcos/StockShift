@@ -4,7 +4,7 @@ import {
   KeyboardIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 
 import { ResponsiveOverlay } from "@/components/responsive-overlay/responsive-overlay"
 import { Button } from "@/components/ui/button"
@@ -17,8 +17,11 @@ import {
 
 import { browserCamera, type CameraAccess, type CameraProblem } from "./camera"
 import { ManualEntry } from "./manual-entry"
+import { buzz, HapticSwitch } from "./read-haptics"
+import { aimHint, readCodeText } from "./scan-words"
 import { isProblem, ScannerProblem, ScannerStarting } from "./scanner-status"
 import { useBarcodeScanner } from "./use-barcode-scanner"
+import { frameShape, Viewfinder } from "./viewfinder"
 
 export const DEFAULT_SCAN_FORMATS: readonly ScanFormat[] = [
   "qr_code",
@@ -34,6 +37,8 @@ export type BarcodeScannerProps = {
   onClose: () => void
   formats?: readonly ScanFormat[]
   title?: string
+  /** For a screen that closes on the first code: the check mark is seen first. */
+  once?: boolean
   /**
    * What the screen says about the reads so far, shown under the camera
    * (and under "Digitar código"): a running tally, the last verdict. The
@@ -45,7 +50,7 @@ export type BarcodeScannerProps = {
   decoderSources?: DecoderSources
   scanIntervalMs?: number
   now?: () => number
-  vibrate?: (ms: number) => void
+  vibrate?: () => void
 }
 
 const MANUAL_FORM_ID = "barcode-scanner-manual-code"
@@ -61,6 +66,7 @@ export function ScannerOverlay(props: BarcodeScannerProps) {
   const [sources] = useState(
     () => props.decoderSources ?? browserDecoderSources()
   )
+  const hapticSwitch = useRef<HTMLLabelElement>(null)
   // Typing a code lets go of the camera; going back reopens it.
   const scanner = useBarcodeScanner({
     active: props.open && !manual,
@@ -70,7 +76,8 @@ export function ScannerOverlay(props: BarcodeScannerProps) {
     decoderSources: sources,
     scanIntervalMs: props.scanIntervalMs,
     now: props.now,
-    vibrate: props.vibrate,
+    vibrate: props.vibrate ?? (() => buzz(hapticSwitch.current)),
+    once: props.once,
   })
   return (
     <ResponsiveOverlay
@@ -97,9 +104,10 @@ export function ScannerOverlay(props: BarcodeScannerProps) {
             onEntered={props.onDetected}
           />
         ) : (
-          <CameraView scanner={scanner} />
+          <CameraView scanner={scanner} formats={formats} open={props.open} />
         )}
         {props.feedback}
+        <HapticSwitch ref={hapticSwitch} />
       </div>
     </ResponsiveOverlay>
   )
@@ -121,7 +129,13 @@ function ManualFooter({ onCamera }: { onCamera: () => void }) {
 
 type Scanner = ReturnType<typeof useBarcodeScanner>
 
-function CameraView({ scanner }: { scanner: Scanner }) {
+type CameraViewProps = {
+  scanner: Scanner
+  formats: readonly ScanFormat[]
+  open: boolean
+}
+
+function CameraView({ scanner, formats, open }: CameraViewProps) {
   const problem = isProblem(scanner.status) ? scanner.status : null
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
@@ -141,29 +155,47 @@ function CameraView({ scanner }: { scanner: Scanner }) {
           playsInline
           aria-hidden
         />
-        {scanner.status === "starting" && (
+        {/* Not while it closes: the camera is off then, not starting. */}
+        {open && scanner.status === "starting" && (
           <div className="absolute inset-0 flex items-center justify-center">
             <ScannerStarting />
           </div>
         )}
         {scanner.status === "scanning" && (
-          <Viewfinder read={scanner.justRead} />
+          <Viewfinder
+            shape={frameShape(formats)}
+            read={scanner.justRead}
+            readCount={scanner.readCount}
+          />
         )}
         {scanner.status === "scanning" && scanner.torch.available && (
           <TorchToggle torch={scanner.torch} />
         )}
       </div>
-      {problem ? (
-        <ScannerProblem problem={problem} onRetry={scanner.retry} />
-      ) : (
-        <p className="text-base text-muted-foreground">
-          Aponte para o código de barras ou a etiqueta QR.
-        </p>
-      )}
-      <p aria-live="polite" className="text-base font-medium">
-        {scanner.lastResult && `Lido: ${scanner.lastResult.value}`}
-      </p>
+      {problem && <ScannerProblem problem={problem} onRetry={scanner.retry} />}
+      <ReadLine
+        last={scanner.lastResult}
+        hint={problem ? null : aimHint(formats)}
+      />
     </div>
+  )
+}
+
+/** One line under the camera: where to aim, then the last code read. */
+function ReadLine(props: { last: ScanResult | null; hint: string | null }) {
+  return (
+    <p
+      aria-live="polite"
+      className="shrink-0 truncate text-base text-muted-foreground empty:hidden"
+    >
+      {props.last ? (
+        <span className="font-medium text-foreground tabular-nums">
+          {`Lido: ${readCodeText(props.last)}`}
+        </span>
+      ) : (
+        props.hint
+      )}
+    </p>
   )
 }
 
@@ -194,18 +226,5 @@ function TorchToggle({ torch }: { torch: Torch }) {
     >
       <HugeiconsIcon icon={FlashlightIcon} />
     </Button>
-  )
-}
-
-// A frame to aim with; it lights up on a read (with the "Lido" text, so
-// color is never the only signal).
-function Viewfinder({ read }: { read: boolean }) {
-  return (
-    <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-8">
-      <div
-        data-read={read || undefined}
-        className="aspect-[3/2] w-full max-w-80 rounded-2xl border-4 border-primary-foreground/80 transition-colors duration-200 data-read:border-primary motion-reduce:transition-none"
-      />
-    </div>
   )
 }

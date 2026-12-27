@@ -40,6 +40,7 @@ export function ScanOnce({ open, title, onClose, onCode }: ScanOnceProps) {
       open={open}
       title={title}
       formats={PRODUCT_BARCODE_FORMATS}
+      once
       onClose={onClose}
       onDetected={({ value }) => {
         if (taken.current) return
