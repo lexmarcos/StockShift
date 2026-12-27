@@ -1,7 +1,8 @@
-//! What a customer pays settles their open installments, oldest first.
-//! Mirrors migration 0024: the database allocates (`sales_allocate`, called
-//! by the payment trigger under the customer's lock with the installments
-//! in [`DueOrder`]); this is the same rule, pure, for tests and previews.
+//! What a customer pays settles their old debts, then their open
+//! installments, oldest first. Mirrors migrations 0024 and 0036: the
+//! database allocates (`sales_allocate`, called by the payment trigger under
+//! the customer's lock with the debts in [`SettlingOrder`]); this is the
+//! same rule, pure, for tests and previews.
 
 use kernel::Money;
 use time::{Date, OffsetDateTime};
@@ -21,10 +22,32 @@ pub struct DueOrder {
     pub number: u8,
 }
 
-/// Splits `amount` over what each installment still owes, in the order
+/// Which debt a payment settles first: every old debt (what was owed before
+/// the app), by the day its balance was true, then by id; then the
+/// installments in [`DueOrder`]. The variants' order is the rule.
+///
+/// ```
+/// use sales_domain::{DueOrder, SettlingOrder};
+/// use time::{Date, OffsetDateTime};
+/// let installment = SettlingOrder::Installment(DueOrder {
+///     due_on: Date::MIN, sold_at: OffsetDateTime::UNIX_EPOCH, sale: 0, number: 1,
+/// });
+/// assert!(SettlingOrder::OldDebt { as_of: Date::MAX, debt: u128::MAX } < installment);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SettlingOrder {
+    /// `debt` is its id, like [`DueOrder::sale`].
+    OldDebt {
+        as_of: Date,
+        debt: u128,
+    },
+    Installment(DueOrder),
+}
+
+/// Splits `amount` over what each debt still owes, in the order
 /// given (oldest first): each gets all it owes until the money runs out,
 /// the last one touched may get part. More than the total owed is refused,
-/// naming both. The result has one share per installment, zeros included.
+/// naming both. The result has one share per debt, zeros included.
 ///
 /// ```
 /// use kernel::Money;

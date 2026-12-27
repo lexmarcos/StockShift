@@ -1,6 +1,6 @@
 //! Use cases. Writes take a permission proof (`sales.create`, `sales.cancel`;
 //! recording what a customer pays towards fiado, card charges and payment
-//! links are `sales.create`); reads
+//! links are `sales.create`; recording or voiding an old debt `sales.cancel`); reads
 //! (sales, customers, accounts, the late list) take `sales.create` or
 //! `sales.cancel`; reports take `reports.view`. Store scope is never checked
 //! here: the database's store policy limits every statement to the caller's
@@ -21,6 +21,8 @@ pub(crate) mod fiado_read;
 pub(crate) mod fiado_report;
 pub(crate) mod fiado_views;
 pub(crate) mod month_report;
+pub(crate) mod old_debt_views;
+pub(crate) mod old_debts;
 pub(crate) mod payment_link_decisions;
 pub(crate) mod payment_link_read;
 pub(crate) mod payment_link_views;

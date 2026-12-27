@@ -4,6 +4,7 @@
 mod charges;
 mod customers;
 mod fiado;
+mod old_debts;
 mod payment_links;
 mod reports;
 mod sales;
@@ -11,6 +12,7 @@ mod sales;
 pub use charges::{CardChargeRequest, CardChargeReturnRequest};
 pub use customers::{CreateCustomerRequest, UpdateCustomerRequest};
 pub use fiado::CustomerPaymentRequest;
+pub use old_debts::{OldDebtLineRequest, OldDebtRequest, VoidOldDebtRequest};
 pub use payment_links::{ConfirmPaymentLinkRequest, CreatePaymentLinkRequest};
 pub use sales::{
     CancelSaleRequest, CreateSaleRequest, DiscountRequest, InstallmentsRequest, MoneyRowRequest,
@@ -49,6 +51,8 @@ where
         .routes(routes!(fiado::customer_account))
         .routes(routes!(fiado::receive_payment))
         .routes(routes!(fiado::late_receivables))
+        .routes(routes!(old_debts::record_old_debt))
+        .routes(routes!(old_debts::void_old_debt))
         .routes(routes!(
             charges::create_card_charge,
             charges::list_card_charges

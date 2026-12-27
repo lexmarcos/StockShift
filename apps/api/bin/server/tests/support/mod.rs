@@ -33,6 +33,8 @@ pub mod links;
 pub mod logs;
 /// Transfers and counts through the API; one operator per store.
 pub mod moves;
+/// Old debts: what a customer owed on a paper card, recorded and voided.
+pub mod old_debts;
 /// Photo uploads and a named in-memory photo storage fake.
 pub mod photos;
 /// Reports through the API, and products and stock with chosen numbers.

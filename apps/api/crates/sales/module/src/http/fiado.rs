@@ -35,7 +35,7 @@ pub struct CustomerPaymentRequest {
     pub note: Option<String>,
     /// The day it was received, when typing it in late: up to 60 days back,
     /// never in the future (America/Fortaleza). Absent = today. It settles
-    /// only sales made until then.
+    /// only sales made until then, and old debts whose `as_of` is until then.
     #[schema(format = Date, example = "2026-12-20")]
     pub received_on: Option<String>,
 }
@@ -47,9 +47,9 @@ pub struct LateQuery {
     pub cursor: Option<String>,
 }
 
-/// The customer's fiado in the caller's stores: balance, what is late,
-/// every installment with its state, and the payments with what they
-/// settled.
+/// The customer's fiado in the caller's stores: balance, what is late, what
+/// they owed before the app, every installment with its state, and the
+/// payments with what they settled.
 #[utoipa::path(get, path = "/customers/{id}/account", tag = "sales", params(("id" = Uuid, Path)),
     responses(
         (status = 200, body = CustomerAccount),
@@ -64,9 +64,10 @@ pub async fn customer_account(
     Ok(Json(accounts::show_account(&deps, &proof, id).await?))
 }
 
-/// Records what the customer paid. It settles their open installments in
-/// the caller's stores, oldest due date first (then the older sale, then
-/// the installment number), the last one partially when short.
+/// Records what the customer paid. It settles, in the caller's stores, their
+/// old debts first (the older `as_of`, then the id), then their open
+/// installments, oldest due date first (then the older sale, then the
+/// installment number), the last one partially when short.
 #[utoipa::path(post, path = "/customers/{id}/payments", tag = "sales",
     params(("id" = Uuid, Path)), request_body = CustomerPaymentRequest,
     responses(
@@ -100,8 +101,8 @@ pub async fn receive_payment(
     )
 }
 
-/// Customers with installments past due in the caller's stores, the
-/// longest overdue first, 30 per page.
+/// Customers with installments or old debts past due in the caller's stores,
+/// the longest overdue first, 30 per page.
 #[utoipa::path(get, path = "/receivables/late", tag = "sales", params(LateQuery),
     responses(
         (status = 200, body = LatePage),

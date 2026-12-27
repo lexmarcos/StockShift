@@ -8,6 +8,7 @@ pub(crate) mod customer_payments;
 pub(crate) mod customers;
 pub(crate) mod fiado;
 pub(crate) mod infinitepay;
+pub(crate) mod old_debts;
 pub(crate) mod payment_link_reads;
 pub(crate) mod payment_links;
 pub(crate) mod report_reads;

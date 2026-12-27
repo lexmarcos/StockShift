@@ -1,6 +1,6 @@
-//! Reading fiado: a customer's account (balance, installments with their
-//! state, payments with what they settled) and the customers with
-//! installments past due. Limited to the caller's stores by the store
+//! Reading fiado: a customer's account (balance, old debts and installments
+//! with their state, payments with what they settled) and the customers with
+//! something past due. Limited to the caller's stores by the store
 //! policy; "today" and "late" are judged on the API clock's date in
 //! America/Fortaleza.
 
@@ -13,14 +13,16 @@ use uuid::Uuid;
 use super::customer_views::CustomerRef;
 use super::customers::load_customer;
 use super::error::Sales;
-use super::fiado_read::{installment_view, owed_on};
+use super::fiado_read::{Standing, installment_view};
 use super::fiado_views::{
     AccountInstallment, CustomerAccount, InstallmentState, LateCustomer, LatePage,
 };
+use super::old_debts::old_debt_views;
 use super::receiving::payment_views;
 use super::{PAGE_SIZE, ReadProof, SalesDeps, begin};
 use crate::infra::customer_payments as payments;
 use crate::infra::fiado::{self, InstallmentRow, LateFilter, LateRow};
+use crate::infra::old_debts::{self, OldDebtRow};
 
 pub(crate) async fn show_account(
     deps: &SalesDeps,
@@ -31,16 +33,22 @@ pub(crate) async fn show_account(
     let found = load_customer(&mut tx, customer).await?;
     let today = inventory::local_date(tx.conn(), deps.clock.now()).await?;
     let rows = fiado::of_customer(tx.conn(), customer).await?;
+    let debts = old_debts::old_debts(tx.conn(), customer, true).await?;
+    let standings: Vec<Standing> = debts
+        .iter()
+        .map(OldDebtRow::standing)
+        .chain(rows.iter().map(InstallmentRow::standing))
+        .collect();
+    let old_debts = old_debt_views(&mut tx, debts, today).await?;
     let received = payments::payments(tx.conn(), customer, true).await?;
     let received = payment_views(&mut tx, received).await?;
     tx.commit().await?;
-    let installments: Vec<AccountInstallment> =
-        rows.iter().map(|row| account_line(row, today)).collect();
     Ok(CustomerAccount {
         customer: found,
-        balance_cents: rows.iter().map(owed_on).sum(),
-        late_cents: late_cents(&rows, &installments),
-        installments,
+        balance_cents: standings.iter().map(|debt| debt.owed()).sum(),
+        late_cents: late_cents(&standings, today),
+        old_debts,
+        installments: rows.iter().map(|row| account_line(row, today)).collect(),
         payments: received,
     })
 }
@@ -59,16 +67,16 @@ fn account_line(row: &InstallmentRow, today: Date) -> AccountInstallment {
     }
 }
 
-/// What is owed on the installments that are late.
-fn late_cents(rows: &[InstallmentRow], lines: &[AccountInstallment]) -> i64 {
-    rows.iter()
-        .zip(lines)
-        .filter(|(_, line)| line.installment.state == InstallmentState::Late)
-        .map(|(row, _)| owed_on(row))
+/// What is owed on the debts that are late.
+fn late_cents(debts: &[Standing], today: Date) -> i64 {
+    debts
+        .iter()
+        .filter(|debt| debt.state(today) == InstallmentState::Late)
+        .map(|debt| debt.owed())
         .sum()
 }
 
-/// One page of customers with installments past due, longest overdue first.
+/// One page of customers with something past due, longest overdue first.
 pub(crate) async fn list_late(
     deps: &SalesDeps,
     proof: &ReadProof,
@@ -101,6 +109,7 @@ fn late_view(row: LateRow, today: Date) -> LateCustomer {
         balance_cents: row.balance_cents,
         late_cents: row.late_cents,
         late_installments: row.late_installments,
+        late_old_debts: row.late_old_debts,
         oldest_due_on: row.oldest_due_on,
         days_late: days_late(row.oldest_due_on, today),
     }

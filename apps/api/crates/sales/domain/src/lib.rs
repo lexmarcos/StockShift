@@ -1,10 +1,10 @@
 //! Sales rules with no I/O: money arithmetic of a sale (subtotal, discount,
 //! total, payments, refunds, profit), payment methods, the sale status,
 //! what a valid customer is, fiado (installment plans, late days, how a
-//! customer's payment settles their installments), the day a late record
-//! happened, card charges made in InfinitePay's app and its payment links;
+//! customer's payment settles their debts), what they owed on paper before
+//! the app, the day a late record happened, card charges made in InfinitePay's app and its payment links;
 //! and the reports' months and what is running low. Each rule is at least
-//! as strict as the matching table CHECK or trigger (migrations 0020–0033);
+//! as strict as the matching table CHECK or trigger (migrations 0020–0036);
 //! tests in the sales module run these values through the database.
 
 mod allocation;
@@ -15,13 +15,14 @@ mod charge_return;
 mod customer;
 mod installments;
 mod money;
+mod old_debt;
 mod payment;
 mod payment_link;
 mod report_month;
 mod restock;
 mod status;
 
-pub use allocation::{DueOrder, allocate};
+pub use allocation::{DueOrder, SettlingOrder, allocate};
 pub use business_date::{BusinessDate, MAX_DAYS_BACK};
 pub use card_charge::{
     ChargeChangeRefused, ChargeStatus, ChargeTerms, MAX_CHARGE_INSTALLMENTS, MIN_CHARGE_CENTS,
@@ -35,6 +36,10 @@ pub use installments::{
     months_after, plan,
 };
 pub use money::{Discount, MAX_PERCENT_BASIS_POINTS, PercentBasisPoints, SaleTotals, profit_cents};
+pub use old_debt::{
+    MAX_DUE_YEARS, MAX_OLD_DEBT_LINES, OldDebt, OldDebtError, OldDebtLine, OldDebtLineKind,
+    RawOldDebt, RawOldDebtLine,
+};
 pub use payment::{
     MAX_PAYMENTS, Payment, PaymentMethod, RawPayment, check_fiado, fiado_of, parse_payments,
     parse_received, parse_refunds, settle_payments, settle_refunds,
@@ -56,6 +61,8 @@ use uuid::Uuid;
 pub enum SalesRuleError {
     #[error(transparent)]
     Text(#[from] CatalogRuleError),
+    #[error(transparent)]
+    OldDebt(#[from] OldDebtError),
     #[error(
         "phone {0:?} is invalid: expected a Brazilian number, area code + 8 digits (landline \
          starting 2-5) or 9 digits (mobile starting with 9), optionally with +55"

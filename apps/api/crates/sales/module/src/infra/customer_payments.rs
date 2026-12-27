@@ -43,7 +43,7 @@ pub(crate) struct PaymentHeader<'a> {
 }
 
 /// Inserts the payment unless its key is taken (then `false`); the
-/// database settles installments with it in the same statement.
+/// database settles what they owe with it in the same statement.
 pub(crate) async fn insert(
     conn: &mut PgConnection,
     tenant: TenantId,

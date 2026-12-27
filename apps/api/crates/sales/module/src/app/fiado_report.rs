@@ -13,7 +13,8 @@ use super::report_views::{FiadoCustomer, FiadoReport};
 use super::{PAGE_SIZE, ReportProof, SalesDeps, begin_report};
 use crate::infra::fiado::{self, OwingRow};
 
-/// Late before not late, then the oldest late date or the next one, then id.
+/// Late before not late, then the oldest late date or the next one (none at
+/// all comes last), then id.
 type OwingKey = (bool, Option<Date>, Uuid);
 
 pub(crate) async fn fiado_report(
@@ -48,7 +49,8 @@ pub(crate) async fn fiado_report(
 }
 
 fn owing_key(row: &OwingRow) -> OwingKey {
-    let due = row.oldest_due_on.or(row.next_due_on);
+    // Only an old debt without a deadline has neither: after every date.
+    let due = row.oldest_due_on.or(row.next_due_on).or(Some(Date::MAX));
     (row.oldest_due_on.is_none(), due, row.customer_id)
 }
 
@@ -62,6 +64,7 @@ fn customer(row: OwingRow, today: Date) -> FiadoCustomer {
         balance_cents: row.balance_cents,
         late_cents: row.late_cents,
         late_installments: row.late_installments,
+        late_old_debts: row.late_old_debts,
         oldest_due_on: row.oldest_due_on,
         days_late: row.oldest_due_on.map_or(0, |due| days_late(due, today)),
         next_due_on: row.next_due_on,

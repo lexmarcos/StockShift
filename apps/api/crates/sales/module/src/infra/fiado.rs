@@ -1,5 +1,6 @@
 //! Reading installments (migration 0024): of one sale, or of one customer
-//! over the caller's stores, with what customer payments settled of each.
+//! over the caller's stores, with what customer payments settled of each;
+//! and what each customer owes in all, old debts (0036) included.
 //! "Today" is a parameter: `inventory::local_date` of the API clock's instant.
 
 use kernel::DatePeriod;
@@ -68,24 +69,34 @@ pub(crate) fn due_soon(today: Date) -> DatePeriod {
     DatePeriod::starting_on(today, 7)
 }
 
-/// What each customer still owes in the caller's stores, voided and paid
-/// installments out; $1 = today, $2 = the last day of what is due soon, $3 =
+/// What each customer still owes in the caller's stores, on installments and
+/// old debts, voided and paid ones out. An old debt without a due date is
+/// owed, never late nor due soon. $1 = today, $2 = the last day of what is due soon, $3 =
 /// only this store. The one definition of owed and late behind the late list
 /// and the fiado report.
 const OWING: &str = "
     WITH open AS (
-      SELECT i.customer_id, i.due_on,
+      SELECT i.customer_id, i.due_on, false AS old_debt,
              i.amount_cents - coalesce((SELECT sum(a.amount_cents)
                                         FROM customer_payment_allocations a
                                         WHERE a.tenant_id = i.tenant_id
                                           AND a.payment_id = i.payment_id
                                           AND a.number = i.number), 0)::bigint AS owed
       FROM sale_installments i
-      WHERE i.voided_at IS NULL AND ($3::uuid IS NULL OR i.store_id = $3)),
+      WHERE i.voided_at IS NULL AND ($3::uuid IS NULL OR i.store_id = $3)
+      UNION ALL
+      SELECT d.customer_id, d.due_on, true,
+             d.amount_cents - coalesce((SELECT sum(a.amount_cents)
+                                        FROM old_debt_allocations a
+                                        WHERE a.tenant_id = d.tenant_id
+                                          AND a.old_debt_id = d.id), 0)::bigint
+      FROM old_debts d
+      WHERE d.voided_at IS NULL AND ($3::uuid IS NULL OR d.store_id = $3)),
     owing AS (
       SELECT customer_id, sum(owed)::bigint AS balance_cents,
              coalesce(sum(owed) FILTER (WHERE due_on < $1), 0)::bigint AS late_cents,
-             count(*) FILTER (WHERE due_on < $1) AS late_installments,
+             count(*) FILTER (WHERE due_on < $1 AND NOT old_debt) AS late_installments,
+             count(*) FILTER (WHERE due_on < $1 AND old_debt) AS late_old_debts,
              min(due_on) FILTER (WHERE due_on < $1) AS oldest_due_on,
              coalesce(sum(owed) FILTER (WHERE due_on BETWEEN $1 AND $2), 0)::bigint
                AS due_soon_cents,
@@ -100,6 +111,7 @@ pub(crate) struct LateRow {
     pub balance_cents: i64,
     pub late_cents: i64,
     pub late_installments: i64,
+    pub late_old_debts: i64,
     pub oldest_due_on: Date,
 }
 
@@ -110,16 +122,16 @@ pub(crate) struct LateFilter {
     pub limit: i64,
 }
 
-/// Customers with installments past due in the caller's stores, the
-/// longest overdue first (keyset on the oldest unpaid due date, then id).
+/// Customers with something past due in the caller's stores, the longest
+/// overdue first (keyset on the oldest unpaid due date, then id).
 pub(crate) async fn late(conn: &mut PgConnection, filter: &LateFilter) -> Sales<Vec<LateRow>> {
     let (after_due, after_id) = filter.after.unzip();
     let sql = format!(
         "{OWING}
          SELECT o.customer_id, c.name, c.phone, o.balance_cents, o.late_cents,
-                o.late_installments, o.oldest_due_on
+                o.late_installments, o.late_old_debts, o.oldest_due_on
          FROM owing o JOIN customers c ON c.id = o.customer_id
-         WHERE o.late_installments > 0
+         WHERE o.oldest_due_on IS NOT NULL
            AND ($4::date IS NULL OR (o.oldest_due_on, o.customer_id) > ($4, $5::uuid))
          ORDER BY o.oldest_due_on, o.customer_id LIMIT $6"
     );
@@ -143,6 +155,7 @@ pub(crate) struct OwingRow {
     pub balance_cents: i64,
     pub late_cents: i64,
     pub late_installments: i64,
+    pub late_old_debts: i64,
     /// The oldest unpaid date already past.
     pub oldest_due_on: Option<Date>,
     /// Due in the days of [`due_soon`].

@@ -210,6 +210,7 @@ async fn late_is_judged_on_the_clocks_date_in_fortaleza(pool: PgPool) {
         listed["items"],
         json!([{ "customer": { "id": maria, "name": "Maria" }, "phone": null,
                  "balance_cents": 10000, "late_cents": 5000, "late_installments": 1,
+                 "late_old_debts": 0,
                  "oldest_due_on": "2026-12-20", "days_late": 1 }])
     );
     let mine = expect(

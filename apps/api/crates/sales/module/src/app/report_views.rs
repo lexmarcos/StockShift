@@ -173,16 +173,21 @@ pub struct FiadoCustomer {
     pub phone: Option<String>,
     /// Everything still owed, late or not.
     pub balance_cents: i64,
-    /// Still owed on installments past due.
+    /// Still owed past due, on installments and old debts.
     pub late_cents: i64,
     pub late_installments: i64,
+    /// Old debts past their deadline, not counted in `late_installments`.
+    /// Always sent; optional so older clients' types still match.
+    #[schema(required = false)]
+    pub late_old_debts: i64,
     /// The oldest unpaid date already past; `null` when nothing is late.
     #[serde(serialize_with = "kernel::calendar_date::serialize_option")]
     #[schema(value_type = Option<String>, format = Date, example = "2026-11-10")]
     pub oldest_due_on: Option<Date>,
     /// Days since that date; 0 when nothing is late.
     pub days_late: i64,
-    /// The first unpaid date from today on; `null` when all of it is late.
+    /// The first unpaid date from today on; `null` when all of it is late, or
+    /// what isn't is an old debt without a deadline.
     #[serde(serialize_with = "kernel::calendar_date::serialize_option")]
     #[schema(value_type = Option<String>, format = Date, example = "2027-01-10")]
     pub next_due_on: Option<Date>,

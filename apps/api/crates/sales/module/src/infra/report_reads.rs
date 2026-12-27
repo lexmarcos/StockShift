@@ -72,7 +72,8 @@ pub(crate) struct ReceivedRow {
 /// - `sale_payments` but fiado: paid with the sale, on its day. Kept when
 ///   the sale is cancelled later: it did come in. The fiado row is a
 ///   promise, not money;
-/// - `customer_payments`: what customers paid towards fiado, on the day they
+/// - `customer_payments`: what customers paid towards fiado, old debts from
+///   before the app (0036) included, on the day they
 ///   did, whole and once (its allocations only say what it settled);
 /// - `sale_refunds`: what a cancellation gave back, on its day. They sum to
 ///   exactly what the sale's rows above received (`sales_received_cents`).

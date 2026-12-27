@@ -1,6 +1,6 @@
 //! The sales error type and its mapping to HTTP.
 //!
-//! Rules live in the database (migrations 0020–0027) and come back as
+//! Rules live in the database (migrations 0020–0036) and come back as
 //! SQLSTATEs or constraint names; they are mapped here. `sales-domain` gives
 //! field-level 422s on input before anything is written.
 
@@ -15,11 +15,13 @@ use sales_domain::SalesRuleError;
 
 use super::charge_returns::CHARGE_RETURN_WINDOW;
 
-/// Sale already cancelled, refund without cancellation, a line not sold.
+/// Sale already cancelled, refund without cancellation, a line not sold; an
+/// old debt already voided or partly settled.
 const SALE_STATE: &str = "SSSAL";
-/// A sale that doesn't add up (lines, subtotal, payments, refunds).
+/// A sale that doesn't add up (lines, subtotal, payments, refunds), or an
+/// old debt.
 const SALE_SUMS: &str = "SSSUM";
-/// Selling to an archived customer.
+/// Selling to an archived customer, or recording what they owed.
 const CUSTOMER_ARCHIVED: &str = "SSCUS";
 /// A unit change the unit guard refused (inventory's code).
 const UNIT_TRANSITION: &str = "SSUNT";
@@ -40,6 +42,8 @@ const CHARGE_KEY: &str = "sale_payments_charge_key";
 const ONE_FIADO_KEY: &str = "sale_payments_one_fiado_key";
 const UNIQUE_VIOLATION: &str = "23505";
 const PHONE_KEY: &str = "customers_phone_key";
+/// A second live old debt of one customer in one store.
+const LIVE_OLD_DEBT_KEY: &str = "old_debts_one_live_key";
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum SalesError {
@@ -54,6 +58,8 @@ pub(crate) enum SalesError {
     Invalid(String),
     #[error("phone {0} already belongs to another customer; search by it to find them")]
     PhoneTaken(String),
+    #[error("customer {0} already has an old debt in this store; void it to record another")]
+    OldDebtTaken(uuid::Uuid),
     /// SSSAL / SSCUS / SSUNT / SSCHG / SSLNK / a stock change refused: the RAISE names the row.
     #[error("{0}")]
     StateConflict(String),
@@ -88,14 +94,26 @@ impl SalesError {
 
     /// A unique violation on the customer's phone becomes a 409 naming it.
     pub(crate) fn phone_taken(error: sqlx::Error, phone: Option<&str>) -> Self {
-        let taken = error.as_database_error().is_some_and(|db| {
-            db.code().as_deref() == Some(UNIQUE_VIOLATION) && db.constraint() == Some(PHONE_KEY)
-        });
         match phone {
-            Some(phone) if taken => Self::PhoneTaken(phone.to_owned()),
+            Some(phone) if violates(&error, PHONE_KEY) => Self::PhoneTaken(phone.to_owned()),
             _ => error.into(),
         }
     }
+
+    /// A second live old debt in the store becomes a 409 naming the customer.
+    pub(crate) fn old_debt_taken(error: sqlx::Error, customer: uuid::Uuid) -> Self {
+        if violates(&error, LIVE_OLD_DEBT_KEY) {
+            return Self::OldDebtTaken(customer);
+        }
+        error.into()
+    }
+}
+
+/// Whether `error` is a duplicate in the unique index `key`.
+fn violates(error: &sqlx::Error, key: &str) -> bool {
+    error.as_database_error().is_some_and(|db| {
+        db.code().as_deref() == Some(UNIQUE_VIOLATION) && db.constraint() == Some(key)
+    })
 }
 
 /// Every database error goes through here, including the one `commit`
@@ -172,6 +190,7 @@ impl From<SalesError> for AppError {
                 Self::Validation(error.to_string())
             }
             SalesError::PhoneTaken(_)
+            | SalesError::OldDebtTaken(_)
             | SalesError::StateConflict(_)
             | SalesError::Unavailable { .. }
             | SalesError::ChargeUnavailable { .. }

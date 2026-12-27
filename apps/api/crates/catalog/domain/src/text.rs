@@ -14,6 +14,8 @@ pub const MAX_DESCRIPTION_CHARS: usize = 2000;
 const MAX_SEARCH_CHARS: usize = 120;
 /// Notes on other modules' documents (stock entries, write-offs).
 pub const MAX_NOTE_CHARS: usize = 500;
+/// What one line of another module's document says (an old debt's).
+pub const MAX_LINE_NOTE_CHARS: usize = 200;
 
 /// Trimmed, non-empty, at most `max` characters, no control characters
 /// (line breaks too unless `multiline`).
@@ -61,6 +63,7 @@ fn too_long(max: usize) -> &'static str {
         MAX_NAME_CHARS => "longer than 60 characters",
         MAX_DESCRIPTION_CHARS => "longer than 2000 characters",
         MAX_NOTE_CHARS => "longer than 500 characters",
+        MAX_LINE_NOTE_CHARS => "longer than 200 characters",
         _ => "too long",
     }
 }

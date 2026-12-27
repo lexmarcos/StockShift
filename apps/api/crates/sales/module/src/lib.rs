@@ -1,6 +1,7 @@
 //! Sales: customers, sales of units in stock in one store (lines with the
 //! price and cost at sale time, discount, payments) and their cancellation
-//! (units back in stock, money refunded); charging by an InfinitePay link. Units change only through
+//! (units back in stock, money refunded); fiado, and what customers owed
+//! before the app; charging by an InfinitePay link. Units change only through
 //! `inventory`'s lib.rs, inside the sale's transaction.
 
 mod app;

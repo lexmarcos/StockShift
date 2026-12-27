@@ -680,9 +680,9 @@ export interface paths {
       cookie?: never
     }
     /**
-     * The customer's fiado in the caller's stores: balance, what is late,
-     *     every installment with its state, and the payments with what they
-     *     settled.
+     * The customer's fiado in the caller's stores: balance, what is late, what
+     *     they owed before the app, every installment with its state, and the
+     *     payments with what they settled.
      */
     get: operations["customer_account"]
     put?: never
@@ -710,6 +710,46 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/customers/{id}/old-debts": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Records what the customer already owed on a paper card. Nothing is sold;
+     *     their next payments settle it before any installment.
+     */
+    post: operations["record_old_debt"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/customers/{id}/old-debts/{old_debt_id}/void": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Voids an old debt typed in by mistake, while no payment settled any of
+     *     it. It stays in the account, `voided`; another can then be recorded.
+     */
+    post: operations["void_old_debt"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/customers/{id}/payments": {
     parameters: {
       query?: never
@@ -720,9 +760,10 @@ export interface paths {
     get?: never
     put?: never
     /**
-     * Records what the customer paid. It settles their open installments in
-     *     the caller's stores, oldest due date first (then the older sale, then
-     *     the installment number), the last one partially when short.
+     * Records what the customer paid. It settles, in the caller's stores, their
+     *     old debts first (the older `as_of`, then the id), then their open
+     *     installments, oldest due date first (then the older sale, then the
+     *     installment number), the last one partially when short.
      */
     post: operations["receive_payment"]
     delete?: never
@@ -969,8 +1010,8 @@ export interface paths {
       cookie?: never
     }
     /**
-     * Customers with installments past due in the caller's stores, the
-     *     longest overdue first, 30 per page.
+     * Customers with installments or old debts past due in the caller's stores,
+     *     the longest overdue first, 30 per page.
      */
     get: operations["late_receivables"]
     put?: never
@@ -2259,7 +2300,7 @@ export interface components {
     CustomerAccount: {
       /**
        * Format: int64
-       * @description Still owed over every open or late installment.
+       * @description Still owed over every open or late installment and old debt.
        */
       balance_cents: number
       customer: components["schemas"]["Customer"]
@@ -2270,6 +2311,12 @@ export interface components {
        * @description The part of the balance already past due.
        */
       late_cents: number
+      /**
+       * @description What they owed before the app, voided ones too, in the order payments
+       *     settle them: `as_of`, then id, all before any installment. Always
+       *     sent; optional so older clients' types still match.
+       */
+      old_debts?: components["schemas"]["OldDebtView"][]
       /** @description The latest `received_on` first, then the last recorded. */
       payments: components["schemas"]["ReceivedPayment"][]
     }
@@ -2304,7 +2351,7 @@ export interface components {
        * Format: date
        * @description The day it was received, when typing it in late: up to 60 days back,
        *     never in the future (America/Fortaleza). Absent = today. It settles
-       *     only sales made until then.
+       *     only sales made until then, and old debts whose `as_of` is until then.
        * @example 2026-12-20
        */
       received_on?: string | null
@@ -2489,14 +2536,21 @@ export interface components {
       days_late: number
       /**
        * Format: int64
-       * @description Still owed on installments past due.
+       * @description Still owed past due, on installments and old debts.
        */
       late_cents: number
       /** Format: int64 */
       late_installments: number
       /**
+       * Format: int64
+       * @description Old debts past their deadline, not counted in `late_installments`.
+       *     Always sent; optional so older clients' types still match.
+       */
+      late_old_debts?: number
+      /**
        * Format: date
-       * @description The first unpaid date from today on; `null` when all of it is late.
+       * @description The first unpaid date from today on; `null` when all of it is late, or
+       *     what isn't is an old debt without a deadline.
        * @example 2027-01-10
        */
       next_due_on?: string | null
@@ -2565,7 +2619,7 @@ export interface components {
       status: string
     }
     /**
-     * @description Where an installment stands today (America/Fortaleza, the API's clock).
+     * @description Where an installment, or an old debt, stands today (America/Fortaleza, the API's clock).
      * @enum {string}
      */
     InstallmentState: "open" | "late" | "paid" | "voided"
@@ -2619,7 +2673,7 @@ export interface components {
       /** Format: uuid */
       variant_id: string
     }
-    /** @description A customer with installments past due. */
+    /** @description A customer with installments or old debts past due. */
     LateCustomer: {
       /**
        * Format: int64
@@ -2634,11 +2688,17 @@ export interface components {
       days_late: number
       /**
        * Format: int64
-       * @description Still owed on installments past due.
+       * @description Still owed past due, on installments and old debts.
        */
       late_cents: number
       /** Format: int64 */
       late_installments: number
+      /**
+       * Format: int64
+       * @description Old debts past their deadline, not counted in `late_installments`.
+       *     Always sent; optional so older clients' types still match.
+       */
+      late_old_debts?: number
       /**
        * Format: date
        * @description The oldest unpaid due date.
@@ -2848,6 +2908,158 @@ export interface components {
       net_content?: components["schemas"]["NetContent"] | null
       /** Format: int64 */
       sale_price_cents: number
+    }
+    /** @description How much of a customer payment went to an old debt. */
+    OldDebtAllocationView: {
+      /** Format: int64 */
+      amount_cents: number
+      /**
+       * Format: date
+       * @description The day the old debt's balance was true.
+       * @example 2026-12-20
+       */
+      as_of: string
+      /** Format: uuid */
+      old_debt_id: string
+    }
+    /**
+     * @description What a line of the card says happened.
+     * @enum {string}
+     */
+    OldDebtLineKindView: "purchase" | "payment"
+    /** @description One line of the paper card. */
+    OldDebtLineRequest: {
+      /**
+       * Format: int64
+       * @description > 0; the kind says whether the debt grew or shrank.
+       */
+      amount_cents: number
+      /** @description One line, up to 200 characters. */
+      description?: string | null
+      /**
+       * Format: date
+       * @description From 2000-01-01 to `as_of`; absent when the card doesn't say.
+       * @example 2026-03-10
+       */
+      happened_on?: string | null
+      /** @description purchase or payment. */
+      kind: components["schemas"]["OldDebtLineKindView"]
+    }
+    /** @description One line of the paper card. */
+    OldDebtLineView: {
+      /** Format: int64 */
+      amount_cents: number
+      description?: string | null
+      /**
+       * Format: date
+       * @description `null` when the card doesn't say.
+       * @example 2026-03-10
+       */
+      happened_on?: string | null
+      kind: components["schemas"]["OldDebtLineKindView"]
+    }
+    OldDebtRequest: {
+      /**
+       * Format: int64
+       * @description > 0: the balance on `as_of`. Must be opening + purchases - payments.
+       */
+      amount_cents: number
+      /**
+       * Format: date
+       * @description The day the balance is true: from 2000-01-01 to today
+       *     (America/Fortaleza).
+       * @example 2026-12-20
+       */
+      as_of: string
+      /**
+       * Format: date
+       * @description The agreed deadline, from 2000-01-01 (it may be past) to 5 years from
+       *     today; absent = none, never late.
+       * @example 2027-01-31
+       */
+      due_on?: string | null
+      /**
+       * Format: uuid
+       * @description A fresh UUID per card, reused on retries: the same key again returns
+       *     the same old debt (200), never a second one.
+       */
+      idempotency_key: string
+      /** @description The card's history, in its order: 0..300 lines. */
+      lines: components["schemas"]["OldDebtLineRequest"][]
+      note?: string | null
+      /**
+       * Format: int64
+       * @description >= 0: owed before the card's first line.
+       */
+      opening_cents: number
+      /**
+       * Format: uuid
+       * @description The store it is owed in (one the caller accesses).
+       */
+      store_id: string
+    }
+    /** @description What a customer already owed on a paper card before the app. */
+    OldDebtView: {
+      /**
+       * Format: int64
+       * @description The balance on `as_of`: opening + purchases - payments.
+       */
+      amount_cents: number
+      /**
+       * Format: date
+       * @description The day the balance was true. A payment received before it doesn't
+       *     settle this debt.
+       * @example 2026-12-20
+       */
+      as_of: string
+      /** Format: uuid */
+      customer_id: string
+      /**
+       * Format: int64
+       * @description Days past the deadline while late; 0 otherwise.
+       */
+      days_late: number
+      /**
+       * Format: date
+       * @description The agreed deadline; `null` = none: never late.
+       * @example 2027-01-31
+       */
+      due_on?: string | null
+      /** Format: uuid */
+      id: string
+      /** @description In the card's order. */
+      lines: components["schemas"]["OldDebtLineView"][]
+      note?: string | null
+      /**
+       * Format: int64
+       * @description Still owed (0 once voided).
+       */
+      open_cents: number
+      /**
+       * Format: int64
+       * @description Owed before the card's first line.
+       */
+      opening_cents: number
+      /**
+       * Format: int64
+       * @description What customer payments settled of it since.
+       */
+      paid_cents: number
+      /** Format: date-time */
+      recorded_at: string
+      recorded_by: components["schemas"]["UserRef"]
+      /** @description `voided` = it was a typing mistake. */
+      state: components["schemas"]["InstallmentState"]
+      /** @description The store it is owed in. */
+      store: components["schemas"]["StoreRef"]
+      voided?: components["schemas"]["OldDebtVoid"] | null
+    }
+    /** @description Who voided an old debt, when and why. */
+    OldDebtVoid: {
+      reason?: string | null
+      /** Format: date-time */
+      voided_at: string
+      voided_by: components["schemas"]["UserRef"]
     }
     OverviewItem: {
       /** Format: int64 */
@@ -3236,7 +3448,7 @@ export interface components {
        */
       total_cents: number
     }
-    /** @description A payment a customer made towards their fiado, and what it settled. */
+    /** @description A payment a customer made towards what they owe, and what it settled. */
     ReceivedPayment: {
       /**
        * @description Oldest due date first; those in stores the reader can't access are
@@ -3257,6 +3469,12 @@ export interface components {
       id: string
       method: components["schemas"]["PaymentMethodView"]
       note?: string | null
+      /**
+       * @description What it settled of old debts, before any installment; those in stores
+       *     the reader can't access are left out. Always sent; optional so older
+       *     clients' types still match.
+       */
+      old_debt_allocations?: components["schemas"]["OldDebtAllocationView"][]
       /**
        * Format: date-time
        * @description When it was recorded.
@@ -3871,6 +4089,9 @@ export interface components {
        */
       stores: components["schemas"]["StoreStock"][]
       variant: components["schemas"]["VariantRef"]
+    }
+    VoidOldDebtRequest: {
+      reason?: string | null
     }
     WriteOff: {
       /** Format: uuid */
@@ -6461,6 +6682,154 @@ export interface operations {
         }
       }
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  record_old_debt: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OldDebtRequest"]
+      }
+    }
+    responses: {
+      /** @description This idempotency key's old debt, recorded before, as it is now */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["OldDebtView"]
+        }
+      }
+      /** @description Recorded */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["OldDebtView"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.cancel */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Unknown customer, or a store the caller can't access */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description The customer already has a live old debt in this store or is archived, or the key belongs to another old debt (another customer's, or one the caller can't see) */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Bad input, a date out of range, or a balance that isn't opening + purchases - payments (names both) */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  void_old_debt: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+        old_debt_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["VoidOldDebtRequest"]
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["OldDebtView"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing sales.cancel */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Not an old debt of this customer in the caller's stores */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Already voided, or payments settled part of it */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      422: {
         headers: {
           [name: string]: unknown
         }
