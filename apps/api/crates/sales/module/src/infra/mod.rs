@@ -13,4 +13,5 @@ pub(crate) mod payment_link_reads;
 pub(crate) mod payment_links;
 pub(crate) mod report_reads;
 pub(crate) mod sale_reads;
+pub(crate) mod sale_requests;
 pub(crate) mod sales;

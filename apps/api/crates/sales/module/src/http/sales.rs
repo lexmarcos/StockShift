@@ -71,8 +71,9 @@ pub struct MoneyRowRequest {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateSaleRequest {
     pub store_id: Uuid,
-    /// A fresh UUID per sale, reused on retries: the same key again returns
-    /// the sale it made (200), never a second one.
+    /// A fresh UUID per sale, reused on retries: the same request again
+    /// returns the sale it made (200), never a second one; another request
+    /// with the key is refused (409), naming that sale.
     pub idempotency_key: Uuid,
     /// 1..200 codes, bare or `SS1:`-prefixed, each in stock in the store.
     pub unit_codes: Vec<String>,
@@ -166,11 +167,11 @@ pub async fn unit_for_sale(
 #[utoipa::path(post, path = "/sales", tag = "sales", request_body = CreateSaleRequest,
     responses(
         (status = 201, body = Sale, description = "Created"),
-        (status = 200, body = Sale, description = "This idempotency key's sale, made before"),
+        (status = 200, body = Sale, description = "This request's sale, made before (same idempotency key, same content), as it is now"),
         (status = 401, body = ProblemDetails),
         (status = 403, body = ProblemDetails, description = "Missing sales.create"),
         (status = 404, body = ProblemDetails, description = "Unknown store, unit, customer or card charge"),
-        (status = 409, body = ProblemDetails, description = "A unit can't be sold (already sold, written off, in another store, in transit, expired, reserved by a payment link), the customer is archived, a card charge isn't approved or already paid a sale, or the key belongs to a sale the caller can't see"),
+        (status = 409, body = ProblemDetails, description = "A unit can't be sold (already sold, written off, in another store, in transit, expired, reserved by a payment link), the customer is archived, a card charge isn't approved or already paid a sale, or the idempotency key was used by another request (the detail names the sale it made, if the caller can see it)"),
         (status = 422, body = ProblemDetails, description = "Bad input, a discount over the subtotal, payments not summing to the total, a card charge of another method or amount, a sold_on in the future or over 60 days back, or fiado without a customer, with bad installments or a first due date out of range")))]
 pub async fn create_sale(
     proof: CreateProof,

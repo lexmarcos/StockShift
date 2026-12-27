@@ -31,6 +31,7 @@ pub(crate) mod receiving;
 pub(crate) mod report_views;
 pub(crate) mod running_low;
 pub(crate) mod sale_read;
+pub(crate) mod sale_replay;
 pub(crate) mod sales_ranking;
 pub(crate) mod scan;
 pub(crate) mod selling;

@@ -11,6 +11,7 @@ use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::sale_requests::PaymentColumns;
 use crate::app::error::Sales;
 
 pub(crate) async fn by_key(conn: &mut PgConnection, key: Uuid) -> Sales<Option<Uuid>> {
@@ -103,20 +104,14 @@ pub(crate) async fn insert_payments(
     (sale, store): (Uuid, Uuid),
     rows: &[Payment],
 ) -> Sales<()> {
-    let (positions, methods, amounts) = money_columns(rows);
-    let counts: Vec<Option<i16>> = rows
-        .iter()
-        .map(|row| row.installments.map(|terms| i16::from(terms.count())))
-        .collect();
-    let firsts: Vec<Option<Date>> = rows
-        .iter()
-        .map(|row| row.installments.map(|terms| terms.first_due_on()))
-        .collect();
-    let charges: Vec<Option<Uuid>> = rows.iter().map(|row| row.charge).collect();
-    let cards: Vec<Option<i16>> = rows
-        .iter()
-        .map(|row| row.card_installments.map(|card| i16::from(card.count())))
-        .collect();
+    let rows: Vec<PaymentColumns> = rows.iter().map(PaymentColumns::of).collect();
+    let positions: Vec<i16> = (0i16..).take(rows.len()).collect();
+    let methods: Vec<&str> = rows.iter().map(|row| row.method.as_str()).collect();
+    let amounts: Vec<i64> = rows.iter().map(|row| row.amount_cents).collect();
+    let counts: Vec<Option<i16>> = rows.iter().map(|row| row.installment_count).collect();
+    let firsts: Vec<Option<Date>> = rows.iter().map(|row| row.first_due_on).collect();
+    let charges: Vec<Option<Uuid>> = rows.iter().map(|row| row.charge_id).collect();
+    let cards: Vec<Option<i16>> = rows.iter().map(|row| row.card_installments).collect();
     sqlx::query(
         "INSERT INTO sale_payments (id, tenant_id, sale_id, store_id, position, method, amount_cents,
                                     installment_count, first_due_on, charge_id,

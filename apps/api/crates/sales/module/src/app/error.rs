@@ -78,6 +78,12 @@ pub(crate) enum SalesError {
     CostsHidden,
     #[error("idempotency key {0} was already used by another request")]
     KeyReused(uuid::Uuid),
+    /// Another sale request took the key, and the caller can see its sale.
+    /// Starts like `KeyReused`, which web clients from before this say as
+    /// "nothing recorded, finish again" and send with a new key; the current
+    /// one reads the sale's id.
+    #[error("idempotency key {key} was already used by another request, which made sale {sale}")]
+    SaleKeyReused { key: uuid::Uuid, sale: uuid::Uuid },
     #[error(transparent)]
     Db(DbError),
 }
@@ -194,7 +200,8 @@ impl From<SalesError> for AppError {
             | SalesError::StateConflict(_)
             | SalesError::Unavailable { .. }
             | SalesError::ChargeUnavailable { .. }
-            | SalesError::KeyReused(_) => Self::Conflict(error.to_string()),
+            | SalesError::KeyReused(_)
+            | SalesError::SaleKeyReused { .. } => Self::Conflict(error.to_string()),
             SalesError::TooManyReturns => Self::TooManyRequests {
                 retry_after_secs: CHARGE_RETURN_WINDOW.as_secs(),
             },

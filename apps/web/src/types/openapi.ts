@@ -2214,8 +2214,9 @@ export interface components {
       discount?: components["schemas"]["DiscountRequest"] | null
       /**
        * Format: uuid
-       * @description A fresh UUID per sale, reused on retries: the same key again returns
-       *     the sale it made (200), never a second one.
+       * @description A fresh UUID per sale, reused on retries: the same request again
+       *     returns the sale it made (200), never a second one; another request
+       *     with the key is refused (409), naming that sale.
        */
       idempotency_key: string
       note?: string | null
@@ -8386,7 +8387,7 @@ export interface operations {
       }
     }
     responses: {
-      /** @description This idempotency key's sale, made before */
+      /** @description This request's sale, made before (same idempotency key, same content), as it is now */
       200: {
         headers: {
           [name: string]: unknown
@@ -8430,7 +8431,7 @@ export interface operations {
           "application/json": components["schemas"]["ProblemDetails"]
         }
       }
-      /** @description A unit can't be sold (already sold, written off, in another store, in transit, expired, reserved by a payment link), the customer is archived, a card charge isn't approved or already paid a sale, or the key belongs to a sale the caller can't see */
+      /** @description A unit can't be sold (already sold, written off, in another store, in transit, expired, reserved by a payment link), the customer is archived, a card charge isn't approved or already paid a sale, or the idempotency key was used by another request (the detail names the sale it made, if the caller can see it) */
       409: {
         headers: {
           [name: string]: unknown
