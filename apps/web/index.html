@@ -12,19 +12,10 @@
       content="Controle de estoque da sua revenda, no celular."
     />
     <title>StockShift</title>
-    <!-- Installable app (CLAUDE.md "PWA"): manifest + the theme's background
-         (--background, light and dark) for the browser and status bar. -->
+    <!-- Installable app (CLAUDE.md "PWA"): manifest + the light theme's
+         background (the app starts light) for the browser and status bar. -->
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta
-      name="theme-color"
-      content="#ffffff"
-      media="(prefers-color-scheme: light)"
-    />
-    <meta
-      name="theme-color"
-      content="#09090b"
-      media="(prefers-color-scheme: dark)"
-    />
+    <meta name="theme-color" content="#ffffff" />
     <!-- iPhone "Adicionar à Tela de Início": iOS ignores the manifest icons. -->
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png" />
     <meta name="apple-mobile-web-app-title" content="StockShift" />

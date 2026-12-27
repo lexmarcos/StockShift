@@ -15,6 +15,7 @@ const PUBLIC = path.join(WEB, "public")
 // Parsed, not cast: a typo in the JSON fails here naming the field.
 const manifestSchema = z.looseObject({
   background_color: z.string(),
+  theme_color: z.string(),
   icons: z.array(
     z.object({
       src: z.string(),
@@ -52,20 +53,17 @@ function pngHeader(publicPath: string) {
   }
 }
 
-/** `--background` of the light (`:root`) or dark (`.dark`) theme, as hex. */
-function backgroundToken(selector: ":root" | ".dark"): string {
-  const block = css.slice(css.indexOf(`${selector} {`))
+/** `--background` of the light theme (`:root`), as hex. */
+function lightBackground(): string {
+  const block = css.slice(css.indexOf(":root {"))
   const value = /--background:\s*([^;]+);/.exec(block)?.[1]
   const hex = value === undefined ? undefined : formatHex(value)
-  if (!hex) throw new Error(`index.css: no --background in ${selector}`)
+  if (!hex) throw new Error("index.css: no --background in :root")
   return hex
 }
 
-function metaContent(name: string, media?: string): string | undefined {
-  const mediaPart = media ? `\\s+media="${media.replace(/[()]/g, "\\$&")}"` : ""
-  const pattern = new RegExp(
-    `<meta\\s+name="${name}"\\s+content="([^"]+)"${mediaPart}`
-  )
+function metaContent(name: string): string | undefined {
+  const pattern = new RegExp(`<meta\\s+name="${name}"\\s+content="([^"]+)"`)
   return pattern.exec(indexHtml.replaceAll(/\s+/g, " "))?.[1]
 }
 
@@ -88,13 +86,14 @@ describe("web app manifest", () => {
   })
 
   it("uses the light theme's background for the splash", () => {
-    expect(manifest.background_color).toBe(backgroundToken(":root"))
+    expect(manifest.background_color).toBe(lightBackground())
   })
 
-  // Chrome paints Android's navigation bar with it, in dark mode too: a white
-  // strip under the dark app. Without it the bar follows the phone's theme.
-  it("has no theme_color, a single color for light and dark", () => {
-    expect(manifest).not.toHaveProperty("theme_color")
+  // Chrome paints Android's navigation bar with it, whatever the phone's
+  // theme: the app starts light, so without it a dark phone would show a dark
+  // strip under the light app.
+  it("paints the navigation bar like the light app above it", () => {
+    expect(manifest.theme_color).toBe(lightBackground())
   })
 
   it("has 192 and 512 px icons, plain and maskable", () => {
@@ -139,12 +138,8 @@ describe("iPhone home screen", () => {
 })
 
 describe("browser theme color", () => {
-  it("follows the light and dark backgrounds", () => {
-    expect(metaContent("theme-color", "(prefers-color-scheme: light)")).toBe(
-      backgroundToken(":root")
-    )
-    expect(metaContent("theme-color", "(prefers-color-scheme: dark)")).toBe(
-      backgroundToken(".dark")
-    )
+  it("is the light background on every phone, like the app", () => {
+    expect(indexHtml.match(/name="theme-color"/g)).toHaveLength(1)
+    expect(metaContent("theme-color")).toBe(lightBackground())
   })
 })

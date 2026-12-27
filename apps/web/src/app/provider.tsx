@@ -15,7 +15,8 @@ type AppProviderProps = {
 /**
  * Global providers. The query client and toast manager come in as
  * parameters, so tests give each case fresh ones. Toasts sit above the
- * router: one shown before a redirect stays visible after it.
+ * router: one shown before a redirect stays visible after it. The app starts
+ * light, whatever the phone's theme is.
  *
  * @example <AppProvider queryClient={createQueryClient()} toastManager={createToasts()}>…</AppProvider>
  */
@@ -25,7 +26,7 @@ export function AppProvider({
   children,
 }: AppProviderProps) {
   return (
-    <ThemeProvider>
+    <ThemeProvider defaultTheme="light">
       <QueryClientProvider client={queryClient}>
         <Toaster toastManager={toastManager}>
           <NotifierProvider notifier={toastManager}>
