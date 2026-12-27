@@ -18,14 +18,15 @@ export function infinitePayLink(
     amountCents: number
     installments: number
   },
-  origin: string
+  origin: string,
+  returnPath: string = paths.sales.chargeReturn.getHref()
 ): string {
   const params = new URLSearchParams({
     amount: String(charge.amountCents),
     payment_method: charge.method === "debit_card" ? "debit" : "credit",
     installments: String(charge.installments),
     order_id: charge.orderRef,
-    result_url: `${origin}${paths.sales.chargeReturn.getHref()}`,
+    result_url: `${origin}${returnPath}`,
     app_client_referrer: "StockShift",
     af_force_deeplink: "true",
   })

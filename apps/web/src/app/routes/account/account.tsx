@@ -1,5 +1,6 @@
 import {
   BarcodeScanIcon,
+  CreditCardIcon,
   Settings02Icon,
   SquareLock02Icon,
   Store01Icon,
@@ -17,6 +18,8 @@ import { LogoutButton } from "@/features/auth/components/logout-button"
 import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
 import type { MeResponse } from "@/types/api"
+
+import { ownsCompany } from "../infinitepay-test/owner"
 
 /** The administration pages this person may open (UX only: the API decides). */
 function adminItems(user: Pick<MeResponse, "permissions">) {
@@ -67,6 +70,14 @@ const TOOLS: readonly NavigationItem[] = [
   },
 ]
 
+// Temporary, the owner's only (see infinitepay-test/test-start.tsx).
+const INFINITEPAY_TEST: NavigationItem = {
+  label: "Testar retorno do InfinitePay",
+  description: "Teste temporário: o que ele manda de volta",
+  icon: CreditCardIcon,
+  to: paths.account.infinitePayTest.getHref(),
+}
+
 const SECURITY: readonly NavigationItem[] = [
   {
     label: "Alterar senha",
@@ -79,6 +90,7 @@ const SECURITY: readonly NavigationItem[] = [
 export default function AccountRoute() {
   const user = useUser()
   const admin = adminItems(user)
+  const tools = ownsCompany(user) ? [...TOOLS, INFINITEPAY_TEST] : TOOLS
   return (
     <Page title="Conta">
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-base">
@@ -92,7 +104,7 @@ export default function AccountRoute() {
       {admin.length > 0 && (
         <NavigationList label="Administração" items={admin} />
       )}
-      <NavigationList label="Ferramentas" items={TOOLS} />
+      <NavigationList label="Ferramentas" items={tools} />
       <NavigationList label="Segurança" items={SECURITY} />
       <LogoutButton />
     </Page>

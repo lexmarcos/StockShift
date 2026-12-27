@@ -288,5 +288,16 @@ export const paths = {
       path: "/conta/leitor",
       getHref: (): string => "/conta/leitor",
     },
+    // Temporary, both: what InfinitePay's app sends back. Remove with
+    // `app/routes/infinitepay-test/`.
+    infinitePayTest: {
+      path: "/conta/teste-infinitepay",
+      getHref: (): string => "/conta/teste-infinitepay",
+    },
+    // Public, short enough to type into Safari.
+    infinitePayTestReturn: {
+      path: "/teste-retorno",
+      getHref: (): string => "/teste-retorno",
+    },
   },
 } as const

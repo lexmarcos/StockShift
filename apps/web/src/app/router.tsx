@@ -102,6 +102,13 @@ export function createRoutes({
                   lazy: () =>
                     lazyRoute(() => import("./routes/account/scanner-test")),
                 },
+                {
+                  path: paths.account.infinitePayTest.path,
+                  lazy: () =>
+                    lazyRoute(
+                      () => import("./routes/infinitepay-test/test-start")
+                    ),
+                },
               ],
             },
             // Outside the shell: the forced change must offer no way around
@@ -119,6 +126,12 @@ export function createRoutes({
         {
           path: paths.sales.chargeReturn.path,
           lazy: () => lazyRoute(() => import("./routes/sales/charge-return")),
+        },
+        // Temporary, public for the same reason.
+        {
+          path: paths.account.infinitePayTestReturn.path,
+          lazy: () =>
+            lazyRoute(() => import("./routes/infinitepay-test/test-return")),
         },
         {
           path: "*",
