@@ -1,17 +1,16 @@
 import { Button } from "@/components/ui/button"
+import { FieldError } from "@/components/ui/field"
 import { formatBrl } from "@/utils/money"
 
 import type { RowCharge, RowChargeStatus } from "../utils/charge-state"
 import { cardWords, type PaymentMethod } from "../utils/payment-methods"
-import { ReasonedButton } from "./reasoned-button"
 
 /** What a sale's card rows can do with InfinitePay's app. */
 export type ChargeContext = {
   /** Phones only: that is where InfinitePay's app is. */
   offered: boolean
-  /** Why row `index` can't be charged now, in words, or null. */
-  problemOf: (index: number) => string | null
-  onCharge: (index: number) => void
+  /** What the row to charge next lacks, once she tried to go on. */
+  problem: { index: number; text: string } | null
   /** Goes on with a charge that doesn't pay (declined, given back, used). */
   onResolve: (index: number) => void
   /** Takes an approved charge off the sale: asks first. */
@@ -19,23 +18,35 @@ export type ChargeContext = {
 }
 
 /**
- * "Cobrar com InfinitePay" under a card row nobody charged yet, with its
- * amount; disabled with the reason in words.
+ * On a card row InfinitePay could charge ("Cobrar R$ X", the screen's main
+ * button): saying another card machine already did, or taking that back.
+ * Only then can the sale be finished without charging it.
  *
- * @example <ChargeButton amountCents={10_000} problem={null} onCharge={start} />
+ * @example <OtherMachineToggle pressed={false} problem={null} onChange={setOtherMachine} />
  */
-export function ChargeButton(props: {
-  amountCents: number
+export function OtherMachineToggle(props: {
+  pressed: boolean
   problem: string | null
-  onCharge: () => void
+  disabled?: boolean
+  onChange: (otherMachine: boolean) => void
 }) {
   return (
-    <ReasonedButton
-      problem={props.problem && `Para cobrar com InfinitePay: ${props.problem}`}
-      onPress={props.onCharge}
-    >
-      Cobrar com InfinitePay · {formatBrl(props.amountCents)}
-    </ReasonedButton>
+    <div className="flex flex-col gap-3">
+      {props.problem && (
+        <div data-problem tabIndex={-1} className="outline-none">
+          <FieldError>{props.problem}</FieldError>
+        </div>
+      )}
+      <Button
+        variant="outline"
+        size="lg"
+        aria-pressed={props.pressed}
+        disabled={props.disabled}
+        onClick={() => props.onChange(!props.pressed)}
+      >
+        Já cobrei em outra maquininha
+      </Button>
+    </div>
   )
 }
 

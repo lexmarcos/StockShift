@@ -13,6 +13,7 @@ import { MAX_PAYMENT_ROWS, paymentMethodLabel } from "../utils/payment-methods"
 import {
   addRow,
   changeCardInstallments,
+  changeMachine,
   changeRow,
   changeMethod,
   changeTerms,
@@ -29,7 +30,11 @@ import {
   type PaymentRow,
 } from "../utils/sale-money"
 import { CardInstallmentsField } from "./card-installments-field"
-import { ChargeButton, ChargedRow, type ChargeContext } from "./charge-row"
+import {
+  ChargedRow,
+  OtherMachineToggle,
+  type ChargeContext,
+} from "./charge-row"
 import { FiadoTermsField, type FiadoContext } from "./fiado-terms-field"
 
 /** The words of one money list: a sale's payments or a cancellation's refunds. */
@@ -65,9 +70,9 @@ type Props = {
  * still missing (or over), with "Completar com Pix" to fill the gap.
  * Shared by the sale's payments (with `fiado`: a fiado row asks for its
  * installments and shows the plan; with `asksCardInstallments`: a credit
- * card one asks in how many times; with `charges`: a card row can be
- * charged in InfinitePay's app, and is then fixed) and a cancellation's
- * refunds.
+ * card one asks in how many times; with `charges`: a card row can say
+ * another card machine charged it, and one InfinitePay's app charged is
+ * fixed) and a cancellation's refunds.
  *
  * @example <PaymentRowsField words={PAYMENT_ROWS_WORDS} rows={draft.payments} targetCents={total} problem={null} onChange={setRows} />
  */
@@ -131,13 +136,19 @@ function RowTerms(props: Props & { index: number }) {
   )
 }
 
-/** In how many times a credit card row was made, on another card machine. */
+/** In how many times a credit card row is made, wherever it is charged. */
 function RowCard(props: Props & { index: number }) {
   const count = cardInstallmentsOf(props.rows[props.index])
   if (!props.asksCardInstallments || count === null) return null
   return (
     <CardInstallmentsField
       value={count}
+      // Before charging, the customer asks how much each one is.
+      amountCents={
+        props.charges?.offered
+          ? rowAmountCents(props.rows, props.index, props.targetCents)
+          : undefined
+      }
       disabled={props.disabled}
       onChange={(next) =>
         props.onChange(changeCardInstallments(props.rows, props.index, next))
@@ -146,17 +157,22 @@ function RowCard(props: Props & { index: number }) {
   )
 }
 
-/** "Cobrar com InfinitePay" on a card row not charged yet. */
-function RowChargeOffer(props: Props & { index: number }) {
+/** Which card machine charges a card row, where InfinitePay's app can. */
+function RowMachine(props: Props & { index: number }) {
   const { charges, index } = props
-  const method = props.rows[index]?.method
-  const card = method === "debit_card" || method === "credit_card"
-  if (!charges?.offered || !card || props.disabled) return null
+  const row = props.rows[index]
+  if (!charges?.offered || !row) return null
+  if (row.method !== "debit_card" && row.method !== "credit_card") return null
+  const pressed = row.otherMachine === true
+  if (props.disabled && !pressed) return null
   return (
-    <ChargeButton
-      amountCents={rowAmountCents(props.rows, index, props.targetCents)}
-      problem={charges.problemOf(index)}
-      onCharge={() => charges.onCharge(index)}
+    <OtherMachineToggle
+      pressed={pressed}
+      problem={charges.problem?.index === index ? charges.problem.text : null}
+      disabled={props.disabled}
+      onChange={(otherMachine) =>
+        props.onChange(changeMachine(props.rows, index, otherMachine))
+      }
     />
   )
 }
@@ -209,7 +225,7 @@ function SingleMethod(props: Props) {
       </div>
       <RowTerms {...props} index={0} />
       <RowCard {...props} index={0} />
-      <RowChargeOffer {...props} index={0} />
+      <RowMachine {...props} index={0} />
       <RowsProblem {...props} />
       {!props.disabled && (
         <Button
@@ -297,7 +313,7 @@ function SplitRow(props: Props & { row: PaymentRow; index: number }) {
       </div>
       <RowTerms {...props} />
       <RowCard {...props} />
-      <RowChargeOffer {...props} />
+      <RowMachine {...props} />
     </fieldset>
   )
 }

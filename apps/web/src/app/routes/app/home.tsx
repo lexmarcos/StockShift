@@ -78,8 +78,8 @@ function HomeActions({ actions }: { actions: readonly HomeAction[] }) {
 
 // "Início": whose company this is, how the current store is doing (for who
 // reads the reports) and the day's two jobs, at the bottom on phones (the
-// account and its administration live under "Conta"). A card charge without
-// an answer comes first: the installed app reopens here. The buttons are the
+// account and its administration live under "Conta"). Card money without
+// a sale comes first: the installed app reopens here. The buttons are the
 // page's own: they work while the summary loads and when it fails.
 export default function HomeRoute() {
   const user = useUser()
@@ -93,7 +93,11 @@ export default function HomeRoute() {
       primaryAction={actions.length > 0 && <HomeActions actions={actions} />}
     >
       {hasPermission(user, PERMISSIONS.salesCreate) && (
-        <ChargeReminder userId={user.user_id} />
+        <ChargeReminder
+          key={store?.id}
+          userId={user.user_id}
+          storeId={store?.id ?? null}
+        />
       )}
       {hasPermission(user, PERMISSIONS.reportsView) && store !== null && (
         <HomeSummary store={store} />

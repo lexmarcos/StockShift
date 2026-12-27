@@ -40,6 +40,19 @@ export function installmentOptions(
   )
 }
 
+/**
+ * Why InfinitePay's app wouldn't split `cents` in `count`, or null.
+ *
+ * @example installmentsProblem(250, 3) // "Cada parcela no InfinitePay tem de ser de R$ 1,00 ou mais. Escolha menos vezes."
+ */
+export function installmentsProblem(
+  cents: number,
+  count: number
+): string | null {
+  if (cents >= MIN_CHARGE_CENTS * count) return null
+  return `Cada parcela no InfinitePay tem de ser de ${formatBrl(MIN_CHARGE_CENTS)} ou mais. Escolha menos vezes.`
+}
+
 /** The total of the sale as the screen shows it (an invalid discount takes nothing). */
 export function saleTotal(draft: SaleDraft): number {
   const subtotal = saleSubtotal(draft)

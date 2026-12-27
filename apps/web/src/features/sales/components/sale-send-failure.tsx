@@ -2,12 +2,15 @@ import type { ReactNode } from "react"
 import { Link } from "react-router"
 
 import { paths } from "@/config/paths"
+import { formatBrl } from "@/utils/money"
 
 import type { SaleLink } from "../hooks/use-sale-payment-link"
-import { paidSaleId } from "../utils/describe-charge-error"
+import { approvedCents } from "../utils/charge-rows"
+import { aboutCharge, paidSaleId } from "../utils/describe-charge-error"
 import {
   saleUnitConflict,
   salesErrorMessage,
+  serverTotal,
 } from "../utils/describe-sales-error"
 import { earlierSaleId } from "../utils/earlier-sale"
 import type { SaleDraft } from "../utils/sale-draft"
@@ -17,6 +20,24 @@ import { SaleProblem } from "./sale-problem"
 /** A sale with no answer: it may have been made; the retry is safe. */
 const UNCERTAIN_SALE =
   "Não deu para confirmar se a venda foi registrada. Toque em “Tentar de novo”: se ela já foi registrada, não se repete."
+
+/** The card was charged and stays in the sale: nobody should charge it twice. */
+function chargedWords(draft: SaleDraft): string {
+  const cents = approvedCents(draft.payments)
+  return cents > 0
+    ? ` O cartão já foi cobrado (${formatBrl(cents)}): não cobre de novo.`
+    : ""
+}
+
+/** Why the sale was refused, what to do, and what stands about its card. */
+function refusalWords(error: unknown, draft: SaleDraft): string {
+  const message = salesErrorMessage(error)
+  if (saleUnitConflict(error))
+    return `${message} Tire-a da venda e tente de novo.${chargedWords(draft)}`
+  // These say what became of the charge, or change what it should be.
+  const ownWords = aboutCharge(error) || serverTotal(error) !== null
+  return ownWords ? message : message + chargedWords(draft)
+}
 
 type Props = {
   draft: SaleDraft
@@ -57,19 +78,13 @@ export function SaleSendFailure(props: Props): ReactNode {
 function LastSend({ draft, error, pending, link }: Props): ReactNode {
   if (link.failure) return <SaleProblem message={link.failure} />
   if (pending || link.pending || link.awaiting) return null
-  if (draft.uncertain) return <SaleProblem message={UNCERTAIN_SALE} />
+  if (draft.uncertain)
+    return <SaleProblem message={UNCERTAIN_SALE + chargedWords(draft)} />
   if (!error) return null
-  const message = salesErrorMessage(error)
   const paid = paidSaleId(error)
   return (
     <>
-      <SaleProblem
-        message={
-          saleUnitConflict(error)
-            ? `${message} Tire-a da venda e tente de novo.`
-            : message
-        }
-      />
+      <SaleProblem message={refusalWords(error, draft)} />
       {paid && (
         <Link
           to={paths.sales.sale.getHref(paid)}

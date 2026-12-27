@@ -10,11 +10,12 @@ import { Spinner } from "@/components/ui/spinner"
 import { paths } from "@/config/paths"
 import { apiErrorMessage } from "@/lib/api-error-message"
 import { outcomeUnknown } from "@/lib/outcome-unknown"
+import { formatBrl } from "@/utils/money"
 
 import type { ChargeFlow, ReadyCharge } from "../hooks/use-charge-flow"
 import { infinitePayLink } from "../utils/charge-link"
 import type { RowCharge, RowChargeStatus } from "../utils/charge-state"
-import { installmentOptions } from "../utils/charge-terms"
+import { installmentOptions, installmentsWords } from "../utils/charge-terms"
 import {
   prepareErrorMessage,
   salesErrorMessage,
@@ -23,6 +24,7 @@ import {
   ChargeAnswers,
   ChargeCodesNote,
   CHARGE_QUESTION,
+  WhyAsked,
 } from "./charge-question"
 import { useChargeServices } from "./charge-services"
 
@@ -39,16 +41,21 @@ const NEEDS_APP =
   "O InfinitePay precisa estar instalado neste celular, com a conta da loja aberta."
 
 /**
- * Which step the charge is at: terms, preparing, the link, the question
- * (or asking before the same charge opens again), answered.
+ * Which step the charge is at: refused, preparing, the link, the question
+ * (or asking before the same charge opens again), answered, or its sale on
+ * the way.
  *
  * @example const { title, body, footer } = chargeStep(flow)
  */
 export function chargeStep(flow: ChargeFlow): Step {
   const { charge, ready } = flow
-  if (charge === null || flow.choosing) return termsStep(flow)
-  if (charge.status === "approved") return approvedStep(flow)
-  if (charge.status !== "open") return deadStep(flow, charge, charge.status)
+  if (charge === null) return refusedStep(flow)
+  // Her answer on its way: the question keeps showing it, even when the
+  // charge read meanwhile already has it.
+  const answering = flow.steps.answer.isPending && ready !== null
+  if (charge.status === "approved" && !answering) return approvedStep(flow)
+  if (charge.status !== "open" && charge.status !== "approved")
+    return deadStep(flow, charge, charge.status)
   if (!ready) return preparingStep(flow, charge)
   if (flow.onPhone && flow.reopening) return reopenStep(flow, ready)
   if (flow.onPhone && (!flow.asked || flow.leaving))
@@ -58,52 +65,25 @@ export function chargeStep(flow: ChargeFlow): Step {
 
 // --- before InfinitePay's app
 
-function termsStep(flow: ChargeFlow): Step {
+/** The API refused the charge: nothing was made, so it can be asked again. */
+function refusedStep(flow: ChargeFlow): Step {
   const { error } = flow.steps.create
   return {
-    name: "terms",
+    name: "refused",
     title: COBRAR,
-    footer: (
+    // Without an error it is only closing, its row already gone.
+    footer: error && (
       <>
-        <Button size="lg" onClick={flow.start}>
-          Continuar
+        <Button size="lg" onClick={flow.chargeAgain}>
+          Tentar de novo
         </Button>
         <Button variant="outline" size="lg" onClick={flow.close}>
-          Cancelar
+          Voltar à venda
         </Button>
       </>
     ),
-    body: (
-      <>
-        {error && !outcomeUnknown(error) && (
-          <ErrorAlert message={prepareErrorMessage(error)} />
-        )}
-        {flow.method === "credit_card" ? (
-          <InstallmentsField flow={flow} />
-        ) : (
-          <p className="text-base">No débito, o valor sai de uma vez.</p>
-        )}
-      </>
-    ),
+    body: error && <ErrorAlert message={prepareErrorMessage(error)} />,
   }
-}
-
-function InstallmentsField({ flow }: { flow: ChargeFlow }) {
-  const id = useId()
-  return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor={id}>Parcelas</Label>
-      <ResponsiveSelect
-        id={id}
-        options={installmentOptions(flow.amountCents)}
-        value={String(flow.count)}
-        placeholder="Quantas parcelas"
-        onValueChange={(value) => {
-          if (value) flow.setCount(Number(value))
-        }}
-      />
-    </div>
-  )
 }
 
 function preparingStep(flow: ChargeFlow, charge: RowCharge): Step {
@@ -174,6 +154,14 @@ function OpenLink(props: {
   )
 }
 
+/** What the app will be asked for: "R$ 69,90 no crédito, em 3x de R$ 23,30". */
+function chargeWords(method: ChargeFlow["method"], charge: RowCharge): string {
+  const amount = formatBrl(charge.amountCents)
+  if (method === "debit_card") return `${amount} no débito`
+  const terms = installmentsWords(charge.amountCents, charge.installments)
+  return `${amount} no crédito, em ${charge.installments > 1 ? terms : "1x"}`
+}
+
 function linkStep(flow: ChargeFlow, charge: ReadyCharge): Step {
   // Never opened: nothing can have been charged.
   const cancel = () =>
@@ -199,6 +187,9 @@ function linkStep(flow: ChargeFlow, charge: ReadyCharge): Step {
     body: (
       <>
         <AnswerFailure flow={flow} />
+        <p className="text-xl font-medium tabular-nums">
+          {chargeWords(flow.method, charge)}
+        </p>
         <p className="text-base">
           Abra o InfinitePay, aproxime o cartão do cliente e depois volte aqui
           para dizer se aprovou.
@@ -212,15 +203,21 @@ function linkStep(flow: ChargeFlow, charge: ReadyCharge): Step {
 function questionStep(flow: ChargeFlow, charge: ReadyCharge): Step {
   const { answer } = flow.steps
   const sending = answer.isPending ? answer.variables.answer : null
+  const finishes = flow.sale.missing === null
   return {
     name: "question",
     title: CHARGE_QUESTION,
     footer: (
       <ChargeAnswers
+        approveLabel={
+          finishes
+            ? "Sim, aprovou: finalizar venda"
+            : "Sim, aprovou: voltar à venda"
+        }
         pending={sending === "refund" ? null : sending}
         onAnswer={(say) =>
           say === "approve"
-            ? flow.approve()
+            ? flow.approve(finishes)
             : flow.steps.reply(charge, "decline")
         }
       />
@@ -228,11 +225,32 @@ function questionStep(flow: ChargeFlow, charge: ReadyCharge): Step {
     body: (
       <>
         <AnswerFailure flow={flow} />
+        <WhyAsked />
+        <WhatYesDoes flow={flow} />
         <ChargeCodesNote charge={flow.watched} />
         {flow.onPhone && <DidNotOpen flow={flow} />}
       </>
     ),
   }
+}
+
+/** What "Sim" does to the sale, before she taps it. */
+function WhatYesDoes({ flow }: { flow: ChargeFlow }) {
+  const { missing, otherMoney } = flow.sale
+  if (missing !== null)
+    return <p className="text-base">A venda continua aberta. {missing}</p>
+  return (
+    <>
+      {otherMoney && (
+        <p className="text-base">
+          A venda também recebe {otherMoney}: confira antes.
+        </p>
+      )}
+      <p className="text-base">
+        “Sim” finaliza a venda: se for engano, só cancelando a venda.
+      </p>
+    </>
+  )
 }
 
 /** Why her answer wasn't taken; saying the same again is always safe. */
@@ -296,16 +314,45 @@ function reopenStep(flow: ChargeFlow, charge: ReadyCharge): Step {
 
 // --- answered
 
+/** Approved: its sale is on the way, waits for one tap, or lacks something. */
 function approvedStep(flow: ChargeFlow): Step {
+  const { missing, finishing } = flow.sale
+  if (finishing)
+    return {
+      name: "finishing",
+      title: "Cobrança aprovada",
+      footer: null,
+      body: (
+        <output className="flex items-center gap-2 text-base">
+          <Spinner />
+          Finalizando a venda…
+        </output>
+      ),
+    }
   return {
     name: "approved",
     title: "Cobrança aprovada",
     footer: (
-      <Button size="lg" onClick={flow.close}>
-        Voltar à venda
-      </Button>
+      <>
+        {missing === null && (
+          <Button size="lg" onClick={flow.sale.onFinish}>
+            Finalizar venda
+          </Button>
+        )}
+        <Button
+          variant={missing === null ? "outline" : "default"}
+          size="lg"
+          onClick={missing === null ? flow.close : flow.sale.onBack}
+        >
+          Voltar à venda
+        </Button>
+      </>
     ),
-    body: <p className="text-base">Agora finalize a venda.</p>,
+    body: (
+      <p className="text-base">
+        {missing ?? "O cartão já foi cobrado. Falta só finalizar a venda."}
+      </p>
+    ),
   }
 }
 
@@ -324,6 +371,34 @@ const DEAD_WORDS: Record<DeadStatus, { title: string; body: string }> = {
     title: "Esta cobrança já pagou outra venda",
     body: "Cada cobrança do InfinitePay paga uma venda só.",
   },
+}
+
+/** "Cobrar de novo: R$ 69,90 em 3x": all of it, since nothing else is asked. */
+function chargeAgainLabel(flow: ChargeFlow): string {
+  if (flow.problem !== null) return "Cobrar de novo"
+  const amount = formatBrl(flow.amountCents)
+  return flow.method === "credit_card"
+    ? `Cobrar de novo: ${amount} em ${flow.count}x`
+    : `Cobrar de novo: ${amount}`
+}
+
+/** The number she chose, already filled in: only to change it before charging again. */
+function InstallmentsField({ flow }: { flow: ChargeFlow }) {
+  const id = useId()
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={id}>Em quantas vezes?</Label>
+      <ResponsiveSelect
+        id={id}
+        options={installmentOptions(flow.amountCents)}
+        value={String(flow.count)}
+        placeholder="Quantas vezes"
+        onValueChange={(value) => {
+          if (value) flow.setCount(Number(value))
+        }}
+      />
+    </div>
+  )
 }
 
 /** Declined, given back or used elsewhere: charge again or pay another way. */
@@ -345,9 +420,9 @@ function deadStep(
           <Button
             size="lg"
             disabled={flow.problem !== null}
-            onClick={flow.retry}
+            onClick={flow.chargeAgain}
           >
-            Cobrar de novo
+            {chargeAgainLabel(flow)}
           </Button>
         )}
         <Button variant="outline" size="lg" onClick={changeMethod}>
@@ -359,7 +434,8 @@ function deadStep(
             pending={flow.steps.answer.isPending}
             label="Toquei errado: aprovou"
             pendingLabel="Guardando"
-            onClick={flow.approve}
+            // Only undoes the answer: finishing is the next step's button.
+            onClick={() => flow.approve(false)}
           />
         )}
       </>
@@ -370,6 +446,9 @@ function deadStep(
         <p className="text-base">{DEAD_WORDS[status].body}</p>
         {flow.onPhone && flow.problem && (
           <p className="text-base">Para cobrar de novo: {flow.problem}</p>
+        )}
+        {flow.onPhone && !flow.problem && flow.method === "credit_card" && (
+          <InstallmentsField flow={flow} />
         )}
         {charge.saleId && (
           <Link

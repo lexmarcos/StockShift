@@ -13,11 +13,14 @@ import {
 
 export type ChangeSaleDraft = (edit: (draft: SaleDraft) => SaleDraft) => void
 
-/** Changes the saved draft only while `key` is still its key. */
+/**
+ * Changes the saved draft only while `key` is still its key; answers with
+ * the draft as it is now, or null when that sale is no longer the one here.
+ */
 export type SettleSaleDraft = (
   key: string,
   edit: (draft: SaleDraft) => SaleDraft
-) => void
+) => SaleDraft | null
 
 /** Told to this page's other draft holders (`storage` only reaches other tabs). */
 const SETTLED = "stockshift:sale-draft-settled"
@@ -66,11 +69,12 @@ export function useSaleDraft(
   const settle: SettleSaleDraft = useCallback(
     (key, edit) => {
       const saved = savedSaleDraft(store, userId) ?? latest.current
-      if (saved.idempotencyKey !== key) return
+      if (saved.idempotencyKey !== key) return null
       const next = edit(saved)
       saveSaleDraft(store, userId, next)
       show(next)
       window.dispatchEvent(new Event(SETTLED))
+      return next
     },
     [store, userId, show]
   )
@@ -87,6 +91,20 @@ export function useSaleDraft(
     if (!same) show(next)
   })
   return { draft, change, settle, finish }
+}
+
+/**
+ * The sale being made on this device, only to read ("Início"): follows what
+ * an answer, or another tab, does to it.
+ *
+ * @example const draft = useSavedSaleDraft(user.user_id)
+ */
+export function useSavedSaleDraft(userId: string): SaleDraft | null {
+  const [draft, setDraft] = useState(() =>
+    savedSaleDraft(deviceStorage(), userId)
+  )
+  useSavedElsewhere(() => setDraft(savedSaleDraft(deviceStorage(), userId)))
+  return draft
 }
 
 /** Calls `adopt` when this page is back on screen, or another tab or an answer saved something. */

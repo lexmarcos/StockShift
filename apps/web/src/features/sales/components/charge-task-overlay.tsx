@@ -20,6 +20,7 @@ import {
   ChargeAnswers,
   ChargeCodesNote,
   CHARGE_QUESTION,
+  WhyAsked,
 } from "./charge-question"
 
 type Props = OverlayTaskProps & {
@@ -71,6 +72,7 @@ export function ChargeTaskOverlay(props: Props) {
       footer={
         open ? (
           <ChargeAnswers
+            approveLabel="Sim, aprovou"
             pending={sending === "refund" ? null : sending}
             onAnswer={send}
           />
@@ -93,6 +95,7 @@ export function ChargeTaskOverlay(props: Props) {
         {failure && <ErrorAlert message={failure} />}
         {open ? (
           <>
+            <WhyAsked />
             <ChargeCodesNote charge={charge} />
             <p className="text-base text-muted-foreground">
               Se não lembra, confira nas vendas do app do InfinitePay. Se outra
@@ -100,26 +103,33 @@ export function ChargeTaskOverlay(props: Props) {
             </p>
           </>
         ) : (
-          <ChargeChoices
-            disabled={answer.isPending}
-            choices={[
-              {
-                label: "Usar numa venda",
-                hint: "Entra como pagamento na venda aberta neste aparelho, ou numa nova.",
-                onChoose: () => setProblem(props.onUse(charge)),
-              },
-              {
-                ...REFUND_CHOICE,
-                pending: sending === "refund",
-                onChoose: () => send("refund"),
-              },
-              {
-                ...DECLINE_CHOICE,
-                pending: sending === "decline",
-                onChoose: () => send("decline"),
-              },
-            ]}
-          />
+          <>
+            <p className="text-base text-muted-foreground">
+              Se a venda ficou aberta em outro aparelho, ou no StockShift
+              instalado neste celular, abra-a por lá e toque em “Finalizar
+              venda”.
+            </p>
+            <ChargeChoices
+              disabled={answer.isPending}
+              choices={[
+                {
+                  label: "Usar numa venda",
+                  hint: "Entra como pagamento na venda aberta neste aparelho, ou numa nova.",
+                  onChoose: () => setProblem(props.onUse(charge)),
+                },
+                {
+                  ...REFUND_CHOICE,
+                  pending: sending === "refund",
+                  onChoose: () => send("refund"),
+                },
+                {
+                  ...DECLINE_CHOICE,
+                  pending: sending === "decline",
+                  onChoose: () => send("decline"),
+                },
+              ]}
+            />
+          </>
         )}
       </div>
     </ResponsiveOverlay>

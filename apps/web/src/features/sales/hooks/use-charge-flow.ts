@@ -6,6 +6,7 @@ import type { CardCharge } from "@/types/api"
 import { useChargeServices } from "../components/charge-services"
 import type { RowCharge } from "../utils/charge-state"
 import { installmentOptions } from "../utils/charge-terms"
+import type { SaleDraft } from "../utils/sale-draft"
 import {
   cardInstallmentsOf,
   rowCharge,
@@ -14,8 +15,8 @@ import {
 import type { ChargeSteps } from "./use-charge-step"
 import { useChargeWatch } from "./use-charge-watch"
 
-/** "start" a charge on a row; "answer" goes on with the one it has. */
-export type ChargeTask = { index: number; kind: "start" | "answer" }
+/** The card row being dealt with; its charge is already in the draft. */
+export type ChargeTask = { index: number }
 
 export type ChargeFlowInput = OverlayTaskProps & {
   task: ChargeTask
@@ -25,7 +26,28 @@ export type ChargeFlowInput = OverlayTaskProps & {
   /** Why a new charge can't be made now (the sale isn't ready), or null. */
   problem: string | null
   steps: ChargeSteps
-  onApproved: () => void
+  /** What "Sim, aprovou" does besides recording it, in words and in deed. */
+  sale: ChargedSale
+}
+
+/** The sale around the charge: what her answer does to it. */
+export type ChargedSale = {
+  /** What it still needs once the charge is approved; null = "Sim" finishes it. */
+  missing: string | null
+  /** The cash and Pix finishing it records as received too, or null. */
+  otherMoney: string | null
+  /** It is on its way. */
+  finishing: boolean
+  /** `finish`: the button said it would finish the sale. */
+  onApproved: (
+    charge: CardCharge,
+    draft: SaleDraft | null,
+    finish: boolean
+  ) => void
+  /** Finishes a sale whose card is approved. */
+  onFinish: () => void
+  /** Back to the sale, on what it still needs. */
+  onBack: () => void
 }
 
 /** A charge whose reference exists: InfinitePay's app can be opened on it. */
@@ -66,19 +88,19 @@ export type ChargeFlow = {
   watched: CardCharge | null
   /** InfinitePay's app was opened with it (codes prove it, if nothing else). */
   asked: boolean
-  /** Choosing the terms of a new charge: the first, or in place of a dead one. */
-  choosing: boolean
-  /** Answered or taken off elsewhere (another tab): nothing left to show. */
+  /** Settled or taken off elsewhere (another tab): nothing left to show. */
   gone: boolean
-  /** The installments a new charge will take. */
+  /** The installments charging again will take. */
   count: number
   setCount: (count: number) => void
-  start: () => void
-  retry: () => void
+  /** A new charge on the row: after a refused request, or a dead charge. */
+  chargeAgain: () => void
   onPhone: boolean
   steps: ChargeSteps
   close: () => void
-  approve: () => void
+  /** `finish`: what the button pressed said it would do. */
+  approve: (finish: boolean) => void
+  sale: ChargedSale
   index: number
 } & ReturnType<typeof useLeaving>
 
@@ -99,8 +121,8 @@ function allowedCount(count: number, amountCents: number): number {
 
 /**
  * The state of the charge overlay: what the draft's row says, plus what
- * lives only while it is open (the installments being chosen, whether she
- * asked to open the app again). The steps that draw it are in
+ * lives only while it is open (other installments for charging again,
+ * whether she asked to open the app again). The steps that draw it are in
  * `components/charge-steps.tsx`.
  *
  * @example const flow = useChargeFlow(props)
@@ -108,8 +130,6 @@ function allowedCount(count: number, amountCents: number): number {
 export function useChargeFlow(input: ChargeFlowInput): ChargeFlow {
   const { row, task, steps, amountCents } = input
   const { onPhone } = useChargeServices()
-  const [begun, setBegun] = useState(task.kind === "start")
-  const [replacing, setReplacing] = useState<string | null>(null)
   const [chosen, setCount] = useState(() => startCount(row))
   const count = allowedCount(chosen, amountCents)
   const leaving = useLeaving()
@@ -125,7 +145,6 @@ export function useChargeFlow(input: ChargeFlowInput): ChargeFlow {
     row?.method === "debit_card" || row?.method === "credit_card"
       ? row.method
       : null
-  const start = () => steps.prepare(task.index, amountCents, count)
   return {
     ...leaving,
     charge,
@@ -135,23 +154,21 @@ export function useChargeFlow(input: ChargeFlowInput): ChargeFlow {
     problem: input.problem,
     watched,
     asked: charge?.opened === true || (watched?.codes ?? null) !== null,
-    choosing: charge === null || charge.key === replacing,
-    gone: charge === null && (!begun || method === null),
+    // A refused request drops the charge, but still has its reason to say.
+    gone: charge === null && steps.create.error === null,
     count,
     setCount,
-    start,
-    retry: () => {
-      setBegun(true)
-      setCount(startCount(row))
-      setReplacing(charge?.key ?? null)
-      if (method === "debit_card") steps.prepare(task.index, amountCents, 1)
-    },
+    chargeAgain: () => steps.prepare(task.index, amountCents, count),
     onPhone,
     steps,
     close: () => input.onOpenChange(false),
-    approve: () => {
-      if (charge) steps.reply(charge, "approve", input.onApproved)
+    approve: (finish) => {
+      if (charge)
+        steps.reply(charge, "approve", (now, draft) =>
+          input.sale.onApproved(now, draft, finish)
+        )
     },
+    sale: input.sale,
     index: task.index,
   }
 }

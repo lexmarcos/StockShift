@@ -117,17 +117,19 @@ function useOnScreen(): RefObject<boolean> {
  * in a toast even when she left the screen: these callbacks belong to the
  * mutation, not to the `mutate` call, whose own never run after an unmount.
  *
- * `pending`: a sale is on its way, sent from here or from a "Nova venda"
- * she left. `onFailed` runs once a failure is on this screen.
+ * `submit` takes the draft to send, the one on the device now: "Sim,
+ * aprovou" sends it from an answer that may come after this screen last
+ * rendered, or once it is gone. `pending`: a sale is on its way, sent from
+ * here or from a "Nova venda" she left. `onFailed` runs once a failure is
+ * on this screen.
  *
- * @example const { submit, error, pending } = useSubmitSale({ draft, change, settle, currentStoreId, onFailed })
+ * @example const { submit, error, pending } = useSubmitSale({ draft, change, settle, currentStoreId })
  */
 export function useSubmitSale(options: {
   draft: SaleDraft
   change: ChangeSaleDraft
   settle: SettleSaleDraft
   currentStoreId: string | null
-  onFailed: () => void
 }) {
   const { draft, change, settle, currentStoreId } = options
   const navigate = useNavigate()
@@ -168,16 +170,16 @@ export function useSubmitSale(options: {
     onError: failed,
     onSettled: () => void invalidateSales(queryClient),
   })
-  const submit = () => {
-    const request = saleRequest(draft)
+  const submit = (now: SaleDraft, onFailed: () => void) => {
+    const request = saleRequest(now)
     if (typeof request === "string") return
     // A second tap before the button shows it is busy.
     if (queryClient.isMutating({ mutationKey: SENDING_SALE }) > 0) return
     change(askingSale)
-    const retry = awaitsSale(draft)
+    const retry = awaitsSale(now)
     send.mutate(
-      { request, retry, draft, nextKey: randomUuid() },
-      { onError: options.onFailed }
+      { request, retry, draft: now, nextKey: randomUuid() },
+      { onError: onFailed }
     )
   }
   return {

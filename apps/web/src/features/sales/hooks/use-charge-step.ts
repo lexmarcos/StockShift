@@ -1,3 +1,5 @@
+import { useRef } from "react"
+
 import { ApiError } from "@/lib/api-client"
 import { outcomeUnknown } from "@/lib/outcome-unknown"
 import type { CardCharge } from "@/types/api"
@@ -15,7 +17,7 @@ import {
 } from "../utils/charge-rows"
 import type { SaleDraft } from "../utils/sale-draft"
 import { rowCharge } from "../utils/sale-money"
-import type { ChangeSaleDraft } from "./use-sale-draft"
+import type { ChangeSaleDraft, SettleSaleDraft } from "./use-sale-draft"
 
 type Draft = { draft: SaleDraft; change: ChangeSaleDraft }
 
@@ -52,11 +54,20 @@ export async function refreshCharges({ draft, change }: Draft) {
  * answer. Nothing but `answer` (or an answer given elsewhere: `settle`)
  * ever moves its status.
  *
- * @example const steps = useChargeStep({ draft, change })
+ * Her answer may come back once this screen is gone or after another tab
+ * went on: it settles the draft on the device (`settleDraft`), like a
+ * sale's.
+ *
+ * @example const steps = useChargeStep({ draft, change, settleDraft })
  */
-export function useChargeStep({ draft, change }: Draft) {
+export function useChargeStep({
+  draft,
+  change,
+  settleDraft,
+}: Draft & { settleDraft: SettleSaleDraft }) {
   const create = useCreateCardCharge()
   const answer = useAnswerCardCharge()
+  const replying = useRef(false)
   const settle = (key: string, charge: CardCharge) =>
     change((d) => ({ ...d, payments: settleCharge(d.payments, key, charge) }))
 
@@ -114,25 +125,37 @@ export function useChargeStep({ draft, change }: Draft) {
     register(charge.key, { method: row.method, cents, count })
   }
 
-  /** Sends her answer; `then` runs once the API has it, after the row settled. */
-  const reply = (
+  /** Edits the draft on the device, if this sale is still the one there. */
+  const amend = (edit: (d: SaleDraft) => SaleDraft) =>
+    settleDraft(draft.idempotencyKey, edit)
+
+  /**
+   * Sends her answer; `then` runs once the API has it, after the row
+   * settled, with the charge and the draft on the device (null: that sale
+   * is no longer here). Through the promise: `mutate`'s own callbacks don't
+   * run after an unmount, and her answer may finish the sale.
+   */
+  const reply = async (
     charge: { key: string; id: string | null },
     say: "approve" | "decline",
-    then?: () => void
-  ) => {
-    if (charge.id === null) return
-    answer.mutate(
-      { id: charge.id, answer: say },
-      {
-        onSuccess: (now) => {
-          settle(charge.key, now)
-          then?.()
-        },
-        onError: (error) => {
-          if (error instanceof ApiError) void refreshCharges({ draft, change })
-        },
-      }
-    )
+    then?: (charge: CardCharge, draft: SaleDraft | null) => void
+  ): Promise<void> => {
+    // A second tap before the buttons show they are busy.
+    if (charge.id === null || replying.current) return
+    replying.current = true
+    try {
+      const now = await answer.mutateAsync({ id: charge.id, answer: say })
+      const saved = amend((d) => ({
+        ...d,
+        payments: settleCharge(d.payments, charge.key, now),
+      }))
+      then?.(now, saved)
+    } catch (error) {
+      if (error instanceof ApiError)
+        void refreshCharges({ draft, change: amend })
+    } finally {
+      replying.current = false
+    }
   }
 
   return {
@@ -141,7 +164,7 @@ export function useChargeStep({ draft, change }: Draft) {
     settle,
     prepare,
     prepareAgain,
-    reply,
+    reply: (...args: Parameters<typeof reply>) => void reply(...args),
     opened: (key: string) =>
       change((d) => ({
         ...d,

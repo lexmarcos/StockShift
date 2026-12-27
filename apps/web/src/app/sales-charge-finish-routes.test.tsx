@@ -190,10 +190,7 @@ describe("a sale the card already paid", () => {
       await screen.findByRole("button", { name: "Resolver cobrança" })
     )
     await app.user.click(
-      await screen.findByRole("button", { name: "Cobrar de novo" })
-    )
-    await app.user.click(
-      await screen.findByRole("button", { name: "Continuar" })
+      await screen.findByRole("button", { name: /^Cobrar de novo/ })
     )
     await screen.findByRole("link", { name: "Abrir InfinitePay" })
     expect(session.sales.charges.latest()).toMatchObject({

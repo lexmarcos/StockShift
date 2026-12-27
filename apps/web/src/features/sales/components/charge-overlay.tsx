@@ -12,15 +12,15 @@ import { cardWords } from "../utils/payment-methods"
 import { chargeStep } from "./charge-steps"
 
 /**
- * "R$ 100,00 · Cartão de crédito em 3x": what the charge took, or, while
- * its terms are being chosen, what "Continuar" will charge.
+ * "R$ 100,00 · Cartão de crédito em 3x": what the charge takes, or took (a
+ * dead one's own: what charging again takes is on its button).
  */
 function summary(flow: ChargeFlow): string {
-  const { charge, choosing, method } = flow
-  const terms =
-    charge === null || choosing
-      ? { amountCents: flow.amountCents, installments: flow.count }
-      : charge
+  const { charge, method } = flow
+  const terms = charge ?? {
+    amountCents: flow.amountCents,
+    installments: flow.count,
+  }
   const words = cardWords(method ?? "credit_card", terms.installments)
   return `${formatBrl(terms.amountCents)} · ${words}`
 }
@@ -47,13 +47,14 @@ function StepBody(props: {
 }
 
 /**
- * "Cobrar com InfinitePay", one full-screen flow on phones: the
- * installments (credit), the link that opens InfinitePay's app once the
- * charge is registered, then the question only she can answer. What it
+ * "Cobrar com InfinitePay", one full-screen flow on phones: the link that
+ * opens InfinitePay's app once the charge is registered (amount and
+ * installments are the row's), then the question only she can answer,
+ * whose "Sim" also finishes a sale that lacks nothing else. What it
  * shows comes from the draft's row, so closing it, a reload or coming back
  * to the app hours later lands on the same step.
  *
- * @example <ChargeOverlay {...overlay} task={task} row={row} amountCents={10_000} steps={steps} onApproved={done} />
+ * @example <ChargeOverlay {...overlay} task={task} row={row} amountCents={10_000} problem={null} steps={steps} sale={sale} />
  */
 export function ChargeOverlay(props: ChargeFlowInput) {
   const body = useRef<HTMLDivElement>(null)

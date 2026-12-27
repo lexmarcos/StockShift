@@ -125,7 +125,10 @@ describe("a charge on a payment row", () => {
   })
 
   it("leaves a plain row, or no row, behind it", () => {
-    expect(forgetCharge(approved, 0)).toEqual([CARD])
+    // The installments she chose are still her choice.
+    expect(forgetCharge(approved, 0)).toEqual([
+      { ...CARD, cardInstallments: 3 },
+    ])
     expect(releaseCharge(approved, "k-1")).toEqual([
       { method: "pix", amount: "" },
     ])
@@ -136,6 +139,7 @@ describe("a charge on a payment row", () => {
     expect(forgetCharge(split, 0)[0]).toEqual({
       method: "credit_card",
       amount: "100,00",
+      cardInstallments: 3,
     })
   })
 })

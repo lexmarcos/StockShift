@@ -123,20 +123,27 @@ function chargedRow(
 }
 
 /**
- * Row `index` without its charge: the same method, to be paid another way
- * (the only row covers the whole total again).
+ * Row `index` without its charge: the same method and installments, to be
+ * charged again or paid another way (the only row covers the whole total
+ * again).
  *
- * @example forgetCharge([{ method: "credit_card", amount: "100,00", charge }], 0) // [{ method: "credit_card", amount: "" }]
+ * @example forgetCharge([{ method: "credit_card", amount: "100,00", charge }], 0) // [{ method: "credit_card", amount: "", cardInstallments: 3 }]
  */
 export function forgetCharge(
   rows: readonly PaymentRow[],
   index: number
 ): PaymentRow[] {
   const row = rows[index]
-  if (!row || rowCharge(row) === null || row.method === "fiado")
-    return [...rows]
+  const charge = rowCharge(row)
+  if (!row || charge === null || row.method === "fiado") return [...rows]
   const amount = rows.length === 1 ? "" : row.amount
-  return replaceRow(rows, index, { method: row.method, amount })
+  return replaceRow(rows, index, {
+    method: row.method,
+    amount,
+    ...(row.method === "credit_card" && {
+      cardInstallments: charge.installments,
+    }),
+  })
 }
 
 /** Takes the charge's whole row off the sale; the last one leaves a fresh row. */

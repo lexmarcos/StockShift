@@ -110,24 +110,21 @@ export function setPageVisibility(state: DocumentVisibilityState): void {
   })
 }
 
-/** "Cobrar com InfinitePay" up to the ready link (credit: `installments`). */
+/** The main button of "Nova venda" while a card waits to be charged. */
+export const CHARGE = /^Cobrar R\$/
+
+/** "Cobrar R$ X" up to the ready link (credit: `installments`, said in the sale). */
 export async function prepareCharge(
   app: ChargingApp,
   { installments = 1 }: { installments?: number } = {}
 ): Promise<HTMLElement> {
-  await app.user.click(
-    await screen.findByRole("button", { name: /^Cobrar com InfinitePay/ })
-  )
-  const dialog = await screen.findByRole("dialog")
-  const next = within(dialog).queryByRole("button", { name: "Continuar" })
-  if (next) {
-    if (installments > 1)
-      await app.user.selectOptions(
-        within(dialog).getByRole("combobox", { name: "Parcelas" }),
-        String(installments)
-      )
-    await app.user.click(next)
-  }
+  const charge = await screen.findByRole("button", { name: CHARGE })
+  if (installments > 1)
+    await app.user.selectOptions(
+      screen.getByRole("combobox", { name: "Em quantas vezes?" }),
+      String(installments)
+    )
+  await app.user.click(charge)
   return screen.findByRole("link", { name: "Abrir InfinitePay" })
 }
 
@@ -173,10 +170,14 @@ export function findQuestion(): Promise<HTMLElement> {
   return screen.findByRole("dialog", { name: QUESTION })
 }
 
+/** "Sim" as it reads when it finishes the sale, and when something is missing. */
+export const YES_AND_FINISH = "Sim, aprovou: finalizar venda"
+export const YES_AND_BACK = "Sim, aprovou: voltar à venda"
+
 /** Answers the question and waits for the overlay to say so (or close). */
 export async function answer(
   app: ChargingApp,
-  reply: "Sim, aprovou" | "Não aprovou"
+  reply: typeof YES_AND_FINISH | typeof YES_AND_BACK | "Não aprovou"
 ): Promise<void> {
   await app.user.click(
     within(await findQuestion()).getByRole("button", { name: reply })

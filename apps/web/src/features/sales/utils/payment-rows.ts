@@ -89,6 +89,17 @@ export function changeCardInstallments(
   )
 }
 
+/** Whether a card row was charged on another card machine, as she says. */
+export function changeMachine(
+  rows: readonly PaymentRow[],
+  index: number,
+  otherMachine: boolean
+): PaymentRow[] {
+  return rows.map((row, at) =>
+    at === index && row.method !== "fiado" ? { ...row, otherMachine } : row
+  )
+}
+
 /** Changes the fiado row's terms (other rows have none). */
 export function changeTerms(
   rows: readonly PaymentRow[],

@@ -26,6 +26,8 @@ function finish(user: UserEvent) {
   return user.click(screen.getByRole("button", { name: "Finalizar venda" }))
 }
 
+// No InfinitePay here, whatever the screen's size: `openCharging` is the phone
+// that has it.
 describe.each(DEVICES)("credit on another card machine (%s)", (device) => {
   it("asks in how many times only for credit, 1x unless she says", async () => {
     const { session, kaiak } = chargingSession()
@@ -81,7 +83,7 @@ describe.each(DEVICES)("credit on another card machine (%s)", (device) => {
   })
 })
 
-it("starts InfinitePay's charge from the number she already gave", async () => {
+it("charges InfinitePay in the number she already gave, asked once", async () => {
   const { session, kaiak } = chargingSession()
   saveDraft(session, [kaiak[0]], {
     payments: [{ method: "credit_card", amount: "", cardInstallments: 4 }],
@@ -90,14 +92,16 @@ it("starts InfinitePay's charge from the number she already gave", async () => {
 
   await app.user.click(
     await screen.findByRole("button", {
-      name: spaced(`Cobrar com InfinitePay · ${shownBrl(6990)}`),
+      name: spaced(`Cobrar ${shownBrl(6990)}`),
     })
   )
 
-  const dialog = await screen.findByRole("dialog")
   expect(
-    within(dialog).getByRole("combobox", { name: "Parcelas" })
-  ).toHaveValue("4")
+    await screen.findByRole("link", { name: "Abrir InfinitePay" })
+  ).toBeVisible()
+  expect(session.sales.requestsTo("createCardCharge")[0]?.body).toMatchObject({
+    installments: 4,
+  })
 })
 
 describe("a customer pays their fiado by credit card", () => {

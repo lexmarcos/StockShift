@@ -4,6 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { shownBrl } from "@/testing/catalog-fixtures"
 import {
   answer,
+  CHARGE,
   chargeAndComeBack,
   chargeKeys,
   chargingSession,
@@ -16,6 +17,7 @@ import {
   savedDraft,
   setPageVisibility,
   tapLink,
+  YES_AND_FINISH,
 } from "@/testing/charge-fixtures"
 import { findToast } from "@/testing/find-toast"
 import {
@@ -30,7 +32,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const OFFER = /^Cobrar com InfinitePay/
+const HOW_MANY = "Em quantas vezes?"
+const OTHER_MACHINE = "Já cobrei em outra maquininha"
 
 /** The one charge the draft on this device holds. */
 function draftCharge() {
@@ -50,16 +53,17 @@ function saleStore() {
   return screen.getByText("Loja:", { selector: "span" }).parentElement
 }
 
-describe("offering InfinitePay on a card row", () => {
-  it("offers it on a phone with the row's amount, never on a computer", async () => {
+describe("the main button with a card chosen", () => {
+  it("charges the row's amount on a phone, and finishes the sale on a computer", async () => {
     const { session, kaiak } = chargingSession()
     saveDraft(session, [kaiak[0]])
     openCharging(session)
     expect(
       await screen.findByRole("button", {
-        name: spaced(`Cobrar com InfinitePay · ${shownBrl(6990)}`),
+        name: spaced(`Cobrar ${shownBrl(6990)}`),
       })
     ).toBeEnabled()
+    expect(screen.queryByRole("button", { name: "Finalizar venda" })).toBeNull()
     cleanup()
 
     openCharging(session, {
@@ -67,23 +71,33 @@ describe("offering InfinitePay on a card row", () => {
       charging: { ...ON_PHONE, onPhone: false },
     })
     await screen.findByRole("button", { name: "Finalizar venda" })
-    expect(screen.queryByRole("button", { name: OFFER })).toBeNull()
+    expect(screen.queryByRole("button", { name: CHARGE })).toBeNull()
+    expect(screen.queryByRole("button", { name: OTHER_MACHINE })).toBeNull()
   })
 
-  it("isn't offered on Pix, and other card machines stay as they were", async () => {
+  it("finishes a sale on Pix, or on a card once she says another machine charged it", async () => {
     const { session, kaiak } = chargingSession()
     saveDraft(session, [kaiak[0]], {
       payments: [{ method: "pix", amount: "" }],
     })
     const app = openCharging(session)
     await screen.findByRole("button", { name: "Finalizar venda" })
-    expect(screen.queryByRole("button", { name: OFFER })).toBeNull()
+    expect(screen.queryByRole("button", { name: CHARGE })).toBeNull()
     await app.user.selectOptions(
       screen.getByRole("combobox", { name: "Pagamento" }),
       "credit_card"
     )
-    expect(screen.getByRole("button", { name: OFFER })).toBeEnabled()
+    expect(screen.queryByRole("button", { name: "Finalizar venda" })).toBeNull()
 
+    const other = screen.getByRole("button", { name: OTHER_MACHINE })
+    expect(other).toHaveAttribute("aria-pressed", "false")
+    await app.user.click(other)
+    expect(other).toHaveAttribute("aria-pressed", "true")
+    expect(savedDraft()?.payments).toMatchObject([{ otherMachine: true }])
+    // A wrong tap is taken back by another.
+    await app.user.click(other)
+    expect(screen.getByRole("button", { name: CHARGE })).toBeVisible()
+    await app.user.click(other)
     await app.user.click(
       screen.getByRole("button", { name: "Finalizar venda" })
     )
@@ -100,12 +114,26 @@ describe("offering InfinitePay on a card row", () => {
     saveDraft(session, [kaiak[0]], {
       discount: { kind: "cents", text: "69,00" },
     })
-    openCharging(session)
-    const small = await screen.findByRole("button", { name: OFFER })
-    expect(small).toBeDisabled()
-    expect(small).toHaveAccessibleDescription(
-      spacedPattern(
-        "Para cobrar com InfinitePay: O InfinitePay só cobra a partir de R$ 1,00."
+    const small = openCharging(session)
+    await small.user.click(await screen.findByRole("button", { name: CHARGE }))
+    await waitFor(() =>
+      expect(document.activeElement).toHaveTextContent(
+        spacedPattern("O InfinitePay só cobra a partir de R$ 1,00.")
+      )
+    )
+    cleanup()
+
+    saveDraft(session, [kaiak[0]], {
+      discount: { kind: "cents", text: "67,40" },
+      payments: [{ method: "credit_card", amount: "", cardInstallments: 3 }],
+    })
+    const thin = openCharging(session)
+    await thin.user.click(await screen.findByRole("button", { name: CHARGE }))
+    await waitFor(() =>
+      expect(document.activeElement).toHaveTextContent(
+        spacedPattern(
+          "Cada parcela no InfinitePay tem de ser de R$ 1,00 ou mais. Escolha menos vezes."
+        )
       )
     )
     cleanup()
@@ -116,25 +144,24 @@ describe("offering InfinitePay on a card row", () => {
         { method: "pix", amount: "9,90" },
       ],
     })
-    openCharging(session)
-    const short = await screen.findByRole("button", { name: OFFER })
-    expect(short).toBeDisabled()
-    expect(short).toHaveAccessibleDescription(
-      spacedPattern(
-        `Para cobrar com InfinitePay: Falta ${shownBrl(1000)} para completar o total.`
+    const short = openCharging(session)
+    await short.user.click(await screen.findByRole("button", { name: CHARGE }))
+    await waitFor(() =>
+      expect(document.activeElement).toHaveTextContent(
+        spacedPattern(`Falta ${shownBrl(1000)} para completar o total.`)
       )
     )
+    expect(session.sales.requestsTo("createCardCharge")).toHaveLength(0)
   })
 })
 
 describe("charging in InfinitePay's app", () => {
-  it("asks the installments, registers the charge, then shows a ready link with the proven parameters", async () => {
+  it("takes the sale's installments, registers the charge, then shows a ready link with the proven parameters", async () => {
     const { session, kaiak } = chargingSession()
     saveDraft(session, [kaiak[0]])
     const app = openCharging(session)
 
-    await app.user.click(await screen.findByRole("button", { name: OFFER }))
-    const picker = await screen.findByRole("combobox", { name: "Parcelas" })
+    const picker = await screen.findByRole("combobox", { name: HOW_MANY })
     const options = within(picker)
       .getAllByRole("option")
       .map((option) => option.textContent.replace(/\s/g, " "))
@@ -142,9 +169,16 @@ describe("charging in InfinitePay's app", () => {
     expect(options.at(-1)).toBe(`12x de ${shownBrl(582)}`)
     expect(session.sales.requestsTo("createCardCharge")).toHaveLength(0)
     await app.user.selectOptions(picker, "3")
-    await app.user.click(screen.getByRole("button", { name: "Continuar" }))
+    await app.user.click(screen.getByRole("button", { name: CHARGE }))
 
+    // One tap: the number isn't asked again, only shown.
     const link = await screen.findByRole("link", { name: "Abrir InfinitePay" })
+    const ready = screen.getByRole("dialog", { name: "Cobrança pronta" })
+    expect(within(ready).queryByRole("combobox")).toBeNull()
+    expect(ready).toHaveAccessibleDescription(chargeHeader(3))
+    expect(ready.textContent.replace(/\s/g, " ")).toContain(
+      `${shownBrl(6990)} no crédito, em 3x de ${shownBrl(2330)}`
+    )
     const { orderRef } = session.sales.charges.latest()
     expect(link).toHaveAttribute(
       "href",
@@ -178,7 +212,8 @@ describe("charging in InfinitePay's app", () => {
     expect(link.getAttribute("href")).toContain(
       "payment_method=debit&installments=1&"
     )
-    expect(screen.queryByRole("combobox", { name: "Parcelas" })).toBeNull()
+    expect(screen.getByRole("dialog").textContent).toMatch(/no débito/)
+    expect(screen.queryByRole("combobox", { name: HOW_MANY })).toBeNull()
   })
 
   it("has the charge's key on the device before the request goes out", async () => {
@@ -186,7 +221,7 @@ describe("charging in InfinitePay's app", () => {
     saveDraft(session, [kaiak[0]])
     const release = session.sales.hold("createCardCharge")
     const app = openCharging(session)
-    const offer = await screen.findByRole("button", { name: OFFER })
+    const offer = await screen.findByRole("button", { name: CHARGE })
     const savedAtRequest: (string | undefined)[] = []
     const original = window.fetch.bind(window)
     vi.spyOn(window, "fetch").mockImplementation((...args) => {
@@ -194,9 +229,6 @@ describe("charging in InfinitePay's app", () => {
       return original(...args)
     })
     await app.user.click(offer)
-    await app.user.click(
-      await screen.findByRole("button", { name: "Continuar" })
-    )
 
     await screen.findByText("Preparando a cobrança…")
     await waitFor(() => expect(chargeKeys(session)).toHaveLength(1))
@@ -218,12 +250,11 @@ describe("charging in InfinitePay's app", () => {
     saveDraft(session, [kaiak[0]])
     session.sales.failWith("createCardCharge", "lost-response")
     const app = openCharging(session)
-    await app.user.click(await screen.findByRole("button", { name: OFFER }))
     await app.user.selectOptions(
-      await screen.findByRole("combobox", { name: "Parcelas" }),
+      await screen.findByRole("combobox", { name: HOW_MANY }),
       "2"
     )
-    await app.user.click(screen.getByRole("button", { name: "Continuar" }))
+    await app.user.click(screen.getByRole("button", { name: CHARGE }))
     expect(
       await screen.findByText(/Nada foi cobrado do cartão ainda\.$/)
     ).toBeVisible()
@@ -254,41 +285,39 @@ describe("charging in InfinitePay's app", () => {
         "amount_cents must be >= 7000 (at least 100 per installment, 70 asked), got 6990",
     })
     const app = openCharging(session)
-    await app.user.click(await screen.findByRole("button", { name: OFFER }))
-    await app.user.click(
-      await screen.findByRole("button", { name: "Continuar" })
-    )
+    await app.user.click(await screen.findByRole("button", { name: CHARGE }))
     expect(
       await screen.findByText(/Cada parcela tem de ser de R\$ 1,00 ou mais/)
     ).toBeVisible()
     expect(draftCharge()).toBeNull()
     session.sales.recover("createCardCharge")
 
-    await app.user.click(screen.getByRole("button", { name: "Continuar" }))
+    await app.user.click(screen.getByRole("button", { name: "Tentar de novo" }))
 
     await screen.findByRole("link", { name: "Abrir InfinitePay" })
     const [refused, made] = chargeKeys(session)
     expect(made).not.toBe(refused)
   })
 
-  it("cancels a charge never opened without a question", async () => {
+  it("cancels a charge never opened without a question, and keeps the installments", async () => {
     const { session, kaiak } = chargingSession()
     saveDraft(session, [kaiak[0]])
     const app = openCharging(session)
-    await prepareCharge(app)
+    await prepareCharge(app, { installments: 3 })
 
     await app.user.click(
       screen.getByRole("button", { name: "Cancelar cobrança" })
     )
 
-    expect(await screen.findByRole("button", { name: OFFER })).toBeEnabled()
+    expect(await screen.findByRole("button", { name: CHARGE })).toBeEnabled()
+    expect(screen.getByRole("combobox", { name: HOW_MANY })).toHaveValue("3")
     expect(session.sales.charges.latest().status).toBe("declined")
     expect(draftCharge()).toBeNull()
   })
 })
 
 describe("coming back from InfinitePay's app", () => {
-  it("asks whether it approved, pays the sale with the charge, and shows it on the sale", async () => {
+  it("asks whether it approved and why, and the answer finishes the sale with the charge", async () => {
     const { session, kaiak } = chargingSession()
     saveDraft(session, [kaiak[0]])
     const app = openCharging(session)
@@ -299,18 +328,15 @@ describe("coming back from InfinitePay's app", () => {
     })
     expect(await within(question).findByText("QDSLRR")).toBeVisible()
     expect(question).toHaveTextContent(
-      "Isso sozinho não quer dizer que aprovou"
+      "O InfinitePay não avisa o StockShift se o cartão passou: responda pelo que apareceu na tela dele."
     )
-    await answer(app, "Sim, aprovou")
+    expect(question).toHaveTextContent(
+      "“Sim” finaliza a venda: se for engano, só cancelando a venda."
+    )
+    // Not even the code reads as an approval.
+    expect(question).not.toHaveTextContent(/autoriza/)
+    await answer(app, YES_AND_FINISH)
 
-    expect(
-      await findToast(
-        `Cartão aprovado: ${shownBrl(6990)}. Agora finalize a venda.`
-      )
-    ).toBeVisible()
-    await app.user.click(
-      await screen.findByRole("button", { name: "Finalizar venda" })
-    )
     await findToast(`Venda finalizada: ${shownBrl(6990)}`)
     const charge = session.sales.charges.latest()
     expect(session.sales.requestsTo("createSale")[0]?.body).toMatchObject({
@@ -337,7 +363,7 @@ describe("coming back from InfinitePay's app", () => {
     expect(session.sales.requestsTo("approveCardCharge")).toHaveLength(0)
     expect(session.sales.charges.latest().status).toBe("open")
     expect(draftCharge()?.status).toBe("open")
-    for (const name of ["Sim, aprovou", "Não aprovou"])
+    for (const name of [YES_AND_FINISH, "Não aprovou"])
       expect(within(question).getByRole("button", { name })).not.toHaveFocus()
   })
 
@@ -355,7 +381,7 @@ describe("coming back from InfinitePay's app", () => {
     expect(reads()).toBe(stopped)
 
     expect(
-      within(question).getByRole("button", { name: "Sim, aprovou" })
+      within(question).getByRole("button", { name: YES_AND_FINISH })
     ).toBeEnabled()
     // Back on screen again: it looks again.
     setPageVisibility("hidden")
@@ -451,10 +477,7 @@ describe("coming back from InfinitePay's app", () => {
     })
 
     await app.user.click(
-      within(dead).getByRole("button", { name: "Cobrar de novo" })
-    )
-    await app.user.click(
-      await screen.findByRole("button", { name: "Continuar" })
+      within(dead).getByRole("button", { name: /^Cobrar de novo/ })
     )
 
     await screen.findByRole("link", { name: "Abrir InfinitePay" })
@@ -466,29 +489,26 @@ describe("coming back from InfinitePay's app", () => {
     ])
   })
 
-  it("after a decline, keeps the installments, and the header says what will be charged", async () => {
+  it("after a decline, keeps the installments, and the button says what will be charged", async () => {
     const { session, kaiak } = chargingSession()
     saveDraft(session, [kaiak[0]])
     const app = openCharging(session)
     await chargeAndComeBack(app, { installments: 3 })
     await answer(app, "Não aprovou")
-    await app.user.click(
-      await screen.findByRole("button", { name: "Cobrar de novo" })
-    )
-
-    const terms = await screen.findByRole("dialog", {
-      name: "Cobrar com InfinitePay",
+    const dead = await screen.findByRole("dialog", {
+      name: "O cartão não aprovou",
     })
-    const installments = within(terms).getByRole("combobox", {
-      name: "Parcelas",
-    })
+    const chargeAgain = (count: number) =>
+      within(dead).getByRole("button", {
+        name: spaced(`Cobrar de novo: ${shownBrl(6990)} em ${count}x`),
+      })
+    const installments = within(dead).getByRole("combobox", { name: HOW_MANY })
     expect(installments).toHaveValue("3")
-    expect(terms).toHaveAccessibleDescription(chargeHeader(3))
+    expect(chargeAgain(3)).toBeEnabled()
     await app.user.selectOptions(installments, "2")
-    expect(terms).toHaveAccessibleDescription(chargeHeader(2))
-    await app.user.click(
-      within(terms).getByRole("button", { name: "Continuar" })
-    )
+    // What was refused stays as it was.
+    expect(dead).toHaveAccessibleDescription(chargeHeader(3))
+    await app.user.click(chargeAgain(2))
 
     await screen.findByRole("link", { name: "Abrir InfinitePay" })
     expect(session.sales.charges.charges.map((c) => c.installments)).toEqual([
@@ -522,16 +542,15 @@ describe("coming back from InfinitePay's app", () => {
     await app.user.click(
       await screen.findByRole("button", { name: "Resolver cobrança" })
     )
-    await app.user.click(
-      await screen.findByRole("button", { name: "Cobrar de novo" })
-    )
 
-    expect(
-      await screen.findByRole("combobox", { name: "Parcelas" })
-    ).toHaveValue("2")
-    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
-      spacedPattern(`${shownBrl(250)} · Cartão de crédito em 2x`)
+    expect(await screen.findByRole("combobox", { name: HOW_MANY })).toHaveValue(
+      "2"
     )
+    expect(
+      screen.getByRole("button", {
+        name: spaced(`Cobrar de novo: ${shownBrl(250)} em 2x`),
+      })
+    ).toBeEnabled()
   })
 
   it("never sells on a declined charge as if another machine took the card", async () => {
@@ -595,7 +614,7 @@ describe("coming back from InfinitePay's app", () => {
     expect(screen.queryByText("Valores fecham o total")).toBeNull()
   })
 
-  it("undoes a wrong “Não aprovou”", async () => {
+  it("undoes a wrong “Não aprovou”, then finishes in one more tap", async () => {
     const { session, kaiak } = chargingSession()
     saveDraft(session, [kaiak[0]])
     const app = openCharging(session)
@@ -606,8 +625,15 @@ describe("coming back from InfinitePay's app", () => {
       await screen.findByRole("button", { name: "Toquei errado: aprovou" })
     )
 
-    expect(await screen.findByText("InfinitePay: aprovado")).toBeVisible()
+    const approved = await screen.findByRole("dialog", {
+      name: "Cobrança aprovada",
+    })
     expect(session.sales.charges.latest().status).toBe("approved")
+    expect(session.sales.requestsTo("createSale")).toHaveLength(0)
+    await app.user.click(
+      within(approved).getByRole("button", { name: "Finalizar venda" })
+    )
+    await findToast(`Venda finalizada: ${shownBrl(6990)}`)
   })
 
   it("keeps the question when the answer gets lost, and takes it again", async () => {
@@ -618,15 +644,16 @@ describe("coming back from InfinitePay's app", () => {
     const question = await chargeAndComeBack(app)
 
     await app.user.click(
-      within(question).getByRole("button", { name: "Sim, aprovou" })
+      within(question).getByRole("button", { name: YES_AND_FINISH })
     )
     expect(
       await screen.findByText(/Sua resposta ainda não foi guardada\.$/)
     ).toBeVisible()
     expect(draftCharge()?.status).toBe("open")
-    await answer(app, "Sim, aprovou")
+    await answer(app, YES_AND_FINISH)
 
-    expect(await screen.findByText("InfinitePay: aprovado")).toBeVisible()
+    await findToast(`Venda finalizada: ${shownBrl(6990)}`)
+    expect(session.sales.sales.sales).toHaveLength(1)
   })
 
   it("takes an answer given somewhere else (the API's status, not the codes)", async () => {
@@ -638,11 +665,17 @@ describe("coming back from InfinitePay's app", () => {
     session.sales.charges.latest().status = "approved"
     setPageVisibility("visible")
 
-    expect(
-      await screen.findByRole("dialog", { name: "Cobrança aprovada" })
-    ).toBeVisible()
+    const approved = await screen.findByRole("dialog", {
+      name: "Cobrança aprovada",
+    })
     expect(draftCharge()?.status).toBe("approved")
     expect(screen.queryByRole("dialog", { name: QUESTION })).toBeNull()
+    // Someone else said it: finishing is still hers to ask.
+    expect(session.sales.requestsTo("createSale")).toHaveLength(0)
+    await app.user.click(
+      within(approved).getByRole("button", { name: "Finalizar venda" })
+    )
+    await findToast(`Venda finalizada: ${shownBrl(6990)}`)
   })
 
   it("keeps an empty sale in the store she switched to", async () => {

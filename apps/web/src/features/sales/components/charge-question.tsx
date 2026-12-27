@@ -5,9 +5,20 @@ import type { CardCharge } from "@/types/api"
 /** Asked after InfinitePay's app was opened: only what she saw there counts. */
 export const CHARGE_QUESTION = "Apareceu “Tudo certo” no InfinitePay?"
 
+/** Why StockShift asks, in one sentence. */
+export function WhyAsked() {
+  return (
+    <p className="text-base">
+      O InfinitePay não avisa o StockShift se o cartão passou: responda pelo que
+      apareceu na tela dele.
+    </p>
+  )
+}
+
 /**
- * The codes InfinitePay's app brought back, when they did. Worded so they
- * never read as an approval: a charge that failed can bring them too.
+ * The codes InfinitePay's app brought back, when they did, only to find the
+ * charge there. Never worded as an approval ("autorização"): a charge that
+ * failed can bring them too.
  *
  * @example <ChargeCodesNote charge={charge} />
  */
@@ -17,10 +28,9 @@ export function ChargeCodesNote({ charge }: { charge: CardCharge | null }) {
     // Out of the flow while empty: it must exist before it has news to tell.
     <div aria-live="polite" className="empty:absolute">
       {aut && (
-        <p className="text-base">
-          O InfinitePay devolveu a autorização{" "}
-          <span className="font-medium">{aut}</span>. Isso sozinho não quer
-          dizer que aprovou: responda pelo que apareceu na tela dele.
+        <p className="text-base text-muted-foreground">
+          Código da cobrança no InfinitePay:{" "}
+          <span className="font-medium">{aut}</span>
         </p>
       )}
     </div>
@@ -29,17 +39,18 @@ export function ChargeCodesNote({ charge }: { charge: CardCharge | null }) {
 
 /**
  * The two answers, alike on purpose: neither is suggested, and nothing
- * answers for her.
+ * answers for her. `approveLabel` says what else "Sim" does.
  *
- * @example <ChargeAnswers pending={null} onAnswer={(say) => reply(say)} />
+ * @example <ChargeAnswers approveLabel="Sim, aprovou" pending={null} onAnswer={(say) => reply(say)} />
  */
 export function ChargeAnswers(props: {
+  approveLabel: string
   /** The answer being sent. */
   pending: "approve" | "decline" | null
   onAnswer: (answer: "approve" | "decline") => void
 }) {
   const answers = [
-    { say: "approve", label: "Sim, aprovou" },
+    { say: "approve", label: props.approveLabel },
     { say: "decline", label: "Não aprovou" },
   ] as const
   return (

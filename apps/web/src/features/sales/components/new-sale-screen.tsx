@@ -1,10 +1,7 @@
-import { QrCodeIcon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import { useState, type ReactNode } from "react"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
 import { Page } from "@/components/layouts/page"
-import { PendingButton } from "@/components/overlay-task/overlay-buttons"
 import { BarcodeScanner } from "@/components/scanner/barcode-scanner"
 import { ScanTally } from "@/components/scanner/scan-tally"
 import { Button } from "@/components/ui/button"
@@ -32,6 +29,8 @@ import {
 import { PAYMENT_WORDS, resolveDiscount, settleRows } from "../utils/sale-money"
 import { saleProblem } from "../utils/sale-request"
 import { BusinessDayField } from "./business-day-field"
+import { ReopenedSaleNotice } from "./reopened-sale-notice"
+import { SaleActions } from "./sale-actions"
 import { SaleCustomer, useCustomerPicker } from "./sale-customer"
 import { SaleLines } from "./sale-lines"
 import { SaleNoStore } from "./sale-no-store"
@@ -83,46 +82,6 @@ function UnansweredCharge({ charges }: { charges: SaleCharges }) {
           : "Há uma cobrança no InfinitePay começada. Para mudar a venda, termine ou cancele a cobrança."}
       </p>
     </section>
-  )
-}
-
-/** What the bottom of the screen does while a charge waits. */
-function AnswerAction({ charges }: { charges: SaleCharges }) {
-  return (
-    <Button size="lg" onClick={charges.unanswered?.onAnswer}>
-      {charges.unanswered?.opened ? "Responder cobrança" : "Continuar cobrança"}
-    </Button>
-  )
-}
-
-function SaleActions(props: {
-  locked: boolean
-  pending: boolean
-  pendingLabel: string
-  onScan: () => void
-  onSend: () => void
-}) {
-  return (
-    <div className="grid grid-cols-2 gap-2">
-      {!props.locked && (
-        <Button variant="outline" size="lg" onClick={props.onScan}>
-          <HugeiconsIcon
-            icon={QrCodeIcon}
-            data-icon="inline-start"
-            aria-hidden
-          />
-          Ler etiquetas
-        </Button>
-      )}
-      <div className={props.locked ? "col-span-2 grid" : "grid"}>
-        <PendingButton
-          pending={props.pending}
-          label={props.locked ? "Tentar de novo" : "Finalizar venda"}
-          pendingLabel={props.pendingLabel}
-          onClick={props.onSend}
-        />
-      </div>
-    </div>
   )
 }
 
@@ -194,7 +153,6 @@ function SaleForm() {
     change,
     settle,
     currentStoreId,
-    onFailed: stopped,
   })
   // Read each time: the app may stay open past midnight.
   const today = companyToday()
@@ -227,24 +185,35 @@ function SaleForm() {
   const charges = useSaleCharges({
     draft,
     change,
+    settle,
     finish: () => {
       finishClean()
       link.clearFailure()
     },
     today,
+    tried,
     onCharging: () => {
       clearFailure()
       link.clearFailure()
+      setTried(false)
     },
+    onMissing: () => {
+      setTried(true)
+      stopped()
+    },
+    sale: submission,
   })
   const locked = draft.uncertain || charges.unanswered !== null
-  const send = () => {
+  const goOn = () => {
     // The link asked for may hold these units: only it may go out again.
     if (link.awaiting) return link.retry()
     link.clearFailure()
     clearFailure()
     setTried(true)
-    if (saleProblem(draft, today) === null) submission.submit()
+    if (charges.next) {
+      if (!charges.next.onCharge()) stopped()
+    } else if (saleProblem(draft, today) === null)
+      submission.submit(draft, stopped)
     else stopped()
   }
   const storeName = stores.find((s) => s.id === draft.storeId)?.name
@@ -254,21 +223,23 @@ function SaleForm() {
       title={TITLE}
       back={BACK}
       primaryAction={
-        charges.unanswered ? (
-          <AnswerAction charges={charges} />
-        ) : (
-          <SaleActions
-            locked={draft.uncertain}
-            pending={submission.pending || link.pending}
-            pendingLabel={link.pending ? "Gerando link" : "Finalizando"}
-            onScan={() => setScanning(true)}
-            onSend={send}
-          />
-        )
+        <SaleActions
+          charges={charges}
+          locked={draft.uncertain}
+          pending={submission.pending || link.pending}
+          pendingLabel={link.pending ? "Gerando link" : "Finalizando"}
+          onScan={() => setScanning(true)}
+          onGoOn={goOn}
+        />
       }
     >
       <div ref={content} className="flex flex-col gap-8">
         <UnansweredCharge charges={charges} />
+        <ReopenedSaleNotice
+          draft={draft}
+          locked={locked}
+          onDiscard={charges.onDiscard}
+        />
         <div className="flex flex-col gap-2">
           {storeName && (
             <p className="text-base">
@@ -366,10 +337,11 @@ function SaleForm() {
  * camera stays open; "Digitar código" too), each sellable unit comes in
  * at the store's price, a refused one is said with the reason; then the
  * customer (optional), a discount on the total (R$ or %), the payment (one
- * method by default, "Dividir pagamento" for more; on phones a card can be
- * charged in InfinitePay's app, and the sale waits for her answer; or the
- * whole sale by a payment link, where the API offers it) and "Finalizar
- * venda", pinned at the bottom. The draft and its idempotency key survive a call
+ * method by default, "Dividir pagamento" for more; or the whole sale by a
+ * payment link, where the API offers it) and one main button, pinned at the
+ * bottom: "Finalizar venda", or, on phones with a card nobody charged,
+ * "Cobrar R$ X", which goes to InfinitePay's app and whose "Sim, aprovou"
+ * finishes the sale. The draft and its idempotency key survive a call
  * or a reload; a lost answer locks it to "Tentar de novo" with the same
  * key. "Data: Hoje" can be another day for a sale typed in later. A sale
  * with nothing read happens in the current store (the route
