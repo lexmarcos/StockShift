@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { ReactNode, Ref } from "react"
 
 import { formatBrl } from "@/utils/money"
 
@@ -16,6 +16,7 @@ import { SaleTotals } from "./sale-totals"
 
 const PAYMENT_ROWS_WORDS: PaymentRowsWords = {
   legend: "Pagamento",
+  method: "Forma de pagamento",
   split: "Dividir pagamento",
   nothing: "Nada a receber: o desconto cobre a venda toda.",
 }
@@ -52,9 +53,11 @@ function LinkOfferButton({ offer }: { offer: LinkOffer }) {
  * (with InfinitePay on card rows, or the whole of it by a payment link),
  * and what to do when the total moved after the card was charged.
  *
- * @example <SalePayment draft={draft} change={change} money={money} locked={false} fiado={fiado} charges={charges} link={link} />
+ * @example <SalePayment ref={payment} draft={draft} change={change} money={money} locked={false} fiado={fiado} charges={charges} link={link} />
  */
 export function SalePayment(props: {
+  /** For the summary beside the main button to bring her here. */
+  ref: Ref<HTMLElement>
   draft: SaleDraft
   change: ChangeSaleDraft
   money: SaleMoney
@@ -65,7 +68,12 @@ export function SalePayment(props: {
 }): ReactNode {
   const { draft, change, money, locked, charges, link } = props
   return (
-    <section aria-labelledby="sale-money" className="flex flex-col gap-4">
+    <section
+      ref={props.ref}
+      tabIndex={-1}
+      aria-labelledby="sale-money"
+      className="flex scroll-mt-[calc(--spacing(4)+env(safe-area-inset-top))] flex-col gap-4 outline-none"
+    >
       <h2 id="sale-money" className="text-lg font-medium">
         Pagamento
       </h2>
@@ -90,6 +98,7 @@ export function SalePayment(props: {
           disabled={locked}
           fiado={props.fiado}
           charges={charges.rows}
+          asksMethod
           asksCardInstallments
           onChange={(payments) => change((d) => ({ ...d, payments }))}
         />

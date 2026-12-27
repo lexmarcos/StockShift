@@ -6,6 +6,7 @@ import {
   paymentMethodLabel,
 } from "./payment-methods"
 import { newSaleDraft, type SaleDraft } from "./sale-draft"
+import { UNCHOSEN_ROW } from "./sale-money"
 import { saleProblem, saleRequest } from "./sale-request"
 import { paymentWords, receivedCents, signedBrl } from "./sale-words"
 
@@ -26,6 +27,7 @@ function draftWith(change: Partial<SaleDraft>): SaleDraft {
         photoUrl: null,
       },
     ],
+    payments: [{ method: "pix", amount: "" }],
     ...change,
   }
 }
@@ -87,7 +89,18 @@ describe("saleRequest", () => {
     expect(
       saleProblem(draftWith({ discount: { kind: "percent", text: "200" } }))
     ).toMatch(/^Desconto em %/)
+    expect(saleProblem(draftWith({ payments: [UNCHOSEN_ROW] }))).toBe(
+      "Escolha a forma de pagamento."
+    )
     expect(saleProblem(draftWith({}))).toBeNull()
+  })
+
+  it("asks for no method when the discount covers the sale", () => {
+    const free = draftWith({
+      discount: { kind: "percent", text: "100" },
+      payments: [UNCHOSEN_ROW],
+    })
+    expect(saleRequest(free)).toMatchObject({ payments: [] })
   })
 })
 

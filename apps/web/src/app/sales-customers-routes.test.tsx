@@ -6,6 +6,7 @@ import { findToast } from "@/testing/find-toast"
 import { typeInScanner } from "@/testing/inventory-fixtures"
 import type { Device } from "@/testing/render-app"
 import {
+  choosePayment,
   openSales,
   preloadSalesRoutes,
   salesSession,
@@ -219,6 +220,7 @@ describe.each(DEVICES)("the sale's customer (%s)", (device) => {
       ).toBeNull()
     )
     expect(screen.getByText("Maria Souza")).toBeVisible()
+    await choosePayment(app.user, "Pix")
     await app.user.click(
       screen.getByRole("button", { name: "Finalizar venda" })
     )

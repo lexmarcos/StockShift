@@ -1,6 +1,7 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
+import { rowCharge } from "@/features/sales/utils/sale-money"
 import { shownBrl } from "@/testing/catalog-fixtures"
 import {
   answer,
@@ -21,6 +22,7 @@ import {
 } from "@/testing/charge-fixtures"
 import { findToast } from "@/testing/find-toast"
 import {
+  choosePayment,
   preloadSalesRoutes,
   spaced,
   spacedPattern,
@@ -37,8 +39,7 @@ const OTHER_MACHINE = "Já cobrei em outra maquininha"
 
 /** The one charge the draft on this device holds. */
 function draftCharge() {
-  const row = savedDraft()?.payments[0]
-  return row && row.method !== "fiado" ? (row.charge ?? null) : null
+  return rowCharge(savedDraft()?.payments[0])
 }
 
 /** The charge's header for the R$ 69,90 of these sales. */
@@ -83,10 +84,7 @@ describe("the main button with a card chosen", () => {
     const app = openCharging(session)
     await screen.findByRole("button", { name: "Finalizar venda" })
     expect(screen.queryByRole("button", { name: CHARGE })).toBeNull()
-    await app.user.selectOptions(
-      screen.getByRole("combobox", { name: "Pagamento" }),
-      "credit_card"
-    )
+    await choosePayment(app.user, "Cartão de crédito")
     expect(screen.queryByRole("button", { name: "Finalizar venda" })).toBeNull()
 
     const other = screen.getByRole("button", { name: OTHER_MACHINE })
@@ -582,10 +580,7 @@ describe("coming back from InfinitePay's app", () => {
     await app.user.click(
       await screen.findByRole("button", { name: "Mudar a forma de pagamento" })
     )
-    await app.user.selectOptions(
-      await screen.findByRole("combobox", { name: "Pagamento" }),
-      "cash"
-    )
+    await choosePayment(app.user, "Dinheiro")
     await app.user.click(
       screen.getByRole("button", { name: "Finalizar venda" })
     )

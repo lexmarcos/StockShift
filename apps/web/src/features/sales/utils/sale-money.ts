@@ -102,14 +102,20 @@ function percentDiscount(
 export type FiadoTerms = { count: number; firstDueOn: string }
 
 /**
- * One payment (or refund) as typed: money now (cash, Pix, cards), or fiado
+ * A sale's payment nobody chose the method of yet: how each one starts.
+ * No request can be built from it (`rowRequest` doesn't take it).
+ */
+export type UnchosenRow = { method: null; amount: string }
+
+/**
+ * A payment (or refund) with its method: money now (cash, Pix, cards), or fiado
  * with its installments (a sale's payments only, at most one row). A
  * sale's card row may hold the charge made for it in InfinitePay's app; a
  * credit row without one, its installments (absent = 1, also in drafts
  * saved before the question). `otherMachine`: she said this card was
  * charged on another card machine, so InfinitePay isn't asked for it.
  */
-export type PaymentRow =
+export type ChosenRow =
   | {
       method: OfferedMethod
       amount: string
@@ -119,9 +125,21 @@ export type PaymentRow =
     }
   | { method: "fiado"; amount: string; installments: FiadoTerms }
 
+/** One payment (or refund) as typed. */
+export type PaymentRow = UnchosenRow | ChosenRow
+
+/** A sale's payment as it starts: no method until she picks one. */
+export const UNCHOSEN_ROW: UnchosenRow = { method: null, amount: "" }
+
+/** Whether the row's method was picked; only such a row can be sent. */
+export function isChosen(row: PaymentRow): row is ChosenRow {
+  return row.method !== null
+}
+
 /** The charge on a row, whatever became of it. */
 export function rowCharge(row: PaymentRow | undefined): RowCharge | null {
-  return row && row.method !== "fiado" ? (row.charge ?? null) : null
+  if (!row || !isChosen(row) || row.method === "fiado") return null
+  return row.charge ?? null
 }
 
 /**
@@ -149,7 +167,7 @@ export function fixedCharge(row: PaymentRow | undefined): RowCharge | null {
 }
 
 /** The row's request: fiado carries its terms, an InfinitePay row its charge. */
-function rowRequest(row: PaymentRow, cents: number): MoneyRowRequest {
+function rowRequest(row: ChosenRow, cents: number): MoneyRowRequest {
   if (row.method !== "fiado") {
     const request = { method: row.method, amount_cents: cents }
     const chargeId = fixedCharge(row)?.id
@@ -201,6 +219,8 @@ export type RowsWords = {
   over: (extra: string) => string
   /** A row without a valid amount. */
   blank: string
+  /** A row without a method. */
+  unchosen: string
 }
 
 /** The cents charged on a row, else typed in it; 0 when blank or not a number. */
@@ -222,7 +242,7 @@ export function rowsCents(rows: readonly PaymentRow[]): number {
  * amount; several must each be > 0 and add up to it exactly; a target of 0
  * sends none. A charged row never stretches or vanishes: what InfinitePay
  * took must be part of the sum, even when it is the only row or the target
- * is 0.
+ * is 0. With something to pay, every row needs its method first.
  *
  * @example settleRows([{ method: "pix", amount: "" }], 15_990, words) // { ok: true, rows: [{ method: "pix", amount_cents: 15990 }] }
  */
@@ -233,6 +253,7 @@ export function settleRows(
 ): RowsSettlement {
   const charged = rows.some((row) => fixedCharge(row) !== null)
   if (targetCents === 0 && !charged) return { ok: true, rows: [] }
+  if (!rows.every(isChosen)) return { ok: false, message: words.unchosen }
   const [only] = rows
   if (only && coversAll(rows))
     return { ok: true, rows: [rowRequest(only, targetCents)] }
@@ -254,6 +275,7 @@ export const PAYMENT_WORDS: RowsWords = {
   over: (extra) =>
     `Os pagamentos passam do total em ${extra}. Corrija um valor.`,
   blank: "Informe o valor de cada forma de pagamento.",
+  unchosen: "Escolha a forma de pagamento.",
 }
 
 export const REFUND_WORDS: RowsWords = {
@@ -261,4 +283,5 @@ export const REFUND_WORDS: RowsWords = {
   over: (extra) =>
     `A devolução passa do que foi recebido em ${extra}. Corrija um valor.`,
   blank: "Informe o valor devolvido em cada forma.",
+  unchosen: "Escolha a forma de cada devolução.",
 }

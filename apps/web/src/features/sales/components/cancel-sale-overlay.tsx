@@ -31,6 +31,7 @@ import { PaymentRowsField, type PaymentRowsWords } from "./payment-rows-field"
 
 const REFUND_ROWS_WORDS: PaymentRowsWords = {
   legend: "Devolução",
+  method: "Devolução",
   split: "Dividir devolução",
   nothing: "Nada foi recebido nesta venda: não há o que devolver.",
 }

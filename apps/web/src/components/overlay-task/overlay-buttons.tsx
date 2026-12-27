@@ -7,6 +7,8 @@ type PendingButtonProps = {
   pendingLabel: string
   variant?: "default" | "outline" | "ghost" | "destructive"
   form?: string
+  /** The id of what pressing it is about, for a screen reader. */
+  describedBy?: string
   onClick?: () => void
 }
 
@@ -24,6 +26,7 @@ export function PendingButton(props: PendingButtonProps) {
       variant={props.variant}
       disabled={props.pending}
       aria-busy={props.pending}
+      aria-describedby={props.describedBy}
       onClick={props.onClick}
     >
       {props.pending && <Spinner data-icon="inline-start" />}

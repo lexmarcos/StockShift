@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
 import { Page } from "@/components/layouts/page"
@@ -85,6 +85,17 @@ function UnansweredCharge({ charges }: { charges: SaleCharges }) {
   )
 }
 
+/**
+ * From the total beside the main button to the payment: to the method still
+ * to choose, as "Finalizar venda" would, else to the top of the section.
+ */
+function goToPayment(section: HTMLElement | null) {
+  const unchosen = section?.querySelector<HTMLElement>("[data-unchosen]")
+  if (unchosen) return unchosen.focus()
+  section?.scrollIntoView({ block: "start" })
+  section?.focus({ preventScroll: true })
+}
+
 /** Labels read that didn't enter the sale: set those items aside. */
 function RefusedReads({ reads }: { reads: readonly RefusedRead[] }) {
   if (reads.length === 0) return null
@@ -148,6 +159,7 @@ function SaleForm() {
   const [stops, setStops] = useState(0)
   const content = useFocusFirstProblem(stops)
   const stopped = () => setStops((n) => n + 1)
+  const payment = useRef<HTMLElement>(null)
   const submission = useSubmitSale({
     draft,
     change,
@@ -224,6 +236,8 @@ function SaleForm() {
       back={BACK}
       primaryAction={
         <SaleActions
+          draft={draft}
+          onOpenPayment={() => goToPayment(payment.current)}
           charges={charges}
           locked={draft.uncertain}
           pending={submission.pending || link.pending}
@@ -291,6 +305,7 @@ function SaleForm() {
         />
         {picker.overlay}
         <SalePayment
+          ref={payment}
           draft={draft}
           change={change}
           money={money}
@@ -337,9 +352,10 @@ function SaleForm() {
  * camera stays open; "Digitar código" too), each sellable unit comes in
  * at the store's price, a refused one is said with the reason; then the
  * customer (optional), a discount on the total (R$ or %), the payment (one
- * method by default, "Dividir pagamento" for more; or the whole sale by a
- * payment link, where the API offers it) and one main button, pinned at the
- * bottom: "Finalizar venda", or, on phones with a card nobody charged,
+ * method she picks, none comes chosen; "Dividir pagamento" for more; or the
+ * whole sale by a payment link, where the API offers it). Pinned at the
+ * bottom, always: the total, how it is paid and one main button:
+ * "Finalizar venda", or, on phones with a card nobody charged,
  * "Cobrar R$ X", which goes to InfinitePay's app and whose "Sim, aprovou"
  * finishes the sale. The draft and its idempotency key survive a call
  * or a reload; a lost answer locks it to "Tentar de novo" with the same

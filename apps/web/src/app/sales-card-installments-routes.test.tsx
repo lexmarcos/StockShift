@@ -12,7 +12,12 @@ import {
 import { findToast } from "@/testing/find-toast"
 import { dayFromToday } from "@/testing/inventory-fixtures"
 import type { Device } from "@/testing/render-app"
-import { openSales, preloadSalesRoutes, spaced } from "@/testing/sales-fixtures"
+import {
+  choosePayment,
+  openSales,
+  preloadSalesRoutes,
+  spaced,
+} from "@/testing/sales-fixtures"
 
 // "Em quantas vezes?" on a credit card taken by another card machine, in a
 // sale and in what a customer pays towards their fiado.
@@ -37,9 +42,9 @@ describe.each(DEVICES)("credit on another card machine (%s)", (device) => {
     const app = openSales("/vendas/nova", device, session)
     await screen.findByRole("button", { name: "Finalizar venda" })
     expect(screen.queryByLabelText(HOW_MANY)).toBeNull()
-    await pickOption(app.user, device, "Pagamento", "Cartão de débito")
+    await choosePayment(app.user, "Cartão de débito")
     expect(screen.queryByLabelText(HOW_MANY)).toBeNull()
-    await pickOption(app.user, device, "Pagamento", "Cartão de crédito")
+    await choosePayment(app.user, "Cartão de crédito")
     expect(await screen.findByLabelText(HOW_MANY)).toBeVisible()
 
     await finish(app.user)

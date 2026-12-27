@@ -1,12 +1,13 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import { beforeAll, describe, expect, it } from "vitest"
 
-import { pickOption, shownBrl } from "@/testing/catalog-fixtures"
+import { shownBrl } from "@/testing/catalog-fixtures"
 import { withWrongCheck } from "@/testing/fake-inventory-rules"
 import { findToast } from "@/testing/find-toast"
 import { dayFromToday, typeInScanner } from "@/testing/inventory-fixtures"
 import type { Device } from "@/testing/render-app"
 import {
+  choosePayment,
   openSales,
   preloadSalesRoutes,
   saleKeys,
@@ -104,6 +105,7 @@ describe.each(DEVICES)("Nova venda (%s)", (device) => {
         screen.getByRole("list", { name: "Não entraram na venda" })
       ).getByText(`${janduis[0] ?? ""} · Kaiak · 25 ml: está em outra loja.`)
     ).toBeVisible()
+    await choosePayment(app.user, "Pix")
     await finish(app)
 
     expect(await findToast(`Venda finalizada: ${shownBrl(7980)}`)).toBeVisible()
@@ -165,15 +167,20 @@ describe.each(DEVICES)("Nova venda (%s)", (device) => {
       screen.getByRole("textbox", { name: "Desconto em porcentagem" }),
       "10"
     )
-    // 10 % of R$ 139,80 = R$ 13,98: total R$ 125,82.
-    expect(await screen.findByText(shownBrl(12582))).toBeVisible()
+    // 10 % of R$ 139,80 = R$ 13,98: total R$ 125,82, beside the button too.
+    expect(await screen.findAllByText(shownBrl(12582))).toHaveLength(2)
     await app.user.click(
       screen.getByRole("button", { name: "Dividir pagamento" })
     )
     const first = screen.getByRole("group", { name: "Pagamento 1" })
-    await pickOption(app.user, device, "Forma", "Cartão de débito", first)
+    await choosePayment(app.user, "Cartão de débito", first)
     await app.user.type(within(first).getByLabelText("Valor"), "50")
     expect(await screen.findByText(`Falta ${shownBrl(7582)}`)).toBeVisible()
+    await choosePayment(
+      app.user,
+      "Dinheiro",
+      screen.getByRole("group", { name: "Pagamento 2" })
+    )
     await finish(app)
     expect(
       await screen.findByText("Informe o valor de cada forma de pagamento.")
@@ -208,6 +215,7 @@ describe.each(DEVICES)("Nova venda: the draft (%s)", (device) => {
     await scan(app, first)
     await closeScanner(app)
     await itemCount(1)
+    await choosePayment(app.user, "Pix")
     await finish(app)
     await screen.findByText(/Não deu para confirmar se a venda foi registrada/)
     cleanup()
@@ -234,6 +242,7 @@ describe.each(DEVICES)("Nova venda: the draft (%s)", (device) => {
     await scan(app, kaiak[0] ?? "")
     await closeScanner(app)
     await itemCount(1)
+    await choosePayment(app.user, "Pix")
     await finish(app)
 
     await finish(app, "Tentar de novo")
@@ -251,6 +260,7 @@ describe.each(DEVICES)("Nova venda: the draft (%s)", (device) => {
     await scan(app, first)
     await closeScanner(app)
     await itemCount(1)
+    await choosePayment(app.user, "Pix")
     // Someone sold it in the meantime.
     session.inventory.store.unitByCode(first).status = "sold"
     await finish(app)
@@ -278,6 +288,7 @@ describe.each(DEVICES)("Nova venda: the draft (%s)", (device) => {
     await scan(app, kaiak[0] ?? "")
     await closeScanner(app)
     await itemCount(1)
+    await choosePayment(app.user, "Pix")
     session.inventory.withStorePrice("Natal", "v-kaiak-25", 7490)
     await finish(app)
 

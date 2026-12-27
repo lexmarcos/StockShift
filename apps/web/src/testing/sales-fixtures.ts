@@ -1,3 +1,5 @@
+import { screen, within } from "@testing-library/react"
+import type { UserEvent } from "@testing-library/user-event"
 import { z } from "zod"
 
 import type { DeliveryServices } from "@/components/delivery/delivery-services"
@@ -114,6 +116,25 @@ export async function preloadReceiptChunks(): Promise<void> {
     import("@/features/sales/utils/receipt-pages"),
     import("@/lib/label-pdf"),
   ])
+}
+
+/**
+ * Picks how a payment of "Nova venda" is made, on its buttons (inside
+ * `row` when the payment is split).
+ *
+ * @example await choosePayment(app.user, "Pix")
+ */
+export async function choosePayment(
+  user: UserEvent,
+  method: string,
+  row: HTMLElement = document.body
+): Promise<void> {
+  await user.click(await within(row).findByRole("radio", { name: method }))
+}
+
+/** The total and how it is paid, beside the main button of "Nova venda". */
+export function saleSummary(): HTMLElement {
+  return screen.getByRole("button", { name: /^Total:.*Ver pagamento$/ })
 }
 
 const keyed = z.object({ idempotency_key: z.string() })

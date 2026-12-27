@@ -4,7 +4,12 @@ import { changeCharge, forgetCharge } from "./charge-rows"
 import { saleTotal } from "./charge-terms"
 import { paymentMethodLabel } from "./payment-methods"
 import type { SaleDraft } from "./sale-draft"
-import { rowAmountCents, rowCharge, type PaymentRow } from "./sale-money"
+import {
+  isChosen,
+  rowAmountCents,
+  rowCharge,
+  type PaymentRow,
+} from "./sale-money"
 import { saleProblem } from "./sale-request"
 
 // What a sale paid by card still needs: InfinitePay's app has to charge a
@@ -58,7 +63,7 @@ export function missingBeforeSale(
   if (problem) return problem
   const index = rowToCharge(draft, offered)
   const row = draft.payments[index]
-  if (!row) return null
+  if (!row || !isChosen(row)) return null
   const method = paymentMethodLabel(row.method).toLowerCase()
   return `Falta cobrar ${formatBrl(chargeAmount(draft, index))} no ${method}.`
 }

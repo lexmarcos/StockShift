@@ -2,14 +2,17 @@ import type { CardCharge } from "@/types/api"
 import { formatAmount } from "@/utils/money"
 
 import { cardMethodOf, rowStatusOf, type RowCharge } from "./charge-state"
-import { DEFAULT_METHOD, MAX_PAYMENT_ROWS } from "./payment-methods"
-import { fixedCharge, rowCharge, type PaymentRow } from "./sale-money"
+import { MAX_PAYMENT_ROWS } from "./payment-methods"
+import {
+  fixedCharge,
+  isChosen,
+  rowCharge,
+  UNCHOSEN_ROW,
+  type PaymentRow,
+} from "./sale-money"
 
 // Editing a sale's payment rows around a charge made in InfinitePay's app:
 // its row is fixed from the moment it starts until it is dead or taken off.
-
-/** A row with nothing typed, as a new sale starts. */
-const FRESH_ROW: PaymentRow = { method: DEFAULT_METHOD, amount: "" }
 
 /**
  * The row whose charge she hasn't answered yet (at most one), or -1. While
@@ -54,7 +57,7 @@ export function startCharge(
   terms: Pick<RowCharge, "key" | "amountCents" | "installments">
 ): PaymentRow[] {
   const row = rows[index]
-  if (!row || row.method === "fiado") return [...rows]
+  if (!row || !isChosen(row) || row.method === "fiado") return [...rows]
   return replaceRow(rows, index, {
     method: row.method,
     amount: formatAmount(terms.amountCents),
@@ -77,7 +80,7 @@ export function changeCharge(
 ): PaymentRow[] {
   return rows.map((row) => {
     const charge = rowCharge(row)
-    return charge?.key === key && row.method !== "fiado"
+    return charge?.key === key && isChosen(row) && row.method !== "fiado"
       ? { ...row, charge: { ...charge, ...change } }
       : row
   })
@@ -135,7 +138,8 @@ export function forgetCharge(
 ): PaymentRow[] {
   const row = rows[index]
   const charge = rowCharge(row)
-  if (!row || charge === null || row.method === "fiado") return [...rows]
+  if (!row || charge === null || !isChosen(row) || row.method === "fiado")
+    return [...rows]
   const amount = rows.length === 1 ? "" : row.amount
   return replaceRow(rows, index, {
     method: row.method,
@@ -146,13 +150,13 @@ export function forgetCharge(
   })
 }
 
-/** Takes the charge's whole row off the sale; the last one leaves a fresh row. */
+/** Takes the charge's whole row off the sale; the last one leaves one to choose. */
 export function releaseCharge(
   rows: readonly PaymentRow[],
   key: string
 ): PaymentRow[] {
   const left = rows.filter((row) => rowCharge(row)?.key !== key)
-  return left.length > 0 ? left : [FRESH_ROW]
+  return left.length > 0 ? left : [UNCHOSEN_ROW]
 }
 
 /**
@@ -160,7 +164,7 @@ export function releaseCharge(
  * or null when they are at the limit. It takes the place of a row nobody
  * filled in; a fiado row keeps its terms beside it.
  *
- * @example addCharge([{ method: "pix", amount: "" }], charge) // [the charge's row]
+ * @example addCharge([UNCHOSEN_ROW], charge) // [the charge's row]
  */
 export function addCharge(
   rows: readonly PaymentRow[],

@@ -6,7 +6,6 @@ import { randomUuid } from "@/utils/random-uuid"
 import { businessDay } from "./business-day"
 import { MIN_CHARGE_CENTS, saleTotal } from "./charge-terms"
 import { linksNotConfigured } from "./describe-payment-link-error"
-import { DEFAULT_METHOD } from "./payment-methods"
 import type { SaleDraft } from "./sale-draft"
 import { rowCharge, type PaymentRow } from "./sale-money"
 import { saleRequest } from "./sale-request"
@@ -17,8 +16,12 @@ import { mayBeRecorded } from "./sent-request"
 // units: from then on only the same request with the same key goes out,
 // until an answer says whether the link exists.
 
-/** The link covers the whole total, whatever the rows say. */
-const WHOLE_TOTAL: PaymentRow[] = [{ method: DEFAULT_METHOD, amount: "" }]
+/**
+ * The link covers the whole total, whatever the rows say (even nothing
+ * chosen). Only the sale's checks see this Pix: the link's request has no
+ * payments, and the customer picks the method on InfinitePay's page.
+ */
+const WHOLE_TOTAL: PaymentRow[] = [{ method: "pix", amount: "" }]
 
 /**
  * The request for `draft`, or what stops it (in pt-BR). Never a price: the

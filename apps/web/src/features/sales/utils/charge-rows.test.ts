@@ -26,6 +26,7 @@ import {
   PAYMENT_WORDS,
   rowAmountCents,
   settleRows,
+  UNCHOSEN_ROW,
   type PaymentRow,
 } from "./sale-money"
 import { saleProblem, saleRequest } from "./sale-request"
@@ -129,9 +130,7 @@ describe("a charge on a payment row", () => {
     expect(forgetCharge(approved, 0)).toEqual([
       { ...CARD, cardInstallments: 3 },
     ])
-    expect(releaseCharge(approved, "k-1")).toEqual([
-      { method: "pix", amount: "" },
-    ])
+    expect(releaseCharge(approved, "k-1")).toEqual([UNCHOSEN_ROW])
     const split = [...approved, { method: "cash", amount: "5,00" } as const]
     expect(releaseCharge(split, "k-1")).toEqual([
       { method: "cash", amount: "5,00" },
@@ -192,6 +191,7 @@ describe("“Usar numa venda”", () => {
   const paid = { ...CHARGE, status: "approved" } as const
 
   it("takes the place of an empty row, and keeps fiado beside it", () => {
+    expect(addCharge([UNCHOSEN_ROW], paid)).toHaveLength(1)
     expect(addCharge([{ method: "pix", amount: "" }], paid)).toHaveLength(1)
     const fiado: PaymentRow = {
       method: "fiado",

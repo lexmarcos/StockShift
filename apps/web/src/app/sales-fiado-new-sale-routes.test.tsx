@@ -8,6 +8,7 @@ import { findToast } from "@/testing/find-toast"
 import { typeInScanner } from "@/testing/inventory-fixtures"
 import type { Device } from "@/testing/render-app"
 import {
+  choosePayment,
   openSales,
   preloadSalesRoutes,
   saleKeys,
@@ -101,12 +102,12 @@ describe.each(DEVICES)("Nova venda com fiado (%s)", (device) => {
     const pix = within(moneySection()).getByRole("group", {
       name: "Pagamento 1",
     })
-    await pickOption(app.user, device, "Forma", "Pix", pix)
+    await choosePayment(app.user, "Pix", pix)
     await app.user.type(within(pix).getByLabelText("Valor"), "39,80")
     const fiado = within(moneySection()).getByRole("group", {
       name: "Pagamento 2",
     })
-    await pickOption(app.user, device, "Forma", "Fiado", fiado)
+    await choosePayment(app.user, "Fiado", fiado)
     await app.user.click(
       within(moneySection()).getByRole("button", {
         name: "Completar com Fiado",
@@ -134,12 +135,8 @@ describe.each(DEVICES)("Nova venda com fiado (%s)", (device) => {
       `3ª · ${shownDay(addMonths(first, 2))}R$ 33,34`,
     ])
     // Fiado is one row: the Pix row can't pick it too.
-    expect(
-      within(within(pix).getByRole("combobox", { name: "Forma" })).queryByRole(
-        "option",
-        { name: "Fiado" }
-      )
-    ).toBeNull()
+    expect(within(pix).getAllByRole("radio")).toHaveLength(4)
+    expect(within(pix).queryByRole("radio", { name: "Fiado" })).toBeNull()
 
     await app.user.click(
       await screen.findByRole("button", { name: "Finalizar venda" })
@@ -181,7 +178,7 @@ describe.each(DEVICES)("Nova venda com fiado (%s)", (device) => {
     const { session, codes } = stocked()
     const app = openSales("/vendas/nova", device, session)
     await scan(app, codes.slice(0, 1))
-    await pickOption(app.user, device, "Pagamento", "Fiado", moneySection())
+    await choosePayment(app.user, "Fiado", moneySection())
 
     expect(within(moneySection()).getByText(NEEDS_CUSTOMER)).toBeVisible()
     expect(
@@ -226,7 +223,7 @@ describe.each(DEVICES)("Nova venda com fiado (%s)", (device) => {
       app,
       screen.getByRole("button", { name: "Escolher cliente" })
     )
-    await pickOption(app.user, device, "Pagamento", "Fiado", moneySection())
+    await choosePayment(app.user, "Fiado", moneySection())
     await pickOption(app.user, device, "Parcelas", "4 parcelas", moneySection())
     const date = within(moneySection()).getByLabelText(
       "Primeira parcela vence em"

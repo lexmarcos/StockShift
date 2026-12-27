@@ -3,26 +3,26 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useId } from "react"
 
 import { MoneyInput } from "@/components/form/money-input"
-import { ResponsiveSelect } from "@/components/responsive-select/responsive-select"
 import { Button } from "@/components/ui/button"
 import { FieldError, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
+import { cn } from "@/lib/utils"
 import { formatAmount, formatBrl } from "@/utils/money"
 
 import { MAX_PAYMENT_ROWS, paymentMethodLabel } from "../utils/payment-methods"
 import {
+  addRefundRow,
   addRow,
   changeCardInstallments,
   changeMachine,
   changeRow,
-  changeMethod,
   changeTerms,
   removeRow,
-  rowMethods,
 } from "../utils/payment-rows"
 import {
   cardInstallmentsOf,
   fixedCharge,
+  isChosen,
   rowAmountCents,
   rowCents,
   rowCharge,
@@ -36,11 +36,14 @@ import {
   type ChargeContext,
 } from "./charge-row"
 import { FiadoTermsField, type FiadoContext } from "./fiado-terms-field"
+import { RowMethod } from "./row-method"
 
 /** The words of one money list: a sale's payments or a cancellation's refunds. */
 export type PaymentRowsWords = {
   /** "Pagamento", "Devolução": the group's legend and each row's ("Pagamento 2"). */
   legend: string
+  /** "Forma de pagamento": the method's label while one covers it all. */
+  method: string
   /** "Dividir pagamento". */
   split: string
   /** When there's nothing to pay or give back. */
@@ -55,6 +58,11 @@ type Props = {
   /** The problem's element, for the fields it is about. */
   problemId: string
   disabled?: boolean
+  /**
+   * No method comes chosen, and all of them are in sight (a sale's payments
+   * only: a refund starts on how the money came in).
+   */
+  asksMethod?: boolean
   /** Offers "Fiado" (a sale's payments only, one row at most). */
   fiado?: FiadoContext
   /** Offers InfinitePay on card rows (a sale's payments only). */
@@ -68,7 +76,8 @@ type Props = {
  * How the money moves: one method covering `targetCents` by default;
  * "Dividir pagamento" gives each method its own amount and says what's
  * still missing (or over), with "Completar com Pix" to fill the gap.
- * Shared by the sale's payments (with `fiado`: a fiado row asks for its
+ * Shared by the sale's payments (with `asksMethod`: she chooses each
+ * method, none comes chosen; with `fiado`: a fiado row asks for its
  * installments and shows the plan; with `asksCardInstallments`: a credit
  * card one asks in how many times; with `charges`: a card row can say
  * another card machine charged it, and one InfinitePay's app charged is
@@ -93,28 +102,17 @@ export function PaymentRowsField(field: Omit<Props, "problemId">) {
   )
 }
 
-function MethodSelect(props: Props & { id: string; index: number }) {
-  const row = props.rows[props.index]
-  const options = rowMethods(props.rows, props.index, props.fiado !== undefined)
+/** The row's method: asked for a sale's payment, a list for a refund. */
+function Method(props: Props & { index: number; label: string }) {
   return (
-    <ResponsiveSelect
-      id={props.id}
-      options={options}
-      value={row?.method ?? null}
-      placeholder="Escolha a forma"
+    <RowMethod
+      label={props.label}
+      rows={props.rows}
+      index={props.index}
+      fiado={props.fiado}
+      asks={props.asksMethod ? { problem: props.problem } : undefined}
       disabled={props.disabled}
-      onValueChange={(value) => {
-        const method = options.find((option) => option.value === value)?.value
-        if (method)
-          props.onChange(
-            changeMethod(
-              props.rows,
-              props.index,
-              method,
-              props.fiado?.today ?? ""
-            )
-          )
-      }}
+      onChange={props.onChange}
     />
   )
 }
@@ -181,7 +179,7 @@ function RowMachine(props: Props & { index: number }) {
 function RowCharged(props: Props & { index: number; name: string }) {
   const row = props.rows[props.index]
   const charge = rowCharge(row)
-  if (!row || !charge) return null
+  if (!row || !charge || !isChosen(row)) return null
   return (
     <ChargedRow
       name={props.name}
@@ -194,18 +192,29 @@ function RowCharged(props: Props & { index: number; name: string }) {
   )
 }
 
+/** Whether the problem is a method nobody chose: said on that row's buttons. */
+function lacksMethod({ rows }: Props): boolean {
+  return !rows.every(isChosen)
+}
+
 /** Whether this row is one of those without a valid amount the problem is about. */
 function lacksAmount(props: Props, row: PaymentRow): boolean {
-  return props.problem !== null && !rowCharge(row) && rowCents(row) === 0
+  return (
+    props.problem !== null &&
+    !lacksMethod(props) &&
+    !rowCharge(row) &&
+    rowCents(row) === 0
+  )
 }
 
 /**
  * What keeps the rows from going. It takes the focus after an attempt to
- * send (`useFocusFirstProblem`), unless a row's amount field, above it,
+ * send (`useFocusFirstProblem`), unless a row's method or amount, above it,
  * is what's missing.
  */
-function RowsProblem({ problem, problemId }: Props) {
-  if (!problem) return null
+function RowsProblem(props: Props) {
+  const { problem, problemId } = props
+  if (!problem || lacksMethod(props)) return null
   return (
     <div data-problem tabIndex={-1} className="outline-none">
       <FieldError id={problemId}>{problem}</FieldError>
@@ -213,16 +222,17 @@ function RowsProblem({ problem, problemId }: Props) {
   )
 }
 
+/** One more row: a payment to choose, or a refund on the next method. */
+function withOneMore({ asksMethod, rows }: Props): PaymentRow[] {
+  return asksMethod ? addRow(rows) : addRefundRow(rows)
+}
+
 function SingleMethod(props: Props) {
-  const id = useId()
   if (rowCharge(props.rows[0]))
     return <RowCharged {...props} index={0} name={props.words.legend} />
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={id}>{props.words.legend}</Label>
-        <MethodSelect {...props} id={id} index={0} />
-      </div>
+      <Method {...props} index={0} label={props.words.method} />
       <RowTerms {...props} index={0} />
       <RowCard {...props} index={0} />
       <RowMachine {...props} index={0} />
@@ -231,7 +241,7 @@ function SingleMethod(props: Props) {
         <Button
           variant="outline"
           size="lg"
-          onClick={() => props.onChange(addRow(props.rows))}
+          onClick={() => props.onChange(withOneMore(props))}
         >
           {props.words.split}
         </Button>
@@ -285,10 +295,14 @@ function SplitRow(props: Props & { row: PaymentRow; index: number }) {
     <fieldset className="flex flex-col gap-3 rounded-2xl border p-3">
       <legend className="sr-only">{name}</legend>
       {/* Phones: the method on its own line, or only its first letters fit. */}
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="flex min-w-0 basis-full flex-col gap-2 sm:flex-1 sm:basis-0">
-          <Label htmlFor={`${id}-method`}>Forma</Label>
-          <MethodSelect {...props} id={`${id}-method`} />
+      <div className="flex flex-wrap items-end gap-x-2 gap-y-3">
+        <div
+          className={cn(
+            "min-w-0 basis-full",
+            !props.asksMethod && "sm:flex-1 sm:basis-0"
+          )}
+        >
+          <Method {...props} label="Forma" />
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-2 sm:w-36 sm:flex-none">
           <Label htmlFor={`${id}-amount`}>Valor</Label>
@@ -343,14 +357,16 @@ function SplitActions(props: Props & { missing: number }) {
     <div className="flex flex-wrap gap-2">
       {props.missing > 0 && targetRow && (
         <Button variant="secondary" size="lg" onClick={complete}>
-          Completar com {paymentMethodLabel(targetRow.method)}
+          {isChosen(targetRow)
+            ? `Completar com ${paymentMethodLabel(targetRow.method)}`
+            : "Completar o que falta"}
         </Button>
       )}
       {props.rows.length < MAX_PAYMENT_ROWS && (
         <Button
           variant="outline"
           size="lg"
-          onClick={() => props.onChange(addRow(props.rows))}
+          onClick={() => props.onChange(withOneMore(props))}
         >
           <HugeiconsIcon
             icon={Add01Icon}

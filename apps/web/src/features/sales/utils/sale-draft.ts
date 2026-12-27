@@ -11,12 +11,13 @@ import { randomUuid } from "@/utils/random-uuid"
 
 import { lotSchema } from "../api/schemas"
 import type { RowCharge } from "./charge-state"
+import { isOfferedMethod, MAX_PAYMENT_ROWS } from "./payment-methods"
 import {
-  DEFAULT_METHOD,
-  isOfferedMethod,
-  MAX_PAYMENT_ROWS,
-} from "./payment-methods"
-import { rowCharge, type DiscountInput, type PaymentRow } from "./sale-money"
+  rowCharge,
+  UNCHOSEN_ROW,
+  type DiscountInput,
+  type PaymentRow,
+} from "./sale-money"
 
 // The sale being made ("Nova venda"), kept on the device after every change
 // like the entry and transfer drafts: a call, a reload or a closed tab never
@@ -43,7 +44,10 @@ export type SaleDraft = {
   /** Units read, in order, once each. */
   lines: SaleDraftLine[]
   discount: DiscountInput
-  /** One row covers the total; more split it ("Dividir pagamento"). */
+  /**
+   * One row covers the total; more split it ("Dividir pagamento"). Each has
+   * no method until she picks it.
+   */
   payments: PaymentRow[]
   customer: CustomerRef | null
   /**
@@ -110,6 +114,14 @@ const rowChargeSchema: z.ZodType<RowCharge> = z.object({
 // budget has none to spare).
 const paymentRowSchema: z.ZodType<PaymentRow> = z.union([
   z.object({
+    // Not `z.null()`, for the same reason.
+    method: z
+      .string()
+      .nullable()
+      .refine((method): method is null => method === null),
+    amount: z.string(),
+  }),
+  z.object({
     method: methodSchema,
     amount: z.string(),
     charge: rowChargeSchema.optional(),
@@ -126,7 +138,13 @@ const paymentRowSchema: z.ZodType<PaymentRow> = z.union([
   }),
 ])
 
-const saleDraftSchema: z.ZodType<SaleDraft> = z.object({
+/**
+ * The draft as kept on the device. `asksMethod`: saved by an app that asks
+ * how the sale is paid; absent before 2026-12-27, when it started on Pix.
+ */
+type SavedDraft = SaleDraft & { asksMethod?: boolean | undefined }
+
+const savedDraftSchema: z.ZodType<SavedDraft> = z.object({
   idempotencyKey: z.string().min(1),
   storeId: z.string().nullable(),
   lines: z
@@ -159,6 +177,7 @@ const saleDraftSchema: z.ZodType<SaleDraft> = z.object({
       itemsTaken: z.number().int(),
     })
     .optional(),
+  asksMethod: z.boolean().optional(),
 })
 
 /** One draft per person on a device. */
@@ -166,17 +185,36 @@ export function saleDraftKey(userId: string): string {
   return `stockshift:sale-draft:${userId}`
 }
 
-/** @example newSaleDraft().payments // [{ method: "pix", amount: "" }] */
+/** @example newSaleDraft().payments // [{ method: null, amount: "" }] */
 export function newSaleDraft(newKey: () => string = randomUuid): SaleDraft {
   return {
     idempotencyKey: newKey(),
     storeId: null,
     lines: [],
     discount: { kind: "cents", text: "" },
-    payments: [{ method: DEFAULT_METHOD, amount: "" }],
+    payments: [UNCHOSEN_ROW],
     customer: null,
     uncertain: false,
   }
+}
+
+/**
+ * What a draft saved before the app asked for the method means. Its only
+ * row on Pix is how every sale started, and nothing in it tells her choice
+ * from that start: it is asked. Asking again costs a tap; a wrong method
+ * can only be undone by cancelling the sale. What she did on purpose stays:
+ * another method, a split (she typed each amount under its method), and a
+ * sale already sent, whose retry must be the same request.
+ */
+function askedMethod({ asksMethod, ...draft }: SavedDraft): SaleDraft {
+  const [only] = draft.payments
+  const started =
+    draft.payments.length === 1 &&
+    only?.method === "pix" &&
+    rowCharge(only) === null
+  const sent = draft.uncertain && draft.sent === undefined
+  if (asksMethod || !started || sent) return draft
+  return { ...draft, payments: [UNCHOSEN_ROW] }
 }
 
 /** The saved draft, or null when there's none or it doesn't parse. */
@@ -184,7 +222,8 @@ export function savedSaleDraft(
   storage: KeyValueStorage,
   userId: string
 ): SaleDraft | null {
-  return readSaved(storage, saleDraftKey(userId), saleDraftSchema)
+  const saved = readSaved(storage, saleDraftKey(userId), savedDraftSchema)
+  return saved && askedMethod(saved)
 }
 
 /** The saved draft, or a new one when there's none or it doesn't parse. */
@@ -201,7 +240,8 @@ export function saveSaleDraft(
   userId: string,
   draft: SaleDraft
 ): void {
-  writeSaved(storage, saleDraftKey(userId), draft)
+  const saved: SavedDraft = { ...draft, asksMethod: true }
+  writeSaved(storage, saleDraftKey(userId), saved)
 }
 
 export function clearSaleDraft(storage: KeyValueStorage, userId: string): void {

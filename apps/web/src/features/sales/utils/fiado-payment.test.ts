@@ -130,7 +130,7 @@ describe("saleRequest with fiado", () => {
 
   it("keeps the terms in the saved draft, and still reads a draft saved before fiado", () => {
     const storage = new MemoryStorage()
-    const old = { ...draftWith({}), payments: [{ method: "pix", amount: "" }] }
+    const old = { ...draftWith({}), payments: [{ method: "cash", amount: "" }] }
     storage.setItem("stockshift:sale-draft:u1", JSON.stringify(old))
     expect(loadSaleDraft(storage, "u1").payments).toEqual(old.payments)
     const fiado = draftWith({ payments: [FIADO] })

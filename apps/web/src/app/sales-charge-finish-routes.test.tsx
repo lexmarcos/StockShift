@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
 
 import { startCharge } from "@/features/sales/utils/charge-rows"
-import type { PaymentRow } from "@/features/sales/utils/sale-money"
+import { isChosen, type PaymentRow } from "@/features/sales/utils/sale-money"
 import { shownBrl } from "@/testing/catalog-fixtures"
 import {
   chargingSession,
@@ -15,6 +15,7 @@ import {
 import type { StoredCharge } from "@/testing/fake-sales-charges"
 import { findToast } from "@/testing/find-toast"
 import {
+  choosePayment,
   preloadSalesRoutes,
   saleKeys,
   spaced,
@@ -31,7 +32,7 @@ function approvedRow(charge: StoredCharge): PaymentRow {
     amountCents: charge.amountCents,
     installments: charge.installments,
   })
-  if (!row || row.method === "fiado" || !row.charge)
+  if (!row || !isChosen(row) || row.method === "fiado" || !row.charge)
     throw new Error("startCharge made no charge row")
   return {
     ...row,
@@ -107,7 +108,7 @@ describe("a sale the card already paid", () => {
       ],
     })
     expect(charge.saleId).not.toBeNull()
-    expect(savedDraft()?.payments).toEqual([{ method: "pix", amount: "" }])
+    expect(savedDraft()?.payments).toEqual([{ method: null, amount: "" }])
   })
 
   it("offers the difference as a discount when the price went up meanwhile", async () => {
@@ -143,9 +144,15 @@ describe("a sale the card already paid", () => {
       payments: [approvedRow(charge)],
     })
     const app = openCharging(session)
-    expect(await screen.findByText(`Falta ${shownBrl(990)}`)).toBeVisible()
+    // Beside the main button too.
+    expect(await screen.findAllByText(`Falta ${shownBrl(990)}`)).toHaveLength(2)
 
     await app.user.click(screen.getByRole("button", { name: "Outra forma" }))
+    await choosePayment(
+      app.user,
+      "Dinheiro",
+      screen.getByRole("group", { name: "Pagamento 2" })
+    )
     await app.user.click(
       screen.getByRole("button", { name: "Completar com Dinheiro" })
     )
@@ -336,9 +343,9 @@ describe("taking a charge off the sale", () => {
       within(dialog).getByRole("button", { name: "Já devolvi o dinheiro" })
     )
 
-    expect(
-      await screen.findByRole("combobox", { name: "Pagamento" })
-    ).toHaveValue("pix")
+    // Nothing says how she will be paid now: it is asked again.
+    await screen.findByRole("radiogroup", { name: "Forma de pagamento" })
+    expect(screen.queryByRole("radio", { checked: true })).toBeNull()
     expect(charge.status).toBe("refunded")
   })
 
@@ -351,7 +358,7 @@ describe("taking a charge off the sale", () => {
       within(dialog).getByRole("button", { name: "Deixar para outra venda" })
     )
 
-    await screen.findByRole("combobox", { name: "Pagamento" })
+    await screen.findByRole("radiogroup", { name: "Forma de pagamento" })
     expect(charge.status).toBe("approved")
     expect(session.sales.requestsTo("refundCardCharge")).toHaveLength(0)
   })

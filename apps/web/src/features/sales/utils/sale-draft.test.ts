@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import type { UnitForSale } from "@/types/api"
 
-import { addRow, changeRow, removeRow } from "./payment-rows"
+import { addRefundRow, addRow, changeRow, removeRow } from "./payment-rows"
 import {
   addSaleLine,
   loadSaleDraft,
@@ -14,7 +14,9 @@ import {
   saleSubtotal,
   saveSaleDraft,
   startSaleIn,
+  type SaleDraft,
 } from "./sale-draft"
+import { UNCHOSEN_ROW } from "./sale-money"
 
 class MemoryStorage {
   readonly values = new Map<string, string>()
@@ -46,14 +48,57 @@ const KAIAK: UnitForSale = {
 
 const fixedKey = () => "key-1"
 
+/** What a draft saved before `asksMethod` opens as. */
+function reopened(change: Partial<SaleDraft>) {
+  const storage = new MemoryStorage()
+  const old = { ...newSaleDraft(fixedKey), ...change }
+  storage.setItem(saleDraftKey("u1"), JSON.stringify(old))
+  return loadSaleDraft(storage, "u1")
+}
+
 describe("sale draft", () => {
   it("starts with one payment row and the key it's born with", () => {
     const draft = newSaleDraft(fixedKey)
     expect(draft).toMatchObject({
       idempotencyKey: "key-1",
       lines: [],
-      payments: [{ method: "pix", amount: "" }],
+      payments: [{ method: null, amount: "" }],
       uncertain: false,
+    })
+  })
+
+  describe("saved before the app asked how it is paid", () => {
+    const PIX = { method: "pix", amount: "" } as const
+
+    it("asks for the method it had started with, Pix", () => {
+      expect(reopened({ payments: [PIX] }).payments).toEqual([UNCHOSEN_ROW])
+      // The rows don't go in a link's request: nothing was sent as Pix.
+      expect(
+        reopened({ payments: [PIX], uncertain: true, sent: "link" }).payments
+      ).toEqual([UNCHOSEN_ROW])
+    })
+
+    it.each<[string, Partial<SaleDraft>]>([
+      ["another method", { payments: [{ method: "cash", amount: "" }] }],
+      [
+        "a split",
+        {
+          payments: [
+            { method: "pix", amount: "10,00" },
+            { method: "cash", amount: "5,00" },
+          ],
+        },
+      ],
+      ["a sale already sent", { payments: [PIX], uncertain: true }],
+    ])("keeps %s", (_, change) => {
+      expect(reopened(change)).toMatchObject(change)
+    })
+
+    it("keeps the Pix she chose since", () => {
+      const storage = new MemoryStorage()
+      const draft = { ...newSaleDraft(fixedKey), payments: [PIX] }
+      saveSaleDraft(storage, "u1", draft)
+      expect(loadSaleDraft(storage, "u1")).toEqual(draft)
     })
   })
 
@@ -102,15 +147,15 @@ describe("sale draft", () => {
 })
 
 describe("payment rows", () => {
-  it("splits one row into two empty ones with another method", () => {
-    expect(addRow([{ method: "pix", amount: "" }])).toEqual([
+  it("splits one row into two without amounts, the new one still to choose", () => {
+    expect(addRow([{ method: "pix", amount: "10" }])).toEqual([
       { method: "pix", amount: "" },
-      { method: "cash", amount: "" },
+      UNCHOSEN_ROW,
     ])
   })
 
-  it("adds the next unused method, changes and removes rows", () => {
-    const rows = addRow([
+  it("adds a refund on the next unused method, changes and removes rows", () => {
+    const rows = addRefundRow([
       { method: "cash", amount: "10" },
       { method: "pix", amount: "5" },
     ])

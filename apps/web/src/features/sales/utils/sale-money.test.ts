@@ -11,6 +11,7 @@ import {
   resolveDiscount,
   rowsCents,
   settleRows,
+  UNCHOSEN_ROW,
 } from "./sale-money"
 
 describe("percentBasisPoints", () => {
@@ -103,6 +104,20 @@ describe("settleRows", () => {
     expect(
       settleRows([{ method: "pix", amount: "" }], 0, PAYMENT_WORDS)
     ).toEqual({ ok: true, rows: [] })
+  })
+
+  it("needs the method of every row, but not of a target of 0", () => {
+    const refused = { ok: false, message: "Escolha a forma de pagamento." }
+    expect(settleRows([UNCHOSEN_ROW], 5000, PAYMENT_WORDS)).toEqual(refused)
+    const split = [
+      { method: "cash" as const, amount: "20" },
+      { method: null, amount: "30" },
+    ]
+    expect(settleRows(split, 5000, PAYMENT_WORDS)).toEqual(refused)
+    expect(settleRows([UNCHOSEN_ROW], 0, PAYMENT_WORDS)).toEqual({
+      ok: true,
+      rows: [],
+    })
   })
 
   it("needs split rows to close the target exactly", () => {

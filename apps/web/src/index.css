@@ -153,6 +153,6 @@
     @apply font-sans;
     /* Below lg the tab bar and a page's pinned action cover the bottom: a
        field that takes the focus stops above them, its message included. */
-    @apply max-lg:scroll-pb-[calc(--spacing(48)+env(safe-area-inset-bottom))];
+    @apply max-lg:scroll-pb-[calc(--spacing(52)+env(safe-area-inset-bottom))];
   }
 }

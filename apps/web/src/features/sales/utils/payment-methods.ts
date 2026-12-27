@@ -30,7 +30,11 @@ export const OFFERED_METHODS: readonly {
     method.value !== "fiado"
 )
 
-/** The method a sale starts with. */
+/**
+ * What receiving a fiado payment starts on, and giving one back when a sale
+ * is cancelled. A sale being made has none: its rows start unchosen
+ * (`UnchosenRow`), and she picks each one.
+ */
 export const DEFAULT_METHOD: OfferedMethod = "pix"
 
 /**

@@ -24,6 +24,15 @@ describe("buttonVariants", () => {
     }
   )
 
+  it("shows a chosen radio like a pressed button", () => {
+    const classes = buttonVariants({ variant: "outline" }).split(" ")
+    const pressed = classes.filter((name) => name.includes("aria-pressed:"))
+
+    expect(pressed.length).toBeGreaterThan(0)
+    for (const name of pressed)
+      expect(classes).toContain(name.replace("aria-pressed:", "aria-checked:"))
+  })
+
   it("keeps a caller's layout classes", () => {
     expect(
       buttonVariants({ variant: "outline", className: "w-full" }).split(" ")
