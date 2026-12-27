@@ -14,6 +14,12 @@ import {
   type CameraProblem,
 } from "./camera"
 import { DuplicateFilter } from "./duplicate-filter"
+import { ReadConfirmation } from "./read-confirmation"
+
+// While a product barcode waits for more frames to agree, look again sooner,
+// so confirming it isn't felt. Still longer than a camera frame lasts: two
+// looks at the same picture would prove nothing.
+const CONFIRM_INTERVAL_MS = 100
 
 export type SessionStatus =
   | "starting"
@@ -54,6 +60,7 @@ class ScanSession {
   private stream: MediaStream | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
   private readonly duplicates: DuplicateFilter
+  private readonly confirmation = new ReadConfirmation()
   private readonly options: ScanSessionOptions
 
   constructor(options: ScanSessionOptions) {
@@ -120,10 +127,16 @@ class ScanSession {
       if (this.stopped) return
       await this.scanFrame(decoder)
       if (!this.stopped) {
-        this.timer = setTimeout(() => void tick(), this.options.scanIntervalMs)
+        this.timer = setTimeout(() => void tick(), this.nextPause())
       }
     }
     this.timer = setTimeout(() => void tick(), this.options.scanIntervalMs)
+  }
+
+  private nextPause(): number {
+    const { scanIntervalMs, now } = this.options
+    if (!this.confirmation.isPending(now())) return scanIntervalMs
+    return Math.min(scanIntervalMs, CONFIRM_INTERVAL_MS)
   }
 
   private async scanFrame(decoder: BarcodeDecoder): Promise<void> {
@@ -133,9 +146,10 @@ class ScanSession {
     } catch {
       return // frame not ready yet (video still starting)
     }
-    for (const result of results) {
+    const now = this.options.now()
+    for (const result of this.confirmation.confirm(results, now)) {
       const key = `${result.format}:${result.value}`
-      if (this.stopped || !this.duplicates.isNew(key, this.options.now())) {
+      if (this.stopped || !this.duplicates.isNew(key, now)) {
         continue
       }
       this.options.onResult(result)

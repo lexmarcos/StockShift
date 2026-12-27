@@ -194,11 +194,23 @@ export class FakeCamera implements CameraAccess {
  */
 export class FakeBarcodeReader {
   inView: RawDetection[] = []
+  private upcoming: RawDetection[][] = []
   frames = 0
   supported = true
 
   show(...detections: RawDetection[]): void {
     this.inView = detections
+  }
+
+  /** The next frames, one each; `inView` shows again after them. */
+  showFrames(...frames: RawDetection[][]): void {
+    this.upcoming = frames
+  }
+
+  /** What the frame being decoded shows. */
+  nextFrame(): RawDetection[] {
+    this.frames += 1
+    return this.upcoming.shift() ?? this.inView
   }
 
   sources(): DecoderSources {
@@ -220,8 +232,7 @@ export class FakeBarcodeReader {
       }
 
       detect(): Promise<RawDetection[]> {
-        reader.frames += 1
-        return Promise.resolve(reader.inView)
+        return Promise.resolve(reader.nextFrame())
       }
     }
   }

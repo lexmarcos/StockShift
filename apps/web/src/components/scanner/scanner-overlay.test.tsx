@@ -128,6 +128,16 @@ describe("BarcodeScanner reading codes", () => {
       expect(detected).toEqual([{ format: "qr_code", value: "SS-7K3QX9" }])
     )
   })
+
+  it("ignores a one-frame misread whose check digit is valid", async () => {
+    const { detected, reader } = renderScanner()
+    const right = { format: "ean_13", rawValue: "7908371662793" }
+    reader.show(right)
+    reader.showFrames([{ format: "ean_13", rawValue: "4908334166279" }])
+
+    await waitFor(() => expect(reader.frames).toBeGreaterThan(8))
+    expect(detected).toEqual([{ format: "ean_13", value: "7908371662793" }])
+  })
 })
 
 describe("BarcodeScanner releasing the camera", () => {
