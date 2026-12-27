@@ -226,7 +226,7 @@ export function StockHomeScreen({ catalog }: { catalog: CatalogLookup }) {
         />
         <div className="flex flex-wrap items-center gap-2">
           <Button
-            variant={expiring ? "secondary" : "outline"}
+            variant="outline"
             aria-pressed={expiring}
             onClick={() => update({ expiring: !expiring })}
           >

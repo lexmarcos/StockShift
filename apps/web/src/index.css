@@ -37,6 +37,9 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
   --color-link: var(--link);
+  --color-selected: var(--selected);
+  --color-selected-foreground: var(--selected-foreground);
+  --color-selected-border: var(--selected-border);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -65,6 +68,12 @@
      background (theme-contrast.repo.test.ts). */
   --link: oklch(0.457 0.24 277.023);
   --primary-foreground: oklch(0.962 0.018 272.314);
+  /* What is chosen: a pressed button, the current tab. The brand's tint, so
+     it never reads as one more grey surface, and softer than --primary, so it
+     never competes with the screen's main action. */
+  --selected: oklch(0.92 0.045 277);
+  --selected-foreground: oklch(0.4 0.22 277);
+  --selected-border: oklch(0.457 0.24 277.023);
   --secondary: oklch(0.967 0.001 286.375);
   --secondary-foreground: oklch(0.21 0.006 285.885);
   --muted: oklch(0.967 0.001 286.375);
@@ -101,6 +110,9 @@
   --primary: oklch(0.398 0.195 277.366);
   --link: oklch(0.7 0.16 277);
   --primary-foreground: oklch(0.962 0.018 272.314);
+  --selected: oklch(0.32 0.1 277);
+  --selected-foreground: oklch(0.93 0.035 277);
+  --selected-border: oklch(0.7 0.16 277);
   --secondary: oklch(0.274 0.006 286.033);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.274 0.006 286.033);

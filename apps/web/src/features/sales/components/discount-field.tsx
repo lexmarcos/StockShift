@@ -51,7 +51,7 @@ export function DiscountField(props: {
         {KINDS.map((option) => (
           <Button
             key={option.kind}
-            variant={option.kind === value.kind ? "secondary" : "outline"}
+            variant="outline"
             aria-pressed={option.kind === value.kind}
             onClick={() => props.onChange({ kind: option.kind, text: "" })}
           >

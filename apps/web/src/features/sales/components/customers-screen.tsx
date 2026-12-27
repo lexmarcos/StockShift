@@ -89,14 +89,14 @@ function ArchivedSwitch(props: {
     <fieldset className="flex flex-wrap gap-2">
       <legend className="sr-only">Clientes mostrados</legend>
       <Button
-        variant={props.archived ? "outline" : "secondary"}
+        variant="outline"
         aria-pressed={!props.archived}
         onClick={() => props.onChange(false)}
       >
         Ativos
       </Button>
       <Button
-        variant={props.archived ? "secondary" : "outline"}
+        variant="outline"
         aria-pressed={props.archived}
         onClick={() => props.onChange(true)}
       >

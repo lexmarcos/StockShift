@@ -9,6 +9,8 @@ import { wcagContrast } from "culori"
 import { describe, expect, it } from "vitest"
 
 const MIN_TEXT_CONTRAST = 4.5
+/** WCAG 1.4.11: the outline that tells a chosen button from the others. */
+const MIN_OUTLINE_CONTRAST = 3
 
 // Read from disk: vitest turns `?raw` CSS imports into "", and jsdom's URL
 // class isn't accepted by node:fs.
@@ -46,6 +48,8 @@ const TEXT_ON_BACKGROUND = [
   ["accent-foreground", "accent"],
   ["destructive", "background"], // destructive buttons and error text
   ["destructive", "card"],
+  ["selected-foreground", "selected"], // pressed buttons, the current tab
+  ["selected-foreground", "background"], // the current tab's label
   ["sidebar-foreground", "sidebar"],
   ["sidebar-primary-foreground", "sidebar-primary"],
   ["sidebar-accent-foreground", "sidebar-accent"],
@@ -70,6 +74,15 @@ describe.each([
         ratio,
         `${text} on ${background}: ${ratio.toFixed(2)}:1`
       ).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
+    }
+  )
+
+  it.each(["background", "card", "popover", "selected"])(
+    "the outline of what is chosen stands out on --%s",
+    (surface) => {
+      expect(
+        wcagContrast(color("selected-border"), color(surface))
+      ).toBeGreaterThanOrEqual(MIN_OUTLINE_CONTRAST)
     }
   )
 })

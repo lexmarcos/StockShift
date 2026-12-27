@@ -4,6 +4,13 @@ import { cn } from "cn"
 
 // pointer-coarse:min-h-11 / min-w-11: 44px touch targets on touch screens
 // (Apple HIG minimum), so every button is easy to hit with a thumb.
+//
+// aria-pressed: a chosen toggle looks the same whatever its variant, so a
+// screen only says `aria-pressed` and can't pick a fainter look. `dark:`
+// repeats it because the outline's own dark colors would win otherwise.
+const PRESSED =
+  "aria-pressed:border-selected-border aria-pressed:bg-selected aria-pressed:text-selected-foreground aria-pressed:hover:bg-selected aria-pressed:hover:text-selected-foreground dark:aria-pressed:bg-selected dark:aria-pressed:hover:bg-selected"
+
 const buttonClasses = cva(
   "group/button inline-flex shrink-0 items-center justify-center rounded-4xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 pointer-coarse:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
@@ -47,7 +54,7 @@ const buttonClasses = cva(
 function buttonVariants(
   variants?: Parameters<typeof buttonClasses>[0]
 ): string {
-  return cn(buttonClasses(variants))
+  return cn(buttonClasses(variants), PRESSED)
 }
 
 type ButtonSize = NonNullable<VariantProps<typeof buttonClasses>["size"]>

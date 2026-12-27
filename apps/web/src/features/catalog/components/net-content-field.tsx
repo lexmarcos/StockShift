@@ -26,7 +26,7 @@ function UnitChoice(props: {
       {NET_CONTENT_UNITS.map((unit) => (
         <InputGroupButton
           key={unit}
-          variant={unit === props.value ? "secondary" : "ghost"}
+          variant="ghost"
           aria-pressed={unit === props.value}
           className="pointer-coarse:min-w-11"
           onClick={() => props.onChange(unit)}

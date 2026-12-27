@@ -20,7 +20,7 @@ type TabBarProps = { sections: readonly NavSection[]; pathname: string }
 /**
  * Phone and tablet navigation (below `lg`): icon + one-word label per
  * section, pinned to the bottom above the home indicator. The selected tab
- * has a pill behind its icon and a heavier label, not just another color.
+ * has a tinted pill behind its icon and a heavier label, not just another color.
  *
  * @example <TabBar sections={visibleSections(NAV_SECTIONS, perms)} pathname={pathname} />
  */
@@ -57,13 +57,15 @@ function TabLink({
       aria-current={selected ? "page" : undefined}
       className={cn(
         "group/tab flex flex-1 flex-col items-center justify-center gap-1 text-xs outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset",
-        selected ? "font-semibold text-foreground" : "text-muted-foreground"
+        selected
+          ? "font-semibold text-selected-foreground"
+          : "text-muted-foreground"
       )}
     >
       <span
         className={cn(
           "flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200 ease-fluid motion-reduce:transition-none",
-          selected ? "bg-secondary" : "group-active/tab:bg-muted"
+          selected ? "bg-selected" : "group-active/tab:bg-muted"
         )}
       >
         <HugeiconsIcon

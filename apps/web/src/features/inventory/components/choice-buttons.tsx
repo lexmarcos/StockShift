@@ -39,7 +39,7 @@ export function ChoiceButtons<T extends string>(props: {
           <Button
             key={choice.value}
             aria-pressed={choice.value === props.value}
-            variant={choice.value === props.value ? "secondary" : "outline"}
+            variant="outline"
             size="lg"
             className="sm:flex-1"
             onClick={() => props.onChange(choice.value)}

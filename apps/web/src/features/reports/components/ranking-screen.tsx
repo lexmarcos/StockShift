@@ -43,7 +43,7 @@ function RankingControls({ view }: { view: View }) {
         {kinds.map(({ value, label }) => (
           <Button
             key={value}
-            variant={view.kind === value ? "secondary" : "outline"}
+            variant="outline"
             aria-pressed={view.kind === value}
             onClick={() => view.showKind(value)}
           >

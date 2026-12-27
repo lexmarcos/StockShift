@@ -146,7 +146,7 @@ function ShownLinks(props: {
       {choices.map(({ givenUp, label }) => (
         <Button
           key={label}
-          variant={props.givenUp === givenUp ? "secondary" : "outline"}
+          variant="outline"
           aria-pressed={props.givenUp === givenUp}
           onClick={() => props.onShow(givenUp)}
         >

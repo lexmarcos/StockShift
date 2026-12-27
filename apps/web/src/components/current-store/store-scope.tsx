@@ -28,14 +28,14 @@ export function StoreScope({
     <fieldset className="flex flex-wrap gap-2">
       <legend className="sr-only">Lojas mostradas</legend>
       <Button
-        variant={all ? "outline" : "secondary"}
+        variant="outline"
         aria-pressed={!all}
         onClick={() => onShowAll(false)}
       >
         {store.name}
       </Button>
       <Button
-        variant={all ? "secondary" : "outline"}
+        variant="outline"
         aria-pressed={all}
         onClick={() => onShowAll(true)}
       >

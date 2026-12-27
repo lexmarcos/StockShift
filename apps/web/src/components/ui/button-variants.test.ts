@@ -12,6 +12,18 @@ describe("buttonVariants", () => {
     expect(classes).not.toContain("border-transparent")
   })
 
+  it.each(["default", "outline", "secondary", "ghost"] as const)(
+    "shows a pressed %s button as chosen, in light and dark",
+    (variant) => {
+      const classes = buttonVariants({ variant }).split(" ")
+
+      expect(classes).toContain("aria-pressed:bg-selected")
+      expect(classes).toContain("aria-pressed:border-selected-border")
+      expect(classes).toContain("aria-pressed:text-selected-foreground")
+      expect(classes).toContain("dark:aria-pressed:bg-selected")
+    }
+  )
+
   it("keeps a caller's layout classes", () => {
     expect(
       buttonVariants({ variant: "outline", className: "w-full" }).split(" ")
