@@ -43,6 +43,10 @@ export function readUnitLabel(raw: string): LabelRead {
  *
  * @example labelReadNotice({ kind: "foreign" }) // "Esta etiqueta não é do StockShift."
  */
+export function labelReadNotice(
+  read: Exclude<LabelRead, { kind: "unit" }>
+): string
+export function labelReadNotice(read: LabelRead): string | null
 export function labelReadNotice(read: LabelRead): string | null {
   if (read.kind === "foreign") return "Esta etiqueta não é do StockShift."
   if (read.kind === "mistyped")

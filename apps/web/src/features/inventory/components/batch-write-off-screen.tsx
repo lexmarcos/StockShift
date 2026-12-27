@@ -3,13 +3,10 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useState } from "react"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
-import {
-  labelReadNotice,
-  readUnitLabel,
-} from "@/components/labels/read-unit-label"
 import { Page } from "@/components/layouts/page"
 import { PendingButton } from "@/components/overlay-task/overlay-buttons"
 import { BarcodeScanner } from "@/components/scanner/barcode-scanner"
+import { ScanTally } from "@/components/scanner/scan-tally"
 import { Button } from "@/components/ui/button"
 import { paths } from "@/config/paths"
 import { useFocusFirstProblem } from "@/hooks/use-focus-first-problem"
@@ -23,6 +20,7 @@ import type { Store } from "@/types/api"
 import { unitCount } from "@/utils/variant-words"
 
 import { useBlockedCodes } from "../hooks/use-blocked-codes"
+import { useListReads } from "../hooks/use-list-reads"
 import { useUnitsNotExpired } from "../hooks/use-units-not-expired"
 import { useWriteOff } from "../hooks/use-write-off"
 import {
@@ -42,15 +40,8 @@ const BACK = { to: paths.stock.home.getHref(), label: "Estoque" }
 function useCodeList() {
   const [codes, setCodes] = useState<string[]>([])
   const blocked = useBlockedCodes()
-  const [notice, setNotice] = useState<string | null>(null)
-  const add = (raw: string) => {
-    const label = readUnitLabel(raw)
-    setNotice(labelReadNotice(label))
-    if (label.kind !== "unit") return
-    setCodes((list) =>
-      list.includes(label.code) ? list : [...list, label.code]
-    )
-  }
+  const add = (code: string) =>
+    setCodes((list) => (list.includes(code) ? list : [...list, code]))
   const remove = (code: string) => {
     setCodes((list) => list.filter((c) => c !== code))
     blocked.forget(code)
@@ -59,7 +50,6 @@ function useCodeList() {
     codes,
     setCodes,
     blockedCount: blocked.countIn(codes),
-    notice,
     add,
     remove,
     markBlocked: blocked.mark,
@@ -184,6 +174,7 @@ function BatchForm(props: {
     expiredIn ?? current,
     list.codes.length === 0
   )
+  const reads = useListReads({ storeId, codes: list.codes, add: list.add })
   const writeOff = useBatchWriteOff({
     list,
     storeId,
@@ -228,7 +219,7 @@ function BatchForm(props: {
           <h2 id="batch-units" className="text-lg font-medium">
             Unidades
           </h2>
-          {list.notice && <ErrorAlert message={list.notice} />}
+          {reads.notice && <ErrorAlert message={reads.notice} />}
           <BatchProblems
             list={list}
             error={error}
@@ -291,7 +282,12 @@ function BatchForm(props: {
         title="Ler etiquetas"
         formats={["qr_code"]}
         onClose={() => setScanning(false)}
-        onDetected={({ value }) => list.add(value)}
+        onDetected={({ value }) => reads.read(value)}
+        feedback={
+          <ScanTally last={reads.outcome}>
+            {unitCount(list.codes.length)} na lista
+          </ScanTally>
+        }
       />
     </Page>
   )

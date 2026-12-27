@@ -1,6 +1,12 @@
 import { Link } from "react-router"
 
 import { BarcodeScanner } from "@/components/scanner/barcode-scanner"
+import {
+  accepted,
+  refused,
+  type ReadOutcome,
+  type ReadVerdict,
+} from "@/components/scanner/read-verdict"
 import { ScanTally } from "@/components/scanner/scan-tally"
 import { buttonVariants } from "@/components/ui/button"
 import { apiErrorMessage } from "@/lib/api-error-message"
@@ -29,24 +35,21 @@ export const PRODUCT_BARCODE_FORMATS: readonly ScanFormat[] = [
 export const ENTRY_FULL_MESSAGE = `A entrada chegou a ${MAX_ENTRY_ITEMS} itens, o máximo. Registre esta e dê outra entrada para o resto.`
 
 /** What the last read did, as the line under the camera says it. */
-function lastReadWords(
-  draft: EntryDraft,
-  last: LastEntryRead
-): { verdict?: string; notice?: string } {
+function lastReadWords(draft: EntryDraft, last: LastEntryRead): ReadOutcome {
   if (last.kind === "unknown")
-    return { notice: `Sem cadastro: ${last.code} — separe este item` }
+    return refused(`Sem cadastro: ${last.code} — separe este item`)
   if (last.kind === "failed")
-    return {
-      notice: `Não deu para buscar ${last.code}: ${apiErrorMessage(last.error)} O código fica na entrada para buscar de novo.`,
-    }
+    return refused(
+      `Não deu para buscar ${last.code}: ${apiErrorMessage(last.error)} O código fica na entrada para buscar de novo.`
+    )
   const units = variantUnits(draft, last.variant.id)
-  if (units === 0) return { notice: ENTRY_FULL_MESSAGE }
+  if (units === 0) return refused(ENTRY_FULL_MESSAGE)
   const full = draft.items.some(
     (item) =>
       item.variant.id === last.variant.id && item.quantity >= MAX_ITEM_QUANTITY
   )
   const limit = full ? ` (máximo de ${MAX_ITEM_QUANTITY} por item)` : ""
-  return { verdict: `${variantTitle(last.variant)}: ${units} un.${limit}` }
+  return accepted(`${variantTitle(last.variant)}: ${units} un.${limit}`)
 }
 
 /**
@@ -89,10 +92,9 @@ export function EntryScanner(props: {
   draft: EntryDraft
   catalog: CatalogLookup
   last: LastEntryRead | null
-  onRead: (code: string) => void
+  onRead: (code: string) => Promise<ReadVerdict>
   onClose: () => void
 }) {
-  const words = props.last ? lastReadWords(props.draft, props.last) : {}
   return (
     <BarcodeScanner
       open={props.open}
@@ -102,8 +104,7 @@ export function EntryScanner(props: {
       onDetected={({ value }) => props.onRead(value)}
       feedback={
         <ScanTally
-          verdict={words.verdict}
-          notice={words.notice}
+          last={props.last && lastReadWords(props.draft, props.last)}
           action={
             props.last?.kind === "unknown" && (
               <RegisterNow catalog={props.catalog} code={props.last.code} />

@@ -19,9 +19,10 @@ describe("buzz", () => {
     vi.stubGlobal("navigator", { vibrate })
     const { label, input } = renderSwitch()
 
-    buzz(label)
+    buzz("accepted", label)
+    buzz("refused", label)
 
-    expect(vibrate).toHaveBeenCalledWith(60)
+    expect(vibrate.mock.calls).toEqual([[[60]], [[180, 90, 180]]])
     expect(input.checked).toBe(false)
   })
 
@@ -29,16 +30,30 @@ describe("buzz", () => {
     vi.stubGlobal("navigator", {})
     const { label, input } = renderSwitch()
 
-    buzz(label)
+    buzz("accepted", label)
 
     expect(input).toHaveAttribute("switch")
     expect(input.checked).toBe(true)
   })
 
+  it("taps twice on an iPhone for a refused code", () => {
+    vi.useFakeTimers()
+    vi.stubGlobal("navigator", {})
+    const { label, input } = renderSwitch()
+    const taps = vi.fn()
+    input.addEventListener("change", taps)
+
+    buzz("refused", label)
+    vi.runAllTimers()
+    vi.useRealTimers()
+
+    expect(taps).toHaveBeenCalledTimes(2)
+  })
+
   it("does nothing while the scanner isn't on the page", () => {
     vi.stubGlobal("navigator", {})
 
-    expect(() => buzz(null)).not.toThrow()
+    expect(() => buzz("refused", null)).not.toThrow()
   })
 })
 

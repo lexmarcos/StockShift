@@ -5,6 +5,12 @@ import {
   labelReadNotice,
   readUnitLabel,
 } from "@/components/labels/read-unit-label"
+import {
+  accepted,
+  refused,
+  type ReadOutcome,
+  type ReadVerdict,
+} from "@/components/scanner/read-verdict"
 import { outcomeUnknown } from "@/lib/outcome-unknown"
 import type { Transfer } from "@/types/api"
 import { variantTitle } from "@/utils/variant-words"
@@ -29,46 +35,53 @@ import {
  */
 export function useReceiveUnits(transferId: string) {
   const queryClient = useQueryClient()
-  const queue = useRef<Promise<void>>(Promise.resolve())
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
   const [problems, setProblems] = useState<ReadProblem[]>([])
-  const [verdict, setVerdict] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [outcome, setOutcome] = useState<ReadOutcome | null>(null)
   const { queryKey } = getTransferQueryOptions(transferId)
   const current = () => queryClient.getQueryData<Transfer>(queryKey)
   const drop = (code: string) =>
     setProblems((list) => list.filter((p) => p.code !== code))
-  const send = async (code: string) => {
+  const say = (said: ReadOutcome): ReadVerdict => {
+    setOutcome(said)
+    return said.verdict
+  }
+  const send = async (code: string): Promise<ReadVerdict> => {
     try {
       const transfer = await receiveTransferUnits(transferId, [code])
       queryClient.setQueryData(queryKey, transfer)
       drop(code)
       const unit = transfer.units.find((u) => u.code === code)
-      setVerdict(
-        `${code} recebida${unit ? ` · ${variantTitle(unit.variant)}` : ""}`
+      return say(
+        accepted(
+          `${code} recebida${unit ? ` · ${variantTitle(unit.variant)}` : ""}`
+        )
       )
     } catch (error) {
       const problem = receiptProblem(code, error)
       setProblems((list) => [...list.filter((p) => p.code !== code), problem])
-      setVerdict(problem.message)
+      return say(refused(problem.message))
     }
   }
-  const enqueue = (code: string) => {
-    queue.current = queue.current.then(() => send(code))
+  const enqueue = (code: string): Promise<ReadVerdict> => {
+    const answer = queue.current.then(() => send(code))
+    queue.current = answer
+    return answer
   }
-  const read = (raw: string) => {
+  const read = (raw: string): ReadVerdict | Promise<ReadVerdict> => {
     const label = readUnitLabel(raw)
-    setNotice(labelReadNotice(label))
-    if (label.kind !== "unit") return
+    if (label.kind !== "unit") return say(refused(labelReadNotice(label)))
     const unit = current()?.units.find((u) => u.code === label.code)
     if (unit?.state === "received")
-      return setVerdict(`${label.code} já tinha sido recebida`)
-    enqueue(label.code)
+      return say(accepted(`${label.code} já tinha sido recebida`))
+    return enqueue(label.code)
   }
   const settle = useCallback(
     () => void invalidateInventory(queryClient),
     [queryClient]
   )
-  return { read, retry: enqueue, problems, verdict, notice, settle }
+  const retry = (code: string) => void enqueue(code)
+  return { read, retry, problems, outcome, settle }
 }
 
 function receiptProblem(code: string, error: unknown): ReadProblem {

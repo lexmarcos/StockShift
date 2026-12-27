@@ -13,6 +13,15 @@ import {
 
 export type ChangeSaleDraft = (edit: (draft: SaleDraft) => SaleDraft) => void
 
+/** Changes the saved draft only while `key` is still its key. */
+export type SettleSaleDraft = (
+  key: string,
+  edit: (draft: SaleDraft) => SaleDraft
+) => void
+
+/** Told to this page's other draft holders (`storage` only reaches other tabs). */
+const SETTLED = "stockshift:sale-draft-settled"
+
 /**
  * The sale being made, saved on the device (see `utils/sale-draft.ts`).
  * Each change is saved before `change` returns, not after the next render:
@@ -24,6 +33,11 @@ export type ChangeSaleDraft = (edit: (draft: SaleDraft) => SaleDraft) => void
  * InfinitePay may come back in another tab of this browser, which then
  * goes on with the same draft: coming back on screen, this one takes what
  * was saved last.
+ *
+ * `settle` is for an answer that may come once this screen is gone, and
+ * another one or another tab went on: it edits what is on the device, not
+ * what this screen last showed, and nothing once the draft it was about
+ * was finished.
  *
  * @example const { draft, change, finish } = useSaleDraft(user.user_id, store.id)
  */
@@ -49,6 +63,17 @@ export function useSaleDraft(
     },
     [store, userId, show]
   )
+  const settle: SettleSaleDraft = useCallback(
+    (key, edit) => {
+      const saved = savedSaleDraft(store, userId) ?? latest.current
+      if (saved.idempotencyKey !== key) return
+      const next = edit(saved)
+      saveSaleDraft(store, userId, next)
+      show(next)
+      window.dispatchEvent(new Event(SETTLED))
+    },
+    [store, userId, show]
+  )
   const finish = useCallback(
     () => change(() => startSaleIn(newSaleDraft(), currentStoreId)),
     [change, currentStoreId]
@@ -61,10 +86,10 @@ export function useSaleDraft(
     const same = JSON.stringify(next) === JSON.stringify(latest.current)
     if (!same) show(next)
   })
-  return { draft, change, finish }
+  return { draft, change, settle, finish }
 }
 
-/** Calls `adopt` when this page is back on screen, or another tab saved something. */
+/** Calls `adopt` when this page is back on screen, or another tab or an answer saved something. */
 function useSavedElsewhere(adopt: () => void): void {
   const run = useRef(adopt)
   useEffect(() => {
@@ -76,9 +101,11 @@ function useSavedElsewhere(adopt: () => void): void {
     }
     document.addEventListener("visibilitychange", check)
     window.addEventListener("storage", check)
+    window.addEventListener(SETTLED, check)
     return () => {
       document.removeEventListener("visibilitychange", check)
       window.removeEventListener("storage", check)
+      window.removeEventListener(SETTLED, check)
     }
   }, [])
 }

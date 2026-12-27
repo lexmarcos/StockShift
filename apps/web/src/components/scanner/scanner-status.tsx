@@ -24,7 +24,7 @@ const PROBLEM_COPY: Record<Problem, ProblemCopy> = {
   },
   "no-camera": {
     title: "Nenhuma câmera encontrada neste aparelho.",
-    steps: ["Digite o código que aparece embaixo das barras."],
+    steps: ["Toque em “Digitar código” e digite o que está impresso."],
     canRetry: true,
   },
   busy: {

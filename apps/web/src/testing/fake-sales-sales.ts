@@ -26,6 +26,7 @@ import { dateFormProblem, dateRangeProblem } from "@/testing/fake-sales-dates"
 import { SalesFiadoBook } from "@/testing/fake-sales-fiado"
 import { totalOf, type StoredLink } from "@/testing/fake-sales-link-rules"
 import { SalesLinkBook } from "@/testing/fake-sales-links"
+import { otherRequest, type AskedSale } from "@/testing/fake-sales-replay"
 import {
   cancelSaleBody,
   createSaleBody,
@@ -59,6 +60,7 @@ type CheckedSale = Omit<z.infer<typeof createSaleBody>, "discount" | "note"> & {
 export class SalesSaleRoutes {
   readonly sales: StoredSale[] = []
   pageSize = 30
+  ignoresOtherRequests = false
   private readonly store: InventoryStore
   private readonly customers: SalesCustomerRoutes
   private readonly views: SaleViews
@@ -236,7 +238,7 @@ export class SalesSaleRoutes {
       return problem(422, note.problem)
     const notADay = dateFormProblem("sold_on", input.sold_on)
     if (notADay) return problem(422, notADay)
-    const replayed = this.replay(call, input.idempotency_key)
+    const replayed = this.replay(call, { ...input, codes, discount, note })
     if (replayed) return replayed
     const soldOn = input.sold_on ?? call.today
     const wrongDay = dateRangeProblem("sold_on", soldOn, call.today)
@@ -251,13 +253,13 @@ export class SalesSaleRoutes {
     return this.sell(call, { ...input, discount, note, soldOn }, units)
   }
 
-  private replay(call: SalesCall, key: string): Response | null {
-    const used = this.sales.find((s) => s.key === key)
+  private replay(call: SalesCall, asked: AskedSale): Response | null {
+    const used = this.sales.find((s) => s.key === asked.idempotency_key)
     if (!used || !this.store.canAccess(call.me.user_id, used.storeId))
       return null
-    return HttpResponse.json(this.views.view(used, call.me, call.today), {
-      status: 200,
-    })
+    const refused = this.ignoresOtherRequests ? null : otherRequest(used, asked)
+    if (refused) return refused
+    return HttpResponse.json(this.views.view(used, call.me, call.today))
   }
 
   private sell(

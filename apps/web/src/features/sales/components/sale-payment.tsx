@@ -97,6 +97,7 @@ export function SalePayment(props: {
       {!locked && (
         <ChargeGapNotice
           draft={draft}
+          stopped={money.paymentProblem !== null}
           onDiscount={change}
           onRelease={charges.onRecharge}
         />

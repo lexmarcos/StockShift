@@ -11,11 +11,18 @@ import {
 import { cardWords } from "../utils/payment-methods"
 import { chargeStep } from "./charge-steps"
 
-/** "R$ 100,00 · Cartão de crédito em 3x". */
-function summary({ charge, method, amountCents }: ChargeFlow): string {
-  const cents = charge?.amountCents ?? amountCents
-  const words = cardWords(method ?? "credit_card", charge?.installments ?? 1)
-  return `${formatBrl(cents)} · ${words}`
+/**
+ * "R$ 100,00 · Cartão de crédito em 3x": what the charge took, or, while
+ * its terms are being chosen, what "Continuar" will charge.
+ */
+function summary(flow: ChargeFlow): string {
+  const { charge, choosing, method } = flow
+  const terms =
+    charge === null || choosing
+      ? { amountCents: flow.amountCents, installments: flow.count }
+      : charge
+  const words = cardWords(method ?? "credit_card", terms.installments)
+  return `${formatBrl(terms.amountCents)} · ${words}`
 }
 
 /**

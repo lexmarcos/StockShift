@@ -27,6 +27,7 @@ export default function ScannerTestRoute() {
       { ...result, id: (previous[0]?.id ?? 0) + 1, at: new Date() },
       ...previous.slice(0, KEPT_SCANS - 1),
     ])
+    return "accepted" as const
   }
 
   return (

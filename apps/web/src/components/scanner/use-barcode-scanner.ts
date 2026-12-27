@@ -13,35 +13,50 @@ import {
   type CameraAccess,
   type CameraProblem,
 } from "./camera"
+import type { ReadVerdict } from "./read-verdict"
 import { startScanSession, type SessionStatus } from "./scan-session"
 
 export type ScannerStatus = SessionStatus
+
+/**
+ * Who takes the codes. A screen that keeps reading answers each one, at
+ * once or after a lookup (the camera goes on meanwhile). One that takes a
+ * single code and closes (`once`) judges it on the spot: only the first
+ * read counts, and it is reported after its mark was seen.
+ */
+export type ReadTaker =
+  | {
+      once?: false
+      onDetected: (result: ScanResult) => ReadVerdict | Promise<ReadVerdict>
+    }
+  | {
+      once: true
+      judge: (result: ScanResult) => ReadVerdict
+      onDetected: (result: ScanResult) => void
+    }
 
 export type UseBarcodeScannerOptions = {
   /** Camera on while true (the scanner is open) and the page is visible. */
   active: boolean
   formats: readonly ScanFormat[]
-  onDetected: (result: ScanResult) => void
+  taker: ReadTaker
   /** `browserCamera()` in the app; a problem string when there is no camera to ask. */
   camera: CameraAccess | CameraProblem
   decoderSources: DecoderSources
   scanIntervalMs?: number
   duplicateWindowMs?: number
   now?: () => number
-  /** The buzz of a read (see `read-haptics.tsx`). */
-  vibrate: () => void
-  /**
-   * For a screen that takes one code and closes: only the first read
-   * counts, and it is reported after the check mark was seen.
-   */
-  once?: boolean
+  /** The buzz of a verdict (see `read-haptics.tsx`). */
+  vibrate: (verdict: ReadVerdict) => void
 }
 
 // ~5 frames a second: quick enough to feel instant, light on old phones.
 const SCAN_INTERVAL_MS = 200
 const DUPLICATE_WINDOW_MS = 2000
 const READ_FLASH_MS = 700
-/** Long enough to see the check mark, too short to wait for. */
+/** A refusal stays longer; the next read replaces it at once. */
+const REFUSED_FLASH_MS = 1500
+/** Long enough to see the mark, too short to wait for. */
 const ONCE_HOLD_MS = 450
 
 /** What to scan for; a new object (same formats) is "Tentar de novo". */
@@ -52,7 +67,7 @@ type ScanRequest = { formats: readonly ScanFormat[] }
  * track stopped) when `active` turns false, the page is hidden or the
  * component unmounts, and reopened when the page comes back.
  *
- * @example const scanner = useBarcodeScanner({ active: open, formats, onDetected, camera: browserCamera(), decoderSources: browserDecoderSources() })
+ * @example const scanner = useBarcodeScanner({ active: open, formats, taker: { onDetected }, vibrate, camera: browserCamera(), decoderSources: browserDecoderSources() })
  */
 export function useBarcodeScanner(options: UseBarcodeScannerOptions) {
   const visible = usePageVisible()
@@ -60,7 +75,12 @@ export function useBarcodeScanner(options: UseBarcodeScannerOptions) {
   const [sessionStatus, setSessionStatus] = useState<ScannerStatus>("starting")
   const [track, setTrack] = useState<MediaStreamTrack | null>(null)
   const { current: scanRequest, retry } = useScanRequest(options.formats)
-  const { show: showRead, clear: clearRead, ...feedback } = useReadFeedback()
+  const {
+    show: showRead,
+    judge: showVerdict,
+    clear: clearRead,
+    ...feedback
+  } = useReadFeedback()
   const latest = useRef(options)
   useEffect(() => {
     latest.current = options
@@ -72,7 +92,16 @@ export function useBarcodeScanner(options: UseBarcodeScannerOptions) {
       return undefined
     }
     clearRead() // what an earlier opening read isn't news here
-    const report = reporter((result) => latest.current.onDetected(result))
+    const report = reporter(
+      (result) => void latest.current.taker.onDetected(result)
+    )
+    // An answer that comes once the camera is off has nobody to tell.
+    let live = true
+    const judged = (result: ScanResult, verdict: ReadVerdict) => {
+      if (!live) return
+      latest.current.vibrate(verdict)
+      showVerdict(result, verdict)
+    }
     const session = startScanSession({
       camera,
       decoderSources,
@@ -88,13 +117,20 @@ export function useBarcodeScanner(options: UseBarcodeScannerOptions) {
       },
       onResult: (result) => {
         if (report.isHolding()) return
-        latest.current.vibrate()
         showRead(result)
-        if (latest.current.once) report.after(ONCE_HOLD_MS, result)
-        else latest.current.onDetected(result)
+        const { taker } = latest.current
+        if (taker.once) {
+          judged(result, taker.judge(result))
+          report.after(ONCE_HOLD_MS, result)
+          return
+        }
+        void Promise.resolve(taker.onDetected(result)).then((verdict) =>
+          judged(result, verdict)
+        )
       },
     })
     return () => {
+      live = false
       session.stop()
       report.cancel()
       setTrack(null)
@@ -108,6 +144,7 @@ export function useBarcodeScanner(options: UseBarcodeScannerOptions) {
     decoderSources,
     scanRequest,
     showRead,
+    showVerdict,
     clearRead,
   ])
 
@@ -144,26 +181,58 @@ function reporter(onDetected: (result: ScanResult) => void) {
   }
 }
 
-/** `justRead` is true for a moment after each read; `readCount` counts them. */
+/** A code read, and what the screen made of it once it said so. */
+export type LastRead = { result: ScanResult; verdict: ReadVerdict | null }
+
+/**
+ * `justRead` is true for a moment after each read, `verdict` is there for a
+ * moment after each verdict; `readCount` counts the reads. A new read takes
+ * the last mark away, so it never seems to be about the new code.
+ */
 function useReadFeedback() {
-  const [lastResult, setLastResult] = useState<ScanResult | null>(null)
+  const [last, setLast] = useState<LastRead | null>(null)
   const [readCount, setReadCount] = useState(0)
   const [justRead, setJustRead] = useState(false)
+  const [verdict, setVerdict] = useState<ReadVerdict | null>(null)
+  const readFlash = useFlash<boolean>(setJustRead, false)
+  const verdictFlash = useFlash<ReadVerdict | null>(setVerdict, null)
+  const show = useCallback(
+    (result: ScanResult) => {
+      setLast({ result, verdict: null })
+      setReadCount((count) => count + 1)
+      readFlash(true, READ_FLASH_MS)
+      verdictFlash(null, 0)
+    },
+    [readFlash, verdictFlash]
+  )
+  const judge = useCallback(
+    (result: ScanResult, said: ReadVerdict) => {
+      setLast({ result, verdict: said })
+      verdictFlash(said, said === "refused" ? REFUSED_FLASH_MS : READ_FLASH_MS)
+    },
+    [verdictFlash]
+  )
+  const clear = useCallback(() => {
+    setLast(null)
+    setReadCount(0)
+    readFlash(false, 0)
+    verdictFlash(null, 0)
+  }, [readFlash, verdictFlash])
+  return { last, readCount, justRead, verdict, show, judge, clear }
+}
+
+/** Sets a state for `ms`, then back to `rest`; the last call wins. */
+function useFlash<T>(set: (value: T) => void, rest: T) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
-  const show = useCallback((result: ScanResult) => {
-    setLastResult(result)
-    setReadCount((count) => count + 1)
-    setJustRead(true)
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => setJustRead(false), READ_FLASH_MS)
-  }, [])
-  const clear = useCallback(() => {
-    setLastResult(null)
-    setReadCount(0)
-    setJustRead(false)
-  }, [])
-  return { lastResult, readCount, justRead, show, clear }
+  return useCallback(
+    (value: T, ms: number) => {
+      clearTimeout(timer.current)
+      set(value)
+      if (value !== rest) timer.current = setTimeout(() => set(rest), ms)
+    },
+    [set, rest]
+  )
 }
 
 /** Flashlight switch for the live track, when its camera has one. */

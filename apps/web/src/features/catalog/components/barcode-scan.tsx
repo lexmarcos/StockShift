@@ -41,6 +41,7 @@ export function ScanOnce({ open, title, onClose, onCode }: ScanOnceProps) {
       title={title}
       formats={PRODUCT_BARCODE_FORMATS}
       once
+      judge={() => "accepted"}
       onClose={onClose}
       onDetected={({ value }) => {
         if (taken.current) return

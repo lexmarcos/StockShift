@@ -4,6 +4,12 @@ import {
   labelReadNotice,
   readUnitLabel,
 } from "@/components/labels/read-unit-label"
+import {
+  accepted,
+  refused,
+  type ReadOutcome,
+  type ReadVerdict,
+} from "@/components/scanner/read-verdict"
 import { ApiError } from "@/lib/api-client"
 import { outcomeUnknown } from "@/lib/outcome-unknown"
 import type { UnitForSale } from "@/types/api"
@@ -19,18 +25,12 @@ import {
 } from "../utils/sale-draft"
 
 /** What the scanner says about a unit the lookup answered. */
-function lookupVerdict(unit: UnitForSale): {
-  text: string
-  refused: boolean
-} {
+function lookupVerdict(unit: UnitForSale): ReadOutcome {
   const title = variantTitle(unit.variant)
   if (unit.sellable)
-    return { text: `${title} · ${formatBrl(unit.price_cents)}`, refused: false }
+    return accepted(`${title} · ${formatBrl(unit.price_cents)}`)
   const why = refusalWords(unit.refusal ?? "")
-  return {
-    text: `${unit.code} · ${title}: ${why}.`,
-    refused: true,
-  }
+  return refused(`${unit.code} · ${title}: ${why}.`)
 }
 
 function lookupFailure(code: string, error: unknown): string {
@@ -40,8 +40,6 @@ function lookupFailure(code: string, error: unknown): string {
     return `Nenhuma unidade com a etiqueta ${code} nas suas lojas.`
   return salesErrorMessage(error)
 }
-
-export type ScanVerdict = { text: string; refused: boolean }
 
 /** A label read that didn't enter the sale, and why (in words). */
 export type RefusedRead = { code: string; text: string }
@@ -74,48 +72,57 @@ export function useSaleScans(options: {
   soldOn: string | undefined
   onSellable: (line: SaleDraftLine) => void
 }) {
-  const queue = useRef<Promise<void>>(Promise.resolve())
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
   const pending = useRef(new Set<string>())
-  const [verdict, setVerdict] = useState<ScanVerdict | null>(null)
+  const [outcome, setOutcome] = useState<ReadOutcome | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [refused, setRefused] = useState<RefusedRead[]>([])
+  const [refusals, setRefusals] = useState<RefusedRead[]>([])
   const { storeId, codes, soldOn, onSellable } = options
-  const judge = (code: string, said: ScanVerdict) => {
-    // Under the camera the refusal also says its outcome; the page's list
-    // of refusals has it in its title.
-    setVerdict(
-      said.refused
-        ? { ...said, text: `${said.text} Não entrou na venda.` }
-        : said
-    )
-    setRefused((list) =>
-      said.refused
+  const say = (said: ReadOutcome): ReadVerdict => {
+    setOutcome(said)
+    return said.verdict
+  }
+  const judge = (code: string, said: ReadOutcome): ReadVerdict => {
+    const isRefused = said.verdict === "refused"
+    setRefusals((list) =>
+      isRefused
         ? withRefusal(list, { code, text: said.text })
         : list.filter((read) => read.code !== code)
     )
+    // Under the camera the refusal also says its outcome; the page's list
+    // of refusals has it in its title.
+    return say(isRefused ? refused(`${said.text} Não entrou na venda.`) : said)
   }
-  const send = async (code: string, store: string) => {
+  const send = async (code: string, store: string): Promise<ReadVerdict> => {
     try {
       const unit = await getUnitForSale(code, store, soldOn)
-      judge(code, lookupVerdict(unit))
       if (unit.sellable) onSellable(saleLine(unit))
+      return judge(code, lookupVerdict(unit))
     } catch (error) {
-      judge(code, { text: lookupFailure(code, error), refused: true })
+      return judge(code, refused(lookupFailure(code, error)))
     } finally {
       pending.current.delete(code)
     }
   }
-  const read = (raw: string) => {
+  /** Said under the camera and, for whoever closes it, on the page. */
+  const turnAway = (why: string): ReadVerdict => {
+    setNotice(why)
+    return say(refused(why))
+  }
+  const read = (raw: string): ReadVerdict | Promise<ReadVerdict> => {
     const label = readUnitLabel(raw)
-    setNotice(labelReadNotice(label))
-    if (label.kind !== "unit" || storeId === null) return
+    if (label.kind !== "unit") return turnAway(labelReadNotice(label))
+    if (storeId === null) return turnAway("Escolha a loja antes de ler.")
+    setNotice(null)
     const { code } = label
     if (codes.includes(code) || pending.current.has(code))
-      return setVerdict({ text: `${code} já está na venda`, refused: false })
+      return say(accepted(`${code} já está na venda`))
     if (codes.length + pending.current.size >= MAX_SALE_UNITS)
-      return setNotice("No máximo 200 itens por venda.")
+      return turnAway("No máximo 200 itens por venda.")
     pending.current.add(code)
-    queue.current = queue.current.then(() => send(code, storeId))
+    const answer = queue.current.then(() => send(code, storeId))
+    queue.current = answer
+    return answer
   }
-  return { read, verdict, notice, refused }
+  return { read, outcome, notice, refused: refusals }
 }

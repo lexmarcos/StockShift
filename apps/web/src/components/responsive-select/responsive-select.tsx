@@ -51,7 +51,7 @@ function NativePicker(props: ResponsiveSelectProps) {
       aria-label={props["aria-label"]}
       aria-invalid={props["aria-invalid"]}
       aria-describedby={props["aria-describedby"]}
-      className="min-h-11 w-full"
+      className="w-full"
       value={props.value ?? ""}
       onChange={(event) => props.onValueChange(event.target.value || null)}
     >

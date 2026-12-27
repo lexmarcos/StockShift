@@ -38,6 +38,13 @@ function draftCharge() {
   return row && row.method !== "fiado" ? (row.charge ?? null) : null
 }
 
+/** The charge's header for the R$ 69,90 of these sales. */
+function chargeHeader(installments: number): RegExp {
+  return spacedPattern(
+    `${shownBrl(6990)} · Cartão de crédito em ${installments}x`
+  )
+}
+
 /** The line naming the store of the sale ("Loja: Natal"). */
 function saleStore() {
   return screen.getByText("Loja:", { selector: "span" }).parentElement
@@ -457,6 +464,74 @@ describe("coming back from InfinitePay's app", () => {
       "declined",
       "open",
     ])
+  })
+
+  it("after a decline, keeps the installments, and the header says what will be charged", async () => {
+    const { session, kaiak } = chargingSession()
+    saveDraft(session, [kaiak[0]])
+    const app = openCharging(session)
+    await chargeAndComeBack(app, { installments: 3 })
+    await answer(app, "Não aprovou")
+    await app.user.click(
+      await screen.findByRole("button", { name: "Cobrar de novo" })
+    )
+
+    const terms = await screen.findByRole("dialog", {
+      name: "Cobrar com InfinitePay",
+    })
+    const installments = within(terms).getByRole("combobox", {
+      name: "Parcelas",
+    })
+    expect(installments).toHaveValue("3")
+    expect(terms).toHaveAccessibleDescription(chargeHeader(3))
+    await app.user.selectOptions(installments, "2")
+    expect(terms).toHaveAccessibleDescription(chargeHeader(2))
+    await app.user.click(
+      within(terms).getByRole("button", { name: "Continuar" })
+    )
+
+    await screen.findByRole("link", { name: "Abrir InfinitePay" })
+    expect(session.sales.charges.charges.map((c) => c.installments)).toEqual([
+      3, 2,
+    ])
+  })
+
+  it("keeps no more installments than a smaller amount allows", async () => {
+    const { session, kaiak } = chargingSession()
+    saveDraft(session, [kaiak[0]], {
+      // R$ 2,50 left to pay: two installments of at least R$ 1,00.
+      discount: { kind: "cents", text: "67,40" },
+      payments: [
+        {
+          method: "credit_card",
+          amount: "",
+          charge: {
+            key: "charge-key",
+            amountCents: 6990,
+            installments: 10,
+            id: "charge-1",
+            orderRef: "ref-1",
+            opened: true,
+            status: "declined",
+            saleId: null,
+          },
+        },
+      ],
+    })
+    const app = openCharging(session)
+    await app.user.click(
+      await screen.findByRole("button", { name: "Resolver cobrança" })
+    )
+    await app.user.click(
+      await screen.findByRole("button", { name: "Cobrar de novo" })
+    )
+
+    expect(
+      await screen.findByRole("combobox", { name: "Parcelas" })
+    ).toHaveValue("2")
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+      spacedPattern(`${shownBrl(250)} · Cartão de crédito em 2x`)
+    )
   })
 
   it("never sells on a declined charge as if another machine took the card", async () => {

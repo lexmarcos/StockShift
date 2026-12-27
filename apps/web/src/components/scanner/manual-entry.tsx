@@ -9,7 +9,7 @@ import {
 import { Input } from "@/components/ui/input"
 import type { ScanFormat, ScanResult } from "@/lib/barcode-decoder"
 
-import { readManualCode } from "./manual-code"
+import { manualHint, readManualCode } from "./manual-code"
 
 type ManualEntryProps = {
   /** The form's id, for the submit button in the overlay footer. */
@@ -54,14 +54,15 @@ export function ManualEntry({ formId, accepted, onEntered }: ManualEntryProps) {
           autoCapitalize="characters"
           spellCheck={false}
           enterKeyHint="done"
+          aria-describedby={`${inputId}-hint ${inputId}-error`}
           aria-invalid={error !== null || undefined}
           // oxlint-disable-next-line jsx-a11y/no-autofocus -- the person chose "Digitar código"; the keyboard is what they asked for
           autoFocus
         />
-        <FieldDescription>
-          Os números embaixo das barras ou o código da etiqueta.
+        <FieldDescription id={`${inputId}-hint`}>
+          {manualHint(accepted)}
         </FieldDescription>
-        {error && <FieldError>{error}</FieldError>}
+        {error && <FieldError id={`${inputId}-error`}>{error}</FieldError>}
       </Field>
     </form>
   )

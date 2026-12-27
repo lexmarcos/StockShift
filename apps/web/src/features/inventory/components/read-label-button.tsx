@@ -5,6 +5,7 @@ import { useNavigate } from "react-router"
 
 import { readUnitLabel } from "@/components/labels/read-unit-label"
 import { BarcodeScanner } from "@/components/scanner/barcode-scanner"
+import type { ReadVerdict } from "@/components/scanner/read-verdict"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { paths } from "@/config/paths"
@@ -16,6 +17,12 @@ import type { CatalogLookup } from "../catalog-lookup"
 
 /** Our labels and the manufacturer's barcodes. */
 const ANY_CODE: readonly ScanFormat[] = ["qr_code", "ean_13", "ean_8", "upc_a"]
+
+/** A label that leads nowhere is refused in sight; a barcode is looked up after. */
+function judgeCode({ format, value }: ScanResult): ReadVerdict {
+  const leads = format !== "qr_code" || readUnitLabel(value).kind === "unit"
+  return leads ? "accepted" : "refused"
+}
 
 /**
  * Where a read code leads: our label → its unit; a product barcode → that
@@ -98,6 +105,7 @@ export function ReadLabelButton({ catalog }: { catalog: CatalogLookup }) {
         title="Ler etiqueta"
         formats={ANY_CODE}
         once
+        judge={judgeCode}
         onClose={() => setOpen(false)}
         onDetected={(result) => void read(result)}
       />

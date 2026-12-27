@@ -150,9 +150,7 @@ function OpenCount({ count }: { count: Count }) {
         onClose={closeScanner}
         onDetected={({ value }) => scans.read(value)}
         feedback={
-          <ScanTally notice={scans.notice} verdict={scans.verdict}>
-            {tallyLine(tally)}
-          </ScanTally>
+          <ScanTally last={scans.outcome}>{tallyLine(tally)}</ScanTally>
         }
       />
       {task === "close" && (

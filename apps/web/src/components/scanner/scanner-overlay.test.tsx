@@ -7,7 +7,9 @@ import { FakeBarcodeReader, FakeCamera } from "@/testing/fake-camera"
 import { installDevice, type Device } from "@/testing/render-app"
 
 import type { CameraProblem } from "./camera"
+import type { ReadVerdict } from "./read-verdict"
 import { ScannerOverlay } from "./scanner-overlay"
+import type { ReadTaker } from "./use-barcode-scanner"
 
 const EAN = { format: "ean_13", rawValue: "7891234567895" }
 
@@ -35,6 +37,9 @@ type Setup = {
   device?: Device
   formats?: readonly ScanFormat[]
   once?: boolean
+  /** What the screen makes of a code (a promise: after a lookup). */
+  judge?: (result: ScanResult) => ReadVerdict
+  lookUp?: (result: ScanResult) => Promise<ReadVerdict>
 }
 
 function renderScanner({
@@ -43,6 +48,8 @@ function renderScanner({
   device = "phone",
   formats,
   once,
+  judge = () => "accepted",
+  lookUp,
 }: Setup = {}) {
   installDevice(device)
   const detected: ScanResult[] = []
@@ -50,18 +57,25 @@ function renderScanner({
   const onClose = vi.fn()
   const clock = new FakeClock()
   const sources = reader.sources()
+  const taker: ReadTaker = once
+    ? { once, judge, onDetected: (result) => void detected.push(result) }
+    : {
+        onDetected: (result) => {
+          detected.push(result)
+          return lookUp ? lookUp(result) : judge(result)
+        },
+      }
   const ui = (open: boolean) => (
     <ScannerOverlay
       open={open}
       onClose={onClose}
-      onDetected={(result) => detected.push(result)}
+      {...taker}
       camera={camera}
       decoderSources={sources}
       scanIntervalMs={5}
       now={clock.now}
       vibrate={vibrate}
       formats={formats}
-      once={once}
     />
   )
   const view = render(ui(true))
@@ -190,6 +204,86 @@ describe("BarcodeScanner viewfinder", () => {
 
     expect(await screen.findByText(/^Aponte para/)).toBeVisible()
     expect(screen.queryByText(/^Lido:/)).not.toBeInTheDocument()
+  })
+})
+
+const LABEL = { format: "qr_code", rawValue: "SS1:7K3QX9M" }
+const OTHER_LABEL = { format: "qr_code", rawValue: "SS1:2222222" }
+
+function mark() {
+  return finder()?.querySelector('[data-slot="verdict-mark"]') ?? null
+}
+
+describe("BarcodeScanner showing the screen's verdict", () => {
+  it.each([
+    ["accepted", "Lido: 7K3 QX9M", "rounded-full"],
+    ["refused", "Recusado: 7K3 QX9M", "rounded-lg"],
+  ] as const)("an %s code has its own mark, words and buzz", async (...row) => {
+    const [verdict, words, shape] = row
+    const { reader, vibrate } = renderScanner({ judge: () => verdict })
+    reader.show(LABEL)
+
+    expect(await screen.findByText(words)).toBeVisible()
+    expect(finder()).toHaveAttribute("data-verdict", verdict)
+    expect(mark()).toHaveAttribute("data-verdict", verdict)
+    expect(mark()).toHaveClass(shape)
+    expect(vibrate.mock.calls).toEqual([[verdict]])
+    // The mark leaves; the words stay for whoever looked away.
+    await waitFor(() => expect(mark()).toBeNull(), { timeout: 3000 })
+    expect(screen.getByText(words)).toBeVisible()
+  })
+
+  it("promises nothing while the screen looks it up, and reads on meanwhile", async () => {
+    const answers = new Map<string, (verdict: ReadVerdict) => void>()
+    const { reader, detected, vibrate } = renderScanner({
+      lookUp: ({ value }) =>
+        new Promise((resolve) => answers.set(value, resolve)),
+    })
+    reader.show(LABEL)
+    await waitFor(() => expect(detected).toHaveLength(1))
+    expect(await screen.findByText("Lido: 7K3 QX9M")).toBeVisible()
+    expect(mark()).toBeNull()
+    expect(vibrate).not.toHaveBeenCalled()
+
+    reader.show(OTHER_LABEL)
+    await waitFor(() => expect(detected).toHaveLength(2))
+    act(() => answers.get("SS1:7K3QX9M")?.("refused"))
+
+    expect(await screen.findByText("Recusado: 7K3 QX9M")).toBeVisible()
+    expect(mark()).toHaveAttribute("data-verdict", "refused")
+    act(() => answers.get("SS1:2222222")?.("accepted"))
+    expect(await screen.findByText(/^Lido: /)).toBeVisible()
+    expect(mark()).toHaveAttribute("data-verdict", "accepted")
+  })
+
+  it("keeps still when the answer comes after she closed it", async () => {
+    const answers: ((verdict: ReadVerdict) => void)[] = []
+    const { reader, detected, vibrate, close } = renderScanner({
+      lookUp: () => new Promise((resolve) => void answers.push(resolve)),
+    })
+    reader.show(LABEL)
+    await waitFor(() => expect(detected).toHaveLength(1))
+
+    close()
+    answers[0]?.("refused")
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(vibrate).not.toHaveBeenCalled()
+  })
+
+  it("refuses in sight the one code of a screen that then closes", async () => {
+    const { reader, detected, vibrate } = renderScanner({
+      once: true,
+      judge: () => "refused",
+    })
+    reader.show(LABEL)
+
+    await waitFor(() =>
+      expect(mark()).toHaveAttribute("data-verdict", "refused")
+    )
+    expect(detected).toEqual([])
+    await waitFor(() => expect(detected).toHaveLength(1))
+    expect(vibrate.mock.calls).toEqual([["refused"]])
   })
 })
 
@@ -356,6 +450,19 @@ describe("BarcodeScanner manual entry", () => {
     await user.type(screen.getByLabelText("Código"), "789 1234 567895")
     await user.click(screen.getByRole("button", { name: "Usar código" }))
     expect(detected).toEqual([{ format: "ean_13", value: "7891234567895" }])
+  })
+
+  it.each<[readonly ScanFormat[] | undefined, RegExp]>([
+    [["qr_code"], /^O código impresso na etiqueta: 7 letras e números/],
+    [["ean_13"], /^Os números embaixo das barras\.$/],
+    [undefined, /^Os números embaixo das barras ou o código da etiqueta/],
+  ])("for %j asks for what the screen takes", async (formats, hint) => {
+    const { user } = renderScanner({ formats })
+    await user.click(
+      await screen.findByRole("button", { name: "Digitar código" })
+    )
+
+    expect(screen.getByLabelText("Código")).toHaveAccessibleDescription(hint)
   })
 
   it("goes back to the camera", async () => {

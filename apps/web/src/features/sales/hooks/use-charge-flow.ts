@@ -70,6 +70,7 @@ export type ChargeFlow = {
   choosing: boolean
   /** Answered or taken off elsewhere (another tab): nothing left to show. */
   gone: boolean
+  /** The installments a new charge will take. */
   count: number
   setCount: (count: number) => void
   start: () => void
@@ -81,10 +82,19 @@ export type ChargeFlow = {
   index: number
 } & ReturnType<typeof useLeaving>
 
-/** What the row already says ("Em quantas vezes?"), as far as the amount allows. */
-function startCount(row: PaymentRow | undefined, amountCents: number): number {
+/**
+ * What the row already says: the installments of the charge it had (one
+ * that died is charged again the same way), or "Em quantas vezes?".
+ */
+function startCount(row: PaymentRow | undefined): number {
+  if (row?.method !== "credit_card") return 1
+  return rowCharge(row)?.installments ?? cardInstallmentsOf(row) ?? 1
+}
+
+/** `count` as far as the amount allows. */
+function allowedCount(count: number, amountCents: number): number {
   const most = installmentOptions(amountCents).length
-  return Math.min(cardInstallmentsOf(row) ?? 1, Math.max(most, 1))
+  return Math.min(count, Math.max(most, 1))
 }
 
 /**
@@ -100,7 +110,8 @@ export function useChargeFlow(input: ChargeFlowInput): ChargeFlow {
   const { onPhone } = useChargeServices()
   const [begun, setBegun] = useState(task.kind === "start")
   const [replacing, setReplacing] = useState<string | null>(null)
-  const [count, setCount] = useState(() => startCount(row, amountCents))
+  const [chosen, setCount] = useState(() => startCount(row))
+  const count = allowedCount(chosen, amountCents)
   const leaving = useLeaving()
   const charge = rowCharge(row)
   const ready = readyCharge(charge)
@@ -131,7 +142,7 @@ export function useChargeFlow(input: ChargeFlowInput): ChargeFlow {
     start,
     retry: () => {
       setBegun(true)
-      setCount(1)
+      setCount(startCount(row))
       setReplacing(charge?.key ?? null)
       if (method === "debit_card") steps.prepare(task.index, amountCents, 1)
     },

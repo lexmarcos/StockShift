@@ -52,8 +52,9 @@ export type SaleDraft = {
    */
   soldOn?: string | undefined
   /**
-   * A send got no answer (network, 5xx): the sale may exist. The draft stays
-   * locked to "Tentar de novo" with the same key until an answer settles it.
+   * It was sent and no answer settled it yet: set before the request goes
+   * out (`utils/sale-sending.ts`), kept while the sale may exist (no answer,
+   * 5xx). The draft stays locked to "Tentar de novo" with the same key.
    */
   uncertain: boolean
   /**
@@ -63,6 +64,19 @@ export type SaleDraft = {
    * (`utils/payment-link-draft.ts`).
    */
   sent?: "link"
+  /**
+   * The key had already made another sale, found when these items were
+   * sent: shown until she dismisses it or finishes. `itemsTaken`: how many
+   * of the items here that sale had sold.
+   */
+  earlier?: EarlierSale | undefined
+}
+
+export type EarlierSale = {
+  saleId: string
+  /** Null when the sale couldn't be read. */
+  totalCents: number | null
+  itemsTaken: number
 }
 
 const variantSchema: z.ZodType<VariantRef> = z.object({
@@ -136,6 +150,14 @@ const saleDraftSchema: z.ZodType<SaleDraft> = z.object({
   uncertain: z.boolean(),
   // Absent in drafts saved before payment links.
   sent: z.enum(["link"]).optional(),
+  // Absent in drafts saved before 2026-12-27.
+  earlier: z
+    .object({
+      saleId: z.string(),
+      totalCents: z.number().int().nullable(),
+      itemsTaken: z.number().int(),
+    })
+    .optional(),
 })
 
 /** One draft per person on a device. */

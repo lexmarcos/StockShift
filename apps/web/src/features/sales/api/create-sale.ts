@@ -1,27 +1,21 @@
 import { api } from "@/lib/api-client"
 import type { CreateSaleRequest, Sale } from "@/types/api"
 
+import { madeBy, OtherSaleAnswered } from "../utils/earlier-sale"
 import { saleSchema } from "./schemas"
-import {
-  useSalesMutation,
-  type SalesMutationConfig,
-} from "./use-sales-mutation"
 
 /**
  * `POST /sales`: sells units in stock in one store. The server prices them
  * (the store's price now), applies the discount and checks the payments
- * add up to its total. The same idempotency key again answers 200 with the
- * sale already made, never a second one.
+ * add up to its total. The same request again answers 200 with the sale
+ * already made, never a second one; another request with its key is a 409
+ * (`earlierSaleId`). An API from before that rule answered with the other
+ * sale: `OtherSaleAnswered`, or she would hear this one was made.
+ *
+ * @example const sale = await createSale({ store_id, idempotency_key, unit_codes, payments })
  */
-export function createSale(request: CreateSaleRequest): Promise<Sale> {
-  return api.postFor("/sales", request, saleSchema)
-}
-
-/** @example useCreateSale().mutate({ store_id, idempotency_key, unit_codes, payments }) */
-export function useCreateSale({
-  mutationConfig,
-}: {
-  mutationConfig?: SalesMutationConfig<Sale, CreateSaleRequest>
-} = {}) {
-  return useSalesMutation(createSale, mutationConfig)
+export async function createSale(request: CreateSaleRequest): Promise<Sale> {
+  const sale = await api.postFor("/sales", request, saleSchema)
+  if (!madeBy(request, sale)) throw new OtherSaleAnswered(sale.id)
+  return sale
 }

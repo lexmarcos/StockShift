@@ -22,7 +22,7 @@ function renderWithFeedback(feedback: string) {
     <ScannerOverlay
       open
       onClose={() => {}}
-      onDetected={() => {}}
+      onDetected={() => "accepted"}
       camera={new FakeCamera()}
       decoderSources={new FakeBarcodeReader().sources()}
       scanIntervalMs={5}

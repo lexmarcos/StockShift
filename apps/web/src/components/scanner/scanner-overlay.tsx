@@ -4,6 +4,7 @@ import {
   KeyboardIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { cn } from "cn"
 import { useRef, useState, type ReactNode } from "react"
 
 import { ResponsiveOverlay } from "@/components/responsive-overlay/responsive-overlay"
@@ -12,15 +13,19 @@ import {
   browserDecoderSources,
   type DecoderSources,
   type ScanFormat,
-  type ScanResult,
 } from "@/lib/barcode-decoder"
 
 import { browserCamera, type CameraAccess, type CameraProblem } from "./camera"
 import { ManualEntry } from "./manual-entry"
 import { buzz, HapticSwitch } from "./read-haptics"
+import type { ReadVerdict } from "./read-verdict"
 import { aimHint, readCodeText } from "./scan-words"
 import { isProblem, ScannerProblem, ScannerStarting } from "./scanner-status"
-import { useBarcodeScanner } from "./use-barcode-scanner"
+import {
+  useBarcodeScanner,
+  type LastRead,
+  type ReadTaker,
+} from "./use-barcode-scanner"
 import { frameShape, Viewfinder } from "./viewfinder"
 
 export const DEFAULT_SCAN_FORMATS: readonly ScanFormat[] = [
@@ -30,15 +35,16 @@ export const DEFAULT_SCAN_FORMATS: readonly ScanFormat[] = [
   "upc_a",
 ]
 
-export type BarcodeScannerProps = {
+/**
+ * `onDetected`: once per code in view; manual entry reports here too. It
+ * answers whether the screen took the code, which the scanner shows (see
+ * `ReadTaker` for `once`).
+ */
+export type BarcodeScannerProps = ReadTaker & {
   open: boolean
-  /** Once per code in view; manual entry reports here too. */
-  onDetected: (result: ScanResult) => void
   onClose: () => void
   formats?: readonly ScanFormat[]
   title?: string
-  /** For a screen that closes on the first code: the check mark is seen first. */
-  once?: boolean
   /**
    * What the screen says about the reads so far, shown under the camera
    * (and under "Digitar código"): a running tally, the last verdict. The
@@ -50,7 +56,7 @@ export type BarcodeScannerProps = {
   decoderSources?: DecoderSources
   scanIntervalMs?: number
   now?: () => number
-  vibrate?: () => void
+  vibrate?: (verdict: ReadVerdict) => void
 }
 
 const MANUAL_FORM_ID = "barcode-scanner-manual-code"
@@ -71,13 +77,13 @@ export function ScannerOverlay(props: BarcodeScannerProps) {
   const scanner = useBarcodeScanner({
     active: props.open && !manual,
     formats,
-    onDetected: props.onDetected,
+    taker: props,
     camera,
     decoderSources: sources,
     scanIntervalMs: props.scanIntervalMs,
     now: props.now,
-    vibrate: props.vibrate ?? (() => buzz(hapticSwitch.current)),
-    once: props.once,
+    vibrate:
+      props.vibrate ?? ((verdict) => buzz(verdict, hapticSwitch.current)),
   })
   return (
     <ResponsiveOverlay
@@ -101,7 +107,7 @@ export function ScannerOverlay(props: BarcodeScannerProps) {
           <ManualEntry
             formId={MANUAL_FORM_ID}
             accepted={formats}
-            onEntered={props.onDetected}
+            onEntered={(result) => void props.onDetected(result)}
           />
         ) : (
           <CameraView scanner={scanner} formats={formats} open={props.open} />
@@ -165,6 +171,7 @@ function CameraView({ scanner, formats, open }: CameraViewProps) {
           <Viewfinder
             shape={frameShape(formats)}
             read={scanner.justRead}
+            verdict={scanner.verdict}
             readCount={scanner.readCount}
           />
         )}
@@ -173,24 +180,27 @@ function CameraView({ scanner, formats, open }: CameraViewProps) {
         )}
       </div>
       {problem && <ScannerProblem problem={problem} onRetry={scanner.retry} />}
-      <ReadLine
-        last={scanner.lastResult}
-        hint={problem ? null : aimHint(formats)}
-      />
+      <ReadLine last={scanner.last} hint={problem ? null : aimHint(formats)} />
     </div>
   )
 }
 
-/** One line under the camera: where to aim, then the last code read. */
-function ReadLine(props: { last: ScanResult | null; hint: string | null }) {
+/** One line under the camera: where to aim, then the last code read, and if it was refused. */
+function ReadLine(props: { last: LastRead | null; hint: string | null }) {
+  const refused = props.last?.verdict === "refused"
   return (
     <p
       aria-live="polite"
       className="shrink-0 truncate text-base text-muted-foreground empty:hidden"
     >
       {props.last ? (
-        <span className="font-medium text-foreground tabular-nums">
-          {`Lido: ${readCodeText(props.last)}`}
+        <span
+          className={cn(
+            "font-medium tabular-nums",
+            refused ? "text-destructive" : "text-foreground"
+          )}
+        >
+          {`${refused ? "Recusado" : "Lido"}: ${readCodeText(props.last.result)}`}
         </span>
       ) : (
         props.hint

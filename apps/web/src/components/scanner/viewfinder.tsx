@@ -1,8 +1,9 @@
-import { Tick02Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
 
 import type { ScanFormat } from "@/lib/barcode-decoder"
+
+import type { ReadVerdict } from "./read-verdict"
+import { VerdictMark } from "./verdict-mark"
 
 /** The outline to aim with: bars are wide, our QR label is square. */
 export type FrameShape = "wide" | "square"
@@ -36,24 +37,29 @@ type ViewfinderProps = {
   shape: FrameShape
   /** True for a moment after each read. */
   read: boolean
+  /** What the screen made of it, for a moment once it said so. */
+  verdict: ReadVerdict | null
   /** Goes up on every read, so two in a row blink twice. */
   readCount: number
 }
 
 /**
  * Four corners over the camera, dark outside them. On a read the corners
- * close in, the picture blinks and a check mark shows; the "Lido" text below
- * says it in words. With reduced motion only the check mark appears.
+ * close in and the picture blinks; the mark comes with the screen's verdict,
+ * a check or an X (`VerdictMark`), and the line below says it in words.
+ * With reduced motion only the mark appears.
  *
- * @example <Viewfinder shape="square" read={scanner.justRead} readCount={scanner.readCount} />
+ * @example <Viewfinder shape="square" read={scanner.justRead} verdict={scanner.verdict} readCount={scanner.readCount} />
  */
-export function Viewfinder({ shape, read, readCount }: ViewfinderProps) {
+export function Viewfinder(props: ViewfinderProps) {
+  const { shape, read, verdict, readCount } = props
   return (
     <div className="[container-type:size] pointer-events-none absolute inset-0 flex items-center justify-center p-8">
       <div
         data-slot="viewfinder"
         data-shape={shape}
         data-read={read || undefined}
+        data-verdict={verdict ?? undefined}
         className={cn(
           "group/finder relative rounded-2xl shadow-[0_0_0_100vmax_rgb(0_0_0/0.45)] transition-transform duration-200 ease-fluid motion-safe:data-read:scale-95",
           FRAME_SIZE[shape]
@@ -62,11 +68,19 @@ export function Viewfinder({ shape, read, readCount }: ViewfinderProps) {
         {CORNERS.map((corner) => (
           <span
             key={corner}
-            className={cn("absolute size-8 border-primary-foreground", corner)}
+            className={cn(
+              "absolute size-8 border-primary-foreground group-data-[verdict=refused]/finder:border-destructive",
+              corner
+            )}
           />
         ))}
         {readCount > 0 && <Blink key={readCount} />}
-        <ReadMark />
+        {verdict && (
+          <VerdictMark
+            verdict={verdict}
+            className="absolute inset-0 m-auto size-16 animate-in duration-200 ease-fluid fade-in-0 zoom-in-75 motion-reduce:animate-none"
+          />
+        )}
       </div>
     </div>
   )
@@ -75,18 +89,5 @@ export function Viewfinder({ shape, read, readCount }: ViewfinderProps) {
 function Blink() {
   return (
     <span className="absolute inset-0 animate-out rounded-2xl bg-primary-foreground opacity-50 duration-300 ease-fluid fade-out-0 fill-mode-forwards motion-reduce:hidden" />
-  )
-}
-
-function ReadMark() {
-  return (
-    <span className="absolute inset-0 m-auto flex size-16 scale-75 items-center justify-center rounded-full bg-primary text-primary-foreground opacity-0 ring-4 ring-primary-foreground transition-[scale,opacity] duration-200 ease-fluid group-data-read/finder:scale-100 group-data-read/finder:opacity-100 motion-reduce:transition-none">
-      <HugeiconsIcon
-        icon={Tick02Icon}
-        className="size-8"
-        strokeWidth={2.5}
-        aria-hidden
-      />
-    </span>
   )
 }

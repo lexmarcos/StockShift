@@ -1,7 +1,6 @@
 import { QrCodeIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useState, type ReactNode } from "react"
-import { Link } from "react-router"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
 import { Page } from "@/components/layouts/page"
@@ -10,6 +9,7 @@ import { BarcodeScanner } from "@/components/scanner/barcode-scanner"
 import { ScanTally } from "@/components/scanner/scan-tally"
 import { Button } from "@/components/ui/button"
 import { paths } from "@/config/paths"
+import { useFocusFirstProblem } from "@/hooks/use-focus-first-problem"
 import { useUser } from "@/lib/auth"
 import { useCurrentStore } from "@/lib/current-store"
 import { companyToday } from "@/utils/expiry"
@@ -18,16 +18,11 @@ import { unitCount } from "@/utils/variant-words"
 
 import { useSaleCharges, type SaleCharges } from "../hooks/use-sale-charges"
 import { useSaleDraft, type ChangeSaleDraft } from "../hooks/use-sale-draft"
-import { useSaleLink, type SaleLink } from "../hooks/use-sale-payment-link"
+import { useSaleLink } from "../hooks/use-sale-payment-link"
 import { useSaleScans, type RefusedRead } from "../hooks/use-sale-scans"
 import { useSubmitSale } from "../hooks/use-submit-sale"
 import { businessDay } from "../utils/business-day"
 import { approvedCents } from "../utils/charge-rows"
-import { paidSaleId } from "../utils/describe-charge-error"
-import {
-  saleUnitConflict,
-  salesErrorMessage,
-} from "../utils/describe-sales-error"
 import {
   addSaleLine,
   removeSaleLine,
@@ -41,13 +36,11 @@ import { SaleCustomer, useCustomerPicker } from "./sale-customer"
 import { SaleLines } from "./sale-lines"
 import { SaleNoStore } from "./sale-no-store"
 import { SalePayment } from "./sale-payment"
+import { SaleProblem } from "./sale-problem"
+import { SaleSendFailure } from "./sale-send-failure"
 
 const BACK = { to: paths.sales.list.getHref(), label: "Vendas" }
 const TITLE = "Nova venda"
-
-/** A sale with no answer: it may have been made; the retry is safe. */
-export const UNCERTAIN_SALE =
-  "Não deu para confirmar se a venda foi registrada. Toque em “Tentar de novo”: se ela já foi registrada, não se repete."
 
 /**
  * The money as the screen shows it now (the server computes it again).
@@ -70,39 +63,6 @@ function useSaleMoney(draft: SaleDraft, tried: boolean, today: string) {
     paymentProblem: tried && !payments.ok ? payments.message : null,
     fiadoProblem: rest ? saleProblem(draft, today) : null,
   }
-}
-
-function SendFailure(props: {
-  error: unknown
-  uncertain: boolean
-  link: SaleLink
-}) {
-  const { link } = props
-  if (link.failure) return <ErrorAlert message={link.failure} />
-  if (link.pending || link.awaiting) return null
-  if (props.uncertain) return <ErrorAlert message={UNCERTAIN_SALE} />
-  if (!props.error) return null
-  const message = salesErrorMessage(props.error)
-  const paid = paidSaleId(props.error)
-  return (
-    <>
-      <ErrorAlert
-        message={
-          saleUnitConflict(props.error)
-            ? `${message} Tire-a da venda e tente de novo.`
-            : message
-        }
-      />
-      {paid && (
-        <Link
-          to={paths.sales.sale.getHref(paid)}
-          className="self-start text-base text-link underline-offset-4 hover:underline"
-        >
-          Ver a venda que ela pagou
-        </Link>
-      )}
-    </>
-  )
 }
 
 /**
@@ -200,7 +160,7 @@ function ItemsSection(props: {
         Itens{count > 0 && ` (${count})`}
       </h2>
       {props.sendFailure}
-      {props.problem && <ErrorAlert message={props.problem} />}
+      {props.problem && <SaleProblem message={props.problem} />}
       {props.notice && <ErrorAlert message={props.notice} />}
       <RefusedReads reads={props.refused} />
       <SaleLines
@@ -218,13 +178,24 @@ function ItemsSection(props: {
 function SaleForm() {
   const user = useUser()
   const { store, stores } = useCurrentStore()
-  const { draft, change, finish } = useSaleDraft(
+  const currentStoreId = store?.id ?? null
+  const { draft, change, settle, finish } = useSaleDraft(
     user.user_id,
-    store?.id ?? null
+    currentStoreId
   )
   const [scanning, setScanning] = useState(false)
   const [tried, setTried] = useState(false)
-  const submission = useSubmitSale({ draft, change, finish })
+  // Each "Finalizar venda" that went nowhere: what stopped it takes the focus.
+  const [stops, setStops] = useState(0)
+  const content = useFocusFirstProblem(stops)
+  const stopped = () => setStops((n) => n + 1)
+  const submission = useSubmitSale({
+    draft,
+    change,
+    settle,
+    currentStoreId,
+    onFailed: stopped,
+  })
   // Read each time: the app may stay open past midnight.
   const today = companyToday()
   const soldOn = businessDay(draft.soldOn, today)
@@ -238,7 +209,7 @@ function SaleForm() {
   const picker = useCustomerPicker((customer) =>
     change((d) => ({ ...d, customer }))
   )
-  const clearFailure = submission.mutation.reset
+  const clearFailure = submission.reset
   const finishClean = () => {
     finish()
     clearFailure()
@@ -271,8 +242,10 @@ function SaleForm() {
     // The link asked for may hold these units: only it may go out again.
     if (link.awaiting) return link.retry()
     link.clearFailure()
+    clearFailure()
     setTried(true)
     if (saleProblem(draft, today) === null) submission.submit()
+    else stopped()
   }
   const storeName = stores.find((s) => s.id === draft.storeId)?.name
   const count = draft.lines.length
@@ -286,7 +259,7 @@ function SaleForm() {
         ) : (
           <SaleActions
             locked={draft.uncertain}
-            pending={submission.mutation.isPending || link.pending}
+            pending={submission.pending || link.pending}
             pendingLabel={link.pending ? "Gerando link" : "Finalizando"}
             onScan={() => setScanning(true)}
             onSend={send}
@@ -294,76 +267,82 @@ function SaleForm() {
         )
       }
     >
-      <UnansweredCharge charges={charges} />
-      <div className="flex flex-col gap-2">
-        {storeName && (
-          <p className="text-base">
-            <span className="text-muted-foreground">Loja: </span>
-            {storeName}
-          </p>
-        )}
-        {!link.awaiting && (
-          <BusinessDayField
-            label="Data da venda"
-            day={draft.soldOn}
-            today={today}
-            pastWords={(when) =>
-              `Esta venda vai ser registrada ${when}, não hoje.`
-            }
-            disabled={locked}
-            onChange={(day) => change((d) => ({ ...d, soldOn: day }))}
-          />
+      <div ref={content} className="flex flex-col gap-8">
+        <UnansweredCharge charges={charges} />
+        <div className="flex flex-col gap-2">
+          {storeName && (
+            <p className="text-base">
+              <span className="text-muted-foreground">Loja: </span>
+              {storeName}
+            </p>
+          )}
+          {!link.awaiting && (
+            <BusinessDayField
+              label="Data da venda"
+              day={draft.soldOn}
+              today={today}
+              pastWords={(when) =>
+                `Esta venda vai ser registrada ${when}, não hoje.`
+              }
+              disabled={locked}
+              onChange={(day) => change((d) => ({ ...d, soldOn: day }))}
+            />
+          )}
+        </div>
+        <ItemsSection
+          draft={draft}
+          change={change}
+          locked={locked}
+          notice={scans.notice}
+          refused={scans.refused}
+          problem={
+            tried && count === 0
+              ? "Leia a etiqueta de cada item vendido."
+              : money.fiadoProblem
+          }
+          sendFailure={
+            <SaleSendFailure
+              draft={draft}
+              error={submission.error}
+              pending={submission.pending}
+              link={link}
+              onDismissEarlier={() =>
+                change((d) => ({ ...d, earlier: undefined }))
+              }
+            />
+          }
+        />
+        <SaleCustomer
+          customer={draft.customer}
+          locked={locked}
+          onChoose={picker.choose}
+          onChange={(customer) => change((d) => ({ ...d, customer }))}
+        />
+        {picker.overlay}
+        <SalePayment
+          draft={draft}
+          change={change}
+          money={money}
+          locked={locked}
+          fiado={{
+            today: soldOn,
+            hasCustomer: draft.customer !== null,
+            onChooseCustomer: picker.choose,
+          }}
+          charges={charges}
+          link={link}
+        />
+        {!locked && (count > 0 || approvedCents(draft.payments) > 0) && (
+          <Button
+            variant="ghost"
+            size="lg"
+            className="self-start"
+            onClick={charges.onDiscard}
+          >
+            Descartar venda
+          </Button>
         )}
       </div>
-      <ItemsSection
-        draft={draft}
-        change={change}
-        locked={locked}
-        notice={scans.notice}
-        refused={scans.refused}
-        problem={
-          tried && count === 0
-            ? "Leia a etiqueta de cada item vendido."
-            : money.fiadoProblem
-        }
-        sendFailure={
-          <SendFailure
-            error={submission.mutation.error}
-            uncertain={draft.uncertain}
-            link={link}
-          />
-        }
-      />
-      <SaleCustomer
-        customer={draft.customer}
-        locked={locked}
-        onChoose={picker.choose}
-        onChange={(customer) => change((d) => ({ ...d, customer }))}
-      />
-      {picker.overlay}
-      <SalePayment
-        draft={draft}
-        change={change}
-        money={money}
-        locked={locked}
-        fiado={{
-          today: soldOn,
-          hasCustomer: draft.customer !== null,
-          onChooseCustomer: picker.choose,
-        }}
-        charges={charges}
-        link={link}
-      />
-      {!locked && (count > 0 || approvedCents(draft.payments) > 0) && (
-        <Button
-          variant="ghost"
-          size="lg"
-          className="self-start"
-          onClick={charges.onDiscard}
-        >
-          Descartar venda
-        </Button>
-      )}
       {charges.overlay}
       {link.overlay}
       <BarcodeScanner
@@ -373,7 +352,7 @@ function SaleForm() {
         onClose={() => setScanning(false)}
         onDetected={({ value }) => scans.read(value)}
         feedback={
-          <ScanTally notice={scans.notice} verdict={scans.verdict?.text}>
+          <ScanTally last={scans.outcome}>
             {unitCount(count)} · {formatBrl(money.subtotal)}
           </ScanTally>
         }

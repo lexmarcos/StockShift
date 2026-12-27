@@ -38,6 +38,30 @@ describe("readManualCode", () => {
     expect(readManualCode("   ", ALL)).toEqual({ error: "Digite o código." })
   })
 
+  it.each([
+    ["7891234567895", "Este é o código de barras do produto."],
+    ["7891234567894", "Este é o código de barras do produto."],
+    ["7K3QX", "O código da etiqueta tem 7 letras e números"],
+  ])(
+    "where only labels are taken, says what is wrong with %j",
+    (typed, why) => {
+      const read = readManualCode(typed, ["qr_code"])
+
+      expect("error" in read && read.error).toContain(why)
+    }
+  )
+
+  // The second has a wrong check character: the screen says which code.
+  it.each(["7k3qx9m", "7K3QX9A"])(
+    "takes %j as a label's code where only labels are taken",
+    (value) => {
+      expect(readManualCode(value, ["qr_code"])).toEqual({
+        format: "qr_code",
+        value,
+      })
+    }
+  )
+
   it("refuses a kind of code the screen doesn't accept", () => {
     expect(readManualCode("SS-7K3QX9", ["ean_13"])).toEqual({
       error: "Este tipo de código não serve aqui.",

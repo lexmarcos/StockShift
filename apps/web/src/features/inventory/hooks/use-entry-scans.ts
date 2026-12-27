@@ -1,9 +1,10 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
+import type { ReadVerdict } from "@/components/scanner/read-verdict"
 import type { VariantRef } from "@/types/api"
 
 import type { CatalogLookup } from "../catalog-lookup"
-import type { EntryDraft } from "../utils/entry-draft"
+import { entryIsFullFor, type EntryDraft } from "../utils/entry-draft"
 import { addFoundCode, recordMiss } from "../utils/entry-missed-codes"
 
 /** The last code looked up, for the verdict under the camera. */
@@ -20,10 +21,12 @@ export type LastEntryRead =
  * read behind it is never dropped. Every write is an updater on the
  * current draft: a lookup that ends after the camera closed still lands.
  *
- * @example const scans = useEntryScans({ catalog, change, newLine }); <BarcodeScanner onDetected={({ value }) => scans.read(value)} />
+ * @example const scans = useEntryScans({ catalog, draft, change, newLine }); <BarcodeScanner onDetected={({ value }) => scans.read(value)} />
  */
 export function useEntryScans(options: {
   catalog: CatalogLookup
+  /** The entry now: a full one takes no other product. */
+  draft: EntryDraft
   change: (edit: (draft: EntryDraft) => EntryDraft) => void
   /**
    * A new line's id and starting cost for `variantId`, made just before
@@ -31,17 +34,26 @@ export function useEntryScans(options: {
    */
   newLine: (variantId: string) => { id: string; cost?: string }
 }) {
-  const queue = useRef<Promise<void>>(Promise.resolve())
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
   const [last, setLast] = useState<LastEntryRead | null>(null)
   const [retrying, setRetrying] = useState<ReadonlySet<string>>(new Set())
   const { catalog, change, newLine } = options
-  const lookUp = async (code: string, newReads: number) => {
+  const current = useRef(options.draft)
+  useEffect(() => {
+    current.current = options.draft
+  })
+  const lookUp = async (
+    code: string,
+    newReads: number
+  ): Promise<ReadVerdict> => {
     try {
       const variant = await catalog.findBarcode(code)
       if (variant) {
+        const full = entryIsFullFor(current.current, variant.id)
         const line = newLine(variant.id)
         change((d) => addFoundCode(d, variant, code, newReads, line))
-        return setLast({ kind: "found", code, variant })
+        setLast({ kind: "found", code, variant })
+        return full ? "refused" : "accepted"
       }
       change((d) => recordMiss(d, code, { lookupFailed: false, newReads }))
       setLast({ kind: "unknown", code })
@@ -49,14 +61,17 @@ export function useEntryScans(options: {
       change((d) => recordMiss(d, code, { lookupFailed: true, newReads }))
       setLast({ kind: "failed", code, error })
     }
+    return "refused"
   }
-  const enqueue = (code: string, newReads: number) => {
-    queue.current = queue.current.then(() => lookUp(code, newReads))
+  const enqueue = (code: string, newReads: number): Promise<ReadVerdict> => {
+    const answer = queue.current.then(() => lookUp(code, newReads))
+    queue.current = answer
+    return answer
   }
   const retry = (code: string) => {
     if (retrying.has(code)) return
     setRetrying((codes) => new Set(codes).add(code))
-    enqueue(code, 0)
+    void enqueue(code, 0)
     queue.current = queue.current.then(() =>
       setRetrying((codes) => new Set([...codes].filter((c) => c !== code)))
     )

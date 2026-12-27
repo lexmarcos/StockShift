@@ -17,12 +17,13 @@ const ScannerOverlay = lazy(async () => {
 /**
  * Camera barcode/QR scanner with manual entry ("Digitar código"). Calls
  * `onDetected` once per code in view (product barcodes only with a valid
- * check digit); the caller decides whether to close.
+ * check digit) and shows what it answers: a code the screen took, or one it
+ * refused; the caller decides whether to close.
  *
  * @example
  * <BarcodeScanner open={open} onClose={() => setOpen(false)}
  *   formats={["qr_code", "ean_13", "ean_8", "upc_a"]}
- *   onDetected={({ format, value }) => addItem(value)} />
+ *   onDetected={({ format, value }) => addItem(value)} /> // "accepted" | "refused", or its promise
  */
 export function BarcodeScanner(props: BarcodeScannerProps) {
   const [requested, setRequested] = useState(props.open)

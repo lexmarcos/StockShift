@@ -18,7 +18,7 @@ describe("BarcodeScanner (lazy entry point)", () => {
       <BarcodeScanner
         open={open}
         onClose={() => {}}
-        onDetected={() => {}}
+        onDetected={() => "accepted"}
         camera={camera}
         decoderSources={sources}
       />

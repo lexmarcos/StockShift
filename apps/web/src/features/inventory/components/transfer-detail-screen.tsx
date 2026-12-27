@@ -158,7 +158,7 @@ function TransferContent({ transfer }: { transfer: Transfer }) {
         onClose={close}
         onDetected={({ value }) => receipt.read(value)}
         feedback={
-          <ScanTally notice={receipt.notice} verdict={receipt.verdict}>
+          <ScanTally last={receipt.outcome}>
             {transferProgress(countStates(transfer))}
           </ScanTally>
         }

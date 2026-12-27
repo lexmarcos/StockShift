@@ -1,21 +1,34 @@
 import type { Ref } from "react"
 
-const READ_VIBRATION_MS = 60
+import type { ReadVerdict } from "./read-verdict"
+
+/** Milliseconds on, off, on: a refusal is two long buzzes, felt apart from one short. */
+const VIBRATION: Record<ReadVerdict, number[]> = {
+  accepted: [60],
+  refused: [180, 90, 180],
+}
+const SECOND_TAP_MS = 150
 
 /**
- * A short buzz for a read. Android vibrates. iPhone browsers have no
- * vibration, but a click on a switch's label gives the system's tap
- * (iOS 17.4 to 26.4; later versions may keep still), so `switchLabel` is
- * the one `HapticSwitch` renders. Never the only sign of a read.
+ * One short buzz for a read the screen took, two long ones for a refused
+ * one. Android vibrates. iPhone browsers have no vibration, but a click on a
+ * switch's label gives the system's tap (iOS 17.4 to 26.4; later versions
+ * may keep still): one tap or two, on `switchLabel`, the one `HapticSwitch`
+ * renders. Never the only sign of a read.
  *
- * @example buzz(hapticSwitch.current)
+ * @example buzz("refused", hapticSwitch.current)
  */
-export function buzz(switchLabel: HTMLElement | null): void {
+export function buzz(
+  verdict: ReadVerdict,
+  switchLabel: HTMLElement | null
+): void {
   if (typeof navigator.vibrate === "function") {
-    navigator.vibrate(READ_VIBRATION_MS)
+    navigator.vibrate(VIBRATION[verdict])
     return
   }
   switchLabel?.click()
+  if (verdict === "refused")
+    setTimeout(() => switchLabel?.click(), SECOND_TAP_MS)
 }
 
 // Not in React's types: WebKit's `<input type="checkbox" switch>`.

@@ -1,5 +1,3 @@
-import { ApiError } from "@/lib/api-client"
-import { outcomeUnknown } from "@/lib/outcome-unknown"
 import type { CreatePaymentLinkRequest } from "@/types/api"
 import { companyToday } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
@@ -12,6 +10,7 @@ import { DEFAULT_METHOD } from "./payment-methods"
 import type { SaleDraft } from "./sale-draft"
 import { rowCharge, type PaymentRow } from "./sale-money"
 import { saleRequest } from "./sale-request"
+import { mayBeRecorded } from "./sent-request"
 
 // Charging the whole sale being made by a payment link. The link takes the
 // place of the payment rows, and once asked for it may already hold the
@@ -87,23 +86,13 @@ export function askingLink(draft: SaleDraft): SaleDraft {
 }
 
 /**
- * Statuses that are refused before the API looks for the key: on a retry
- * they say nothing about the first request.
- */
-const SAYS_NOTHING_OF_THE_FIRST = new Set([401, 403, 408, 429])
-
-/**
  * Whether the link may exist after `error`. `retry`: an earlier request
  * with this key already had no answer.
  *
  * @example linkMayExist(new NetworkError("/payment-links", cause), false) // true
  */
 export function linkMayExist(error: unknown, retry: boolean): boolean {
-  if (linksNotConfigured(error)) return false
-  // No answer, or anything that went wrong reading it.
-  if (!(error instanceof ApiError)) return true
-  if (retry && SAYS_NOTHING_OF_THE_FIRST.has(error.status)) return true
-  return outcomeUnknown(error)
+  return !linksNotConfigured(error) && mayBeRecorded(error, retry)
 }
 
 /**

@@ -47,6 +47,8 @@ type Props = {
   rows: readonly PaymentRow[]
   targetCents: number
   problem: string | null
+  /** The problem's element, for the fields it is about. */
+  problemId: string
   disabled?: boolean
   /** Offers "Fiado" (a sale's payments only, one row at most). */
   fiado?: FiadoContext
@@ -69,7 +71,8 @@ type Props = {
  *
  * @example <PaymentRowsField words={PAYMENT_ROWS_WORDS} rows={draft.payments} targetCents={total} problem={null} onChange={setRows} />
  */
-export function PaymentRowsField(props: Props) {
+export function PaymentRowsField(field: Omit<Props, "problemId">) {
+  const props = { ...field, problemId: useId() }
   const charged = props.rows.some((row) => rowCharge(row) !== null)
   if (props.targetCents === 0 && !charged)
     return (
@@ -175,6 +178,25 @@ function RowCharged(props: Props & { index: number; name: string }) {
   )
 }
 
+/** Whether this row is one of those without a valid amount the problem is about. */
+function lacksAmount(props: Props, row: PaymentRow): boolean {
+  return props.problem !== null && !rowCharge(row) && rowCents(row) === 0
+}
+
+/**
+ * What keeps the rows from going. It takes the focus after an attempt to
+ * send (`useFocusFirstProblem`), unless a row's amount field, above it,
+ * is what's missing.
+ */
+function RowsProblem({ problem, problemId }: Props) {
+  if (!problem) return null
+  return (
+    <div data-problem tabIndex={-1} className="outline-none">
+      <FieldError id={problemId}>{problem}</FieldError>
+    </div>
+  )
+}
+
 function SingleMethod(props: Props) {
   const id = useId()
   if (rowCharge(props.rows[0]))
@@ -188,7 +210,7 @@ function SingleMethod(props: Props) {
       <RowTerms {...props} index={0} />
       <RowCard {...props} index={0} />
       <RowChargeOffer {...props} index={0} />
-      {props.problem && <FieldError>{props.problem}</FieldError>}
+      <RowsProblem {...props} />
       {!props.disabled && (
         <Button
           variant="outline"
@@ -219,7 +241,7 @@ function SplitRows(props: Props) {
       <p aria-live="polite" className="text-base font-medium tabular-nums">
         {summaryWords(props, missing)}
       </p>
-      {props.problem && <FieldError>{props.problem}</FieldError>}
+      <RowsProblem {...props} />
       {!props.disabled && <SplitActions {...props} missing={missing} />}
     </FieldSet>
   )
@@ -241,6 +263,7 @@ function balanceWords(missing: number): string {
 function SplitRow(props: Props & { row: PaymentRow; index: number }) {
   const id = useId()
   const name = `${props.words.legend} ${props.index + 1}`
+  const noAmount = lacksAmount(props, props.row)
   if (rowCharge(props.row)) return <RowCharged {...props} name={name} />
   return (
     <fieldset className="flex flex-col gap-3 rounded-2xl border p-3">
@@ -256,6 +279,8 @@ function SplitRow(props: Props & { row: PaymentRow; index: number }) {
           <MoneyInput
             id={`${id}-amount`}
             value={props.row.amount}
+            aria-invalid={noAmount || undefined}
+            aria-describedby={noAmount ? props.problemId : undefined}
             onChange={(amount) =>
               props.onChange(changeRow(props.rows, props.index, { amount }))
             }

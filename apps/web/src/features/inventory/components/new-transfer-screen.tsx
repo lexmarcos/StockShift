@@ -4,10 +4,6 @@ import { useEffect, useState, type ReactNode } from "react"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
 import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
-import {
-  labelReadNotice,
-  readUnitLabel,
-} from "@/components/labels/read-unit-label"
 import { Page } from "@/components/layouts/page"
 import { PendingButton } from "@/components/overlay-task/overlay-buttons"
 import { BarcodeScanner } from "@/components/scanner/barcode-scanner"
@@ -21,6 +17,7 @@ import { unitCount } from "@/utils/variant-words"
 
 import { useTransferDestinations } from "../api/get-transfer-destinations"
 import { useBlockedCodes } from "../hooks/use-blocked-codes"
+import { useListReads } from "../hooks/use-list-reads"
 import { useSubmitTransfer } from "../hooks/use-submit-transfer"
 import { useTransferDraft } from "../hooks/use-transfer-draft"
 import {
@@ -42,6 +39,10 @@ import { StorePicker } from "./store-picker"
 
 const BACK = { to: paths.stock.transfers.getHref(), label: "Transferências" }
 const TITLE = "Nova transferência"
+const TRANSFER_LIMIT = {
+  most: MAX_TRANSFER_UNITS,
+  words: "No máximo 200 unidades por transferência.",
+}
 
 type Change = (edit: (draft: TransferDraft) => TransferDraft) => void
 
@@ -92,7 +93,6 @@ function TransferForm(props: {
   const { draft, change, finish } = useTransferDraft(user.user_id, currentId)
   useRouteDefaults(props.stores, props.destinations, draft, change, currentId)
   const [scanning, setScanning] = useState(false)
-  const [notice, setNotice] = useState<string | null>(null)
   const [tried, setTried] = useState(false)
   const blocked = useBlockedCodes()
   const submission = useSubmitTransfer({ draft, change, finish })
@@ -104,14 +104,12 @@ function TransferForm(props: {
     if (blockedCount > 0 && !draft.uncertain) return
     submission.submit()
   }
-  const add = (raw: string) => {
-    const label = readUnitLabel(raw)
-    setNotice(labelReadNotice(label))
-    if (label.kind !== "unit") return
-    if (draft.codes.length >= MAX_TRANSFER_UNITS)
-      return setNotice("No máximo 200 unidades por transferência.")
-    change((d) => addTransferCode(d, label.code))
-  }
+  const reads = useListReads({
+    storeId: draft.fromStoreId,
+    codes: draft.codes,
+    add: (code) => change((d) => addTransferCode(d, code)),
+    limit: TRANSFER_LIMIT,
+  })
   const remove = (code: string) => {
     if (unitConflict(submission.mutation.error)?.code === code)
       submission.mutation.reset()
@@ -157,7 +155,7 @@ function TransferForm(props: {
         <h2 id="transfer-units" className="text-lg font-medium">
           Unidades
         </h2>
-        {notice && <ErrorAlert message={notice} />}
+        {reads.notice && <ErrorAlert message={reads.notice} />}
         <SendFailure
           error={submission.mutation.error}
           uncertain={draft.uncertain}
@@ -207,9 +205,11 @@ function TransferForm(props: {
         title="Ler etiquetas"
         formats={["qr_code"]}
         onClose={() => setScanning(false)}
-        onDetected={({ value }) => add(value)}
+        onDetected={({ value }) => reads.read(value)}
         feedback={
-          <ScanTally notice={notice}>{unitCount(count)} na lista</ScanTally>
+          <ScanTally last={reads.outcome}>
+            {unitCount(count)} na lista
+          </ScanTally>
         }
       />
     </Page>

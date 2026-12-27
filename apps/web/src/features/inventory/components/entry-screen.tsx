@@ -137,7 +137,7 @@ export function EntryScreen({
     prefillCost(line, variantId)
     return line
   }
-  const scans = useEntryScans({ catalog, change, newLine })
+  const scans = useEntryScans({ catalog, draft, change, newLine })
   const submission = useSubmitEntry({
     draft,
     change,
