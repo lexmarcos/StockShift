@@ -2313,10 +2313,9 @@ export interface components {
       late_cents: number
       /**
        * @description What they owed before the app, voided ones too, in the order payments
-       *     settle them: `as_of`, then id, all before any installment. Always
-       *     sent; optional so older clients' types still match.
+       *     settle them: `as_of`, then id, all before any installment.
        */
-      old_debts?: components["schemas"]["OldDebtView"][]
+      old_debts: components["schemas"]["OldDebtView"][]
       /** @description The latest `received_on` first, then the last recorded. */
       payments: components["schemas"]["ReceivedPayment"][]
     }
@@ -2544,9 +2543,8 @@ export interface components {
       /**
        * Format: int64
        * @description Old debts past their deadline, not counted in `late_installments`.
-       *     Always sent; optional so older clients' types still match.
        */
-      late_old_debts?: number
+      late_old_debts: number
       /**
        * Format: date
        * @description The first unpaid date from today on; `null` when all of it is late, or
@@ -2696,9 +2694,8 @@ export interface components {
       /**
        * Format: int64
        * @description Old debts past their deadline, not counted in `late_installments`.
-       *     Always sent; optional so older clients' types still match.
        */
-      late_old_debts?: number
+      late_old_debts: number
       /**
        * Format: date
        * @description The oldest unpaid due date.
@@ -3471,10 +3468,9 @@ export interface components {
       note?: string | null
       /**
        * @description What it settled of old debts, before any installment; those in stores
-       *     the reader can't access are left out. Always sent; optional so older
-       *     clients' types still match.
+       *     the reader can't access are left out.
        */
-      old_debt_allocations?: components["schemas"]["OldDebtAllocationView"][]
+      old_debt_allocations: components["schemas"]["OldDebtAllocationView"][]
       /**
        * Format: date-time
        * @description When it was recorded.

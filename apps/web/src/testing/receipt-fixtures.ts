@@ -107,6 +107,7 @@ export const MARIA_PAYMENT: ReceivedPayment = {
     { sale_id: SALE_ID, number: 1, due_on: "2027-01-10", amount_cents: 10_000 },
     { sale_id: SALE_ID, number: 2, due_on: "2027-02-10", amount_cents: 5000 },
   ],
+  old_debt_allocations: [],
 }
 
 /**
@@ -126,6 +127,7 @@ export function mariaAccount(afterPayment: boolean): CustomerAccount {
     },
     balance_cents: afterPayment ? 15_000 : 30_000,
     late_cents: 0,
+    old_debts: [],
     installments: (fiadoSale().fiado?.installments ?? []).map((each, at) => ({
       sale_id: SALE_ID,
       store: { id: "store-natal", name: "Natal" },

@@ -1,6 +1,7 @@
 import type {
   AllocationView,
   CustomerAccount,
+  OldDebtAllocationView,
   ReceivedPayment,
 } from "@/types/api"
 import { formatDay } from "@/utils/expiry"
@@ -9,6 +10,7 @@ import { formatBrl } from "@/utils/money"
 import { allocatedInstallment } from "./account-words"
 import { happenedWhen } from "./business-day"
 import { installmentName } from "./installment-words"
+import { oldDebtName, partOfOldDebt } from "./old-debt-words"
 import { cardWords } from "./payment-methods"
 import {
   receiptRow,
@@ -85,7 +87,14 @@ export function paymentReceipt(
       {
         kind: "rows",
         heading: "Referente a",
-        rows: payment.allocations.map((each) => allocationRow(each, account)),
+        rows: [
+          ...payment.old_debt_allocations.map((each) =>
+            oldDebtRow(each, account)
+          ),
+          ...payment.allocations.map((each) => allocationRow(each, account)),
+        ],
+        // At most one old debt per store, and they come first: a shortened
+        // message only ever cuts installments.
         more: { singular: "parcela", plural: "parcelas" },
       },
       { kind: "rows", heading: null, rows: [balance] },
@@ -103,6 +112,22 @@ function receivedRows(payment: ReceivedPayment): ReceiptRow[] {
       cardWords(payment.method, payment.card_installments)
     ),
   ]
+}
+
+/** "Dívida antiga, saldo de 21/12/2026" and, when partial, of how much. */
+function oldDebtRow(
+  allocation: OldDebtAllocationView,
+  account: CustomerAccount
+): ReceiptRow {
+  const whole = partOfOldDebt(allocation, account)
+  return receiptRow(
+    oldDebtName(allocation.as_of),
+    formatBrl(allocation.amount_cents),
+    {
+      note:
+        whole === undefined ? null : `parte da dívida de ${formatBrl(whole)}`,
+    }
+  )
 }
 
 /** "Parcela 2 de 3 da venda nº 3F9A2C", due date and, when partial, of how much. */

@@ -109,7 +109,8 @@ function ArchivedSwitch(props: {
 /**
  * "Clientes": the company's customers by name (every store shares them),
  * searched by name or phone; "Arquivados" lists the archived ones. Each
- * opens its page. "Novo cliente" with `sales.create`.
+ * opens its page. "Novo cliente" with `sales.create`; "Importar ficha" (a
+ * paper card's old debt) with `sales.cancel`.
  *
  * @example <CustomersScreen />
  */
@@ -126,11 +127,22 @@ export function CustomersScreen() {
       Novo cliente
     </Link>
   )
+  const canImport = hasPermission(user, PERMISSIONS.salesCancel)
   return (
     <Page title="Clientes" back={BACK} primaryAction={action}>
       <div className="flex flex-col gap-3">
         <CustomerSearchBox initial="" onSearch={setSearch} />
-        <ArchivedSwitch archived={archived} onChange={setArchived} />
+        <div className="flex flex-wrap justify-between gap-2">
+          <ArchivedSwitch archived={archived} onChange={setArchived} />
+          {canImport && (
+            <Link
+              to={paths.sales.importCard.getHref()}
+              className={buttonVariants({ variant: "ghost" })}
+            >
+              Importar ficha
+            </Link>
+          )}
+        </div>
       </div>
       <CustomerItems search={search} archived={archived} />
     </Page>

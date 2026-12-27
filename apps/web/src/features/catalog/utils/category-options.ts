@@ -1,5 +1,6 @@
 import type { SelectOption } from "@/components/responsive-select/responsive-select"
 import type { CategoryNode } from "@/types/api"
+import { foldText } from "@/utils/fold-text"
 
 /** The separator between a category and its subcategory on screen. */
 export const CATEGORY_SEPARATOR = " › "
@@ -34,11 +35,6 @@ export function categoryPath(category: {
   return `${category.parent.name}${CATEGORY_SEPARATOR}${category.name}`
 }
 
-/** Lowercase without accents: "Perfumes masculinos" ~ "PERFUMES". */
-function folded(text: string): string {
-  return text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR")
-}
-
 /**
  * A category as the list row says it, the way she'd say it at the counter:
  * the parent and the subcategory together ("Perfume" + "Masculino" →
@@ -53,7 +49,7 @@ export function categoryPhrase(category: {
   parent?: { name: string } | null
 }): string {
   const parent = category.parent?.name
-  if (!parent || folded(category.name).startsWith(folded(parent)))
+  if (!parent || foldText(category.name).startsWith(foldText(parent)))
     return category.name
   return `${parent} ${category.name}`
 }

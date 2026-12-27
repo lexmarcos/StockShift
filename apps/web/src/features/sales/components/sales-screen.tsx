@@ -70,7 +70,7 @@ export function SalesScreen() {
         items={[
           {
             label: "Fiado atrasado",
-            description: "Quem tem parcela vencida, e há quantos dias",
+            description: "Quem passou do prazo, e há quantos dias",
             icon: Calendar03Icon,
             to: paths.sales.late.getHref(),
           },

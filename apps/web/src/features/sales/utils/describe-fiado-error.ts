@@ -14,7 +14,7 @@ import { FIADO_NEEDS_CUSTOMER } from "./installment-plan"
 const OVERPAYMENT =
   /^a payment of \d+ cents is more than the (\d+) cents the customer owes$/
 
-/** Received on an earlier day: more than the sales made until then owe. */
+/** Received on an earlier day: more than was owed of what existed then (the detail says only "sales", old debts count too). */
 const OVERPAYMENT_THEN =
   /^a payment of \d+ cents on (\S+) is more than the (\d+) cents owed of sales made until then$/
 
@@ -42,15 +42,16 @@ export function overpaymentWords(owed: number): string {
 }
 
 /**
- * A payment dated `day` for more than the sales made until then owe.
+ * A payment dated `day` for more than what existed by then still owes: the
+ * sales made and the old debts whose balance is from that day or before.
  *
- * @example overpaymentThenWords(1000, "2026-11-30") // "Das vendas feitas até 30/11/2026, o cliente deve R$ 10,00. …"
+ * @example overpaymentThenWords(1000, "2026-11-30") // "Das vendas e dívidas antigas até 30/11/2026, falta pagar R$ 10,00. …"
  */
 export function overpaymentThenWords(owed: number, day: string): string {
-  const until = `Das vendas feitas até ${formatDay(day)}, o cliente`
+  const until = `Das vendas e dívidas antigas até ${formatDay(day)}`
   return owed === 0
-    ? `${until} não deve nada. Confira a data do pagamento.`
-    : `${until} deve ${formatBrl(owed)}. Confira a data ou receba no máximo isso.`
+    ? `${until}, não falta pagar nada. Confira a data do pagamento.`
+    : `${until}, falta pagar ${formatBrl(owed)}. Confira a data ou receba no máximo isso.`
 }
 
 /**

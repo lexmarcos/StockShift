@@ -9559,6 +9559,7 @@
           "customer",
           "balance_cents",
           "late_cents",
+          "old_debts",
           "installments",
           "payments"
         ],
@@ -9588,7 +9589,7 @@
             "items": {
               "$ref": "#/components/schemas/OldDebtView"
             },
-            "description": "What they owed before the app, voided ones too, in the order payments\nsettle them: `as_of`, then id, all before any installment. Always\nsent; optional so older clients' types still match."
+            "description": "What they owed before the app, voided ones too, in the order payments\nsettle them: `as_of`, then id, all before any installment."
           },
           "payments": {
             "type": "array",
@@ -10064,6 +10065,7 @@
           "balance_cents",
           "late_cents",
           "late_installments",
+          "late_old_debts",
           "days_late"
         ],
         "properties": {
@@ -10092,7 +10094,7 @@
           "late_old_debts": {
             "type": "integer",
             "format": "int64",
-            "description": "Old debts past their deadline, not counted in `late_installments`.\nAlways sent; optional so older clients' types still match."
+            "description": "Old debts past their deadline, not counted in `late_installments`."
           },
           "next_due_on": {
             "type": [
@@ -10328,6 +10330,7 @@
           "balance_cents",
           "late_cents",
           "late_installments",
+          "late_old_debts",
           "oldest_due_on",
           "days_late"
         ],
@@ -10357,7 +10360,7 @@
           "late_old_debts": {
             "type": "integer",
             "format": "int64",
-            "description": "Old debts past their deadline, not counted in `late_installments`.\nAlways sent; optional so older clients' types still match."
+            "description": "Old debts past their deadline, not counted in `late_installments`."
           },
           "oldest_due_on": {
             "type": "string",
@@ -12213,7 +12216,8 @@
           "received_at",
           "received_on",
           "received_by",
-          "allocations"
+          "allocations",
+          "old_debt_allocations"
         ],
         "properties": {
           "allocations": {
@@ -12257,7 +12261,7 @@
             "items": {
               "$ref": "#/components/schemas/OldDebtAllocationView"
             },
-            "description": "What it settled of old debts, before any installment; those in stores\nthe reader can't access are left out. Always sent; optional so older\nclients' types still match."
+            "description": "What it settled of old debts, before any installment; those in stores\nthe reader can't access are left out."
           },
           "received_at": {
             "type": "string",

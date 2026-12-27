@@ -42,6 +42,8 @@ export type SalesRoute =
   | "customerAccount"
   | "receivePayment"
   | "lateReceivables"
+  | "recordOldDebt"
+  | "voidOldDebt"
   | "createCardCharge"
   | "cardCharges"
   | "cardCharge"

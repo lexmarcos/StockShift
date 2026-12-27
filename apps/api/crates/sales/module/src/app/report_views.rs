@@ -177,8 +177,6 @@ pub struct FiadoCustomer {
     pub late_cents: i64,
     pub late_installments: i64,
     /// Old debts past their deadline, not counted in `late_installments`.
-    /// Always sent; optional so older clients' types still match.
-    #[schema(required = false)]
     pub late_old_debts: i64,
     /// The oldest unpaid date already past; `null` when nothing is late.
     #[serde(serialize_with = "kernel::calendar_date::serialize_option")]

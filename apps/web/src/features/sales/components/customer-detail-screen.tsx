@@ -9,12 +9,13 @@ import { useUser } from "@/lib/auth"
 import { hasPermission, PERMISSIONS } from "@/lib/authorization"
 import { useCurrentStore } from "@/lib/current-store"
 import { useShowToast } from "@/lib/toasts"
-import type { Customer } from "@/types/api"
+import type { Customer, CustomerAccount } from "@/types/api"
 
 import { useCustomer } from "../api/get-customer"
 import { useCustomerAccount } from "../api/get-customer-account"
 import { useSetCustomerArchived } from "../api/set-customer-archived"
 import { salesErrorMessage } from "../utils/describe-sales-error"
+import { standingOldDebt } from "../utils/old-debt-words"
 import { formatPhone } from "../utils/phone"
 import { CustomerFiado } from "./customer-fiado"
 import { ReceivePaymentOverlay } from "./receive-payment-overlay"
@@ -99,10 +100,26 @@ function useReceiving(customer: Customer) {
   }
 }
 
+/**
+ * Whether "Registrar dívida antiga" can work: she may, in the store she is
+ * in, for an active customer with none standing there (one per store).
+ */
+function useCanRecordOldDebt(
+  customer: Customer,
+  account: CustomerAccount | undefined
+): boolean {
+  const user = useUser()
+  const { store } = useCurrentStore()
+  if (!hasPermission(user, PERMISSIONS.salesCancel)) return false
+  if (customer.archived || !store || !account) return false
+  return standingOldDebt(account, store.id) === undefined
+}
+
 function CustomerContent({ customer }: { customer: Customer }) {
   const user = useUser()
   const canEdit = hasPermission(user, PERMISSIONS.salesCreate)
   const receiving = useReceiving(customer)
+  const canRecord = useCanRecordOldDebt(customer, receiving.account.data)
   return (
     <Page
       title={customer.name}
@@ -141,14 +158,18 @@ function CustomerContent({ customer }: { customer: Customer }) {
           showStore
         />
       </section>
-      {canEdit && (
-        <div className="flex flex-wrap gap-2">
-          {receiving.offered && (
-            <EditLink customer={customer} primary={false} />
-          )}
-          <ArchiveButton customer={customer} />
-        </div>
-      )}
+      <div className="flex flex-wrap gap-2 empty:hidden">
+        {canRecord && (
+          <Link
+            to={paths.sales.recordOldDebt.getHref(customer.id)}
+            className={buttonVariants({ size: "lg", variant: "outline" })}
+          >
+            Registrar dívida antiga
+          </Link>
+        )}
+        {receiving.offered && <EditLink customer={customer} primary={false} />}
+        {canEdit && <ArchiveButton customer={customer} />}
+      </div>
       {receiving.element}
     </Page>
   )
@@ -156,11 +177,12 @@ function CustomerContent({ customer }: { customer: Customer }) {
 
 /**
  * One customer: phone, whether archived, their fiado (balance, the late
- * part, installments, payments received) and their purchases in the stores
+ * part, old debts, installments, payments received) and their purchases in the stores
  * she reaches (newest first). "Editar cliente" and "Arquivar cliente" /
  * "Reativar cliente" with `sales.create`; "Receber pagamento" (the main
  * action while they owe) with `sales.create` and a current store, received
- * in that store.
+ * in that store; "Registrar dívida antiga" with `sales.cancel` while the
+ * current store has none of theirs.
  *
  * @example <CustomerDetailScreen customerId="c-1" />
  */

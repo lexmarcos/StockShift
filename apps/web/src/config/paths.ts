@@ -220,6 +220,10 @@ export const paths = {
       path: "/vendas/clientes/novo",
       getHref: (): string => "/vendas/clientes/novo",
     },
+    importCard: {
+      path: "/vendas/clientes/importar-ficha",
+      getHref: (): string => "/vendas/clientes/importar-ficha",
+    },
     customer: {
       path: "/vendas/clientes/:customerId",
       /** @example paths.sales.customer.getHref("c-1") // "/vendas/clientes/c-1" */
@@ -230,6 +234,11 @@ export const paths = {
       path: "/vendas/clientes/:customerId/editar",
       getHref: (customerId: string): string =>
         `/vendas/clientes/${encodeURIComponent(customerId)}/editar`,
+    },
+    recordOldDebt: {
+      path: "/vendas/clientes/:customerId/divida-antiga",
+      getHref: (customerId: string): string =>
+        `/vendas/clientes/${encodeURIComponent(customerId)}/divida-antiga`,
     },
   },
   // "Relatórios": one page per question, reached from "Início" (which stays

@@ -22,8 +22,8 @@ import { randomUuid } from "@/utils/random-uuid"
 import { useReceivePayment } from "../api/receive-payment"
 import {
   accountUntil,
-  allocationWords,
   amountChoices,
+  settledLines,
 } from "../utils/account-words"
 import {
   businessDay,
@@ -36,6 +36,7 @@ import {
   owedCents,
 } from "../utils/describe-fiado-error"
 import { receiveErrorMessage } from "../utils/describe-sales-error"
+import { settlingWords } from "../utils/old-debt-words"
 import {
   cardWords,
   DEFAULT_METHOD,
@@ -81,8 +82,8 @@ function amountProblem(
 
 /**
  * "Receber pagamento": how much the customer paid (prefilled, see
- * `amountChoices`), how, and an optional note; the API settles their
- * installments oldest first. One idempotency key per task: kept after an
+ * `amountChoices`), how, and an optional note; the API settles their old
+ * debts first, then installments, oldest first. One idempotency key per task: kept after an
  * unknown outcome ("Tentar de novo" sends the same, with the fields
  * locked), renewed after a definite refusal. "Data: Hoje" can be another
  * day for a payment typed in later. Then the receipt, in the same
@@ -232,7 +233,7 @@ function paymentStep(props: Props, form: PaymentForm): Step {
   const { account } = props
   return {
     title: "Receber pagamento",
-    description: `${account.customer.name} deve ${formatBrl(account.balance_cents)}. O pagamento quita as parcelas mais antigas primeiro.`,
+    description: `${account.customer.name} deve ${formatBrl(account.balance_cents)}. ${settlingWords(account)}`,
     footer: (
       <>
         <PendingButton
@@ -352,12 +353,9 @@ function receiptStep(props: Props, receipt: ReceivedPayment): Step {
         <div className="flex flex-col gap-2">
           <h3 className="text-base font-medium">Quitou</h3>
           <ul aria-label="Quitou" className="flex flex-col gap-1">
-            {receipt.allocations.map((allocation) => (
-              <li
-                key={`${allocation.sale_id}:${allocation.number}`}
-                className="text-base tabular-nums"
-              >
-                {allocationWords(allocation, props.account)}
+            {settledLines(receipt, props.account).map((line) => (
+              <li key={line.key} className="text-base tabular-nums">
+                {line.words}
               </li>
             ))}
           </ul>

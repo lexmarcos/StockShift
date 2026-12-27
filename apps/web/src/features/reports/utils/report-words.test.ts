@@ -24,6 +24,7 @@ function owes(late_cents: number): FiadoCustomer {
     balance_cents: 10000,
     late_cents,
     late_installments: late_cents > 0 ? 1 : 0,
+    late_old_debts: 0,
     oldest_due_on: null,
     days_late: 0,
     next_due_on: null,

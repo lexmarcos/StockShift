@@ -273,6 +273,7 @@ describe("account words", () => {
     },
     balance_cents: 5000,
     late_cents: 1666,
+    old_debts: [],
     installments: [
       line(1, "paid", 3333),
       line(2, "late", 1667),

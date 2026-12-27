@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils"
 import type { FiadoCustomer, FiadoReport } from "@/types/api"
 import { daysLateWords } from "@/utils/dates"
 import { formatDay } from "@/utils/expiry"
+import { lateDebtWords } from "@/utils/late-debt-words"
 import { formatBrl } from "@/utils/money"
 
 import { useFiadoReport } from "../api/get-fiado-report"
@@ -29,15 +30,20 @@ import {
 /** A way to talk to the customer (the sales feature's WhatsApp button). */
 type RenderContact = (customer: { name: string; phone: string }) => ReactNode
 
+/**
+ * What is late, else what comes next. The next date may be an installment's
+ * or an old debt's deadline (the API doesn't say which), so it is just a
+ * date; none at all is an old debt nobody set a deadline for.
+ */
 function dueWords(item: FiadoCustomer, today: string): string {
-  const late = item.late_installments
-  if (late === 1) return `1 parcela atrasada ${daysLateWords(item.days_late)}`
-  if (late > 1)
-    return `${late} parcelas atrasadas, a mais antiga ${daysLateWords(item.days_late)}`
-  if (item.next_due_on == null) return "Sem parcela em aberto"
+  const late = item.late_installments + item.late_old_debts
+  const days = daysLateWords(item.days_late)
+  if (late === 1) return `${lateDebtWords(item)} ${days}`
+  if (late > 1) return `${lateDebtWords(item)}, a mais antiga ${days}`
+  if (item.next_due_on == null) return "Dívida antiga sem prazo"
   return item.next_due_on === today
-    ? "Próxima parcela vence hoje"
-    : `Próxima parcela em ${formatDay(item.next_due_on)}`
+    ? "Próximo vencimento hoje"
+    : `Próximo vencimento em ${formatDay(item.next_due_on)}`
 }
 
 /**
@@ -131,12 +137,12 @@ function CustomerSection(props: {
   )
 }
 
-/** Her decision (2026-12-25): older debts stay on paper, so nothing here offers to type them in. */
-function OnlyFromTheApp() {
+/** Older debts enter from paper cards (her decision, 2026-12-27); one still on paper isn't counted. */
+function WhatCounts() {
   return (
     <ReportNote>
-      Só entra aqui o fiado vendido no app. O que já deviam antes continua no
-      seu caderno.
+      Entram aqui o fiado vendido no app e as dívidas antigas já registradas. O
+      que ainda está só no papel não aparece.
     </ReportNote>
   )
 }
@@ -164,7 +170,7 @@ function Totals({ report }: { report: FiadoReport }) {
           note={`De ${formatDay(report.due_soon.from)} a ${formatDay(report.due_soon.to)}`}
         />
       </FigureList>
-      <OnlyFromTheApp />
+      <WhatCounts />
     </div>
   )
 }
@@ -183,10 +189,10 @@ function FiadoContent(props: {
           return (
             <>
               <EmptyReport title="Ninguém deve fiado">
-                Quando uma venda for no fiado, quem deve, quanto e até quando
-                aparecem aqui.
+                Quando uma venda for no fiado ou uma dívida antiga for
+                registrada, quem deve, quanto e até quando aparecem aqui.
               </EmptyReport>
-              <OnlyFromTheApp />
+              <WhatCounts />
             </>
           )
         const late = items.filter((item) => item.late_cents > 0)

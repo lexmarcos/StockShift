@@ -99,7 +99,7 @@ describe("salesErrorMessage", () => {
     [
       422,
       "a payment of 1001 cents on 2026-11-30 is more than the 1000 cents owed of sales made until then",
-      "Das vendas feitas até 30/11/2026, o cliente deve R$\u00a010,00. Confira a data ou receba no máximo isso.",
+      "Das vendas e dívidas antigas até 30/11/2026, falta pagar R$\u00a010,00. Confira a data ou receba no máximo isso.",
     ],
     [
       422,

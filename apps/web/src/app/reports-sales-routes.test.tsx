@@ -139,8 +139,8 @@ function twoDebtors(permissions?: string[], firstDue = "2026-12-30") {
   return session
 }
 
-const OLDER_DEBTS =
-  "Só entra aqui o fiado vendido no app. O que já deviam antes continua no seu caderno."
+const WHAT_COUNTS =
+  "Entram aqui o fiado vendido no app e as dívidas antigas já registradas. O que ainda está só no papel não aparece."
 
 describe("Fiado", () => {
   it("shows what is owed, the late ones first", async () => {
@@ -150,14 +150,14 @@ describe("Fiado", () => {
       "Maria Souza | R$ 69,90 | 1 parcela atrasada há 5 dias",
     ])
     expect(await rowsOf("Em dia")).toEqual([
-      "João Lima | Deve R$ 139,90 ao todo | Próxima parcela em 30/12/2026",
+      "João Lima | Deve R$ 139,90 ao todo | Próximo vencimento em 30/12/2026",
     ])
     expect(figure("A receber")).toBe("R$ 209,80")
     expect(figure("Atrasado")).toBe("R$ 69,90")
     expect(figure("Vence nos próximos 7 dias")).toBe(
       "R$ 69,95 De 25/12/2026 a 31/12/2026"
     )
-    expect(screen.getByText(OLDER_DEBTS)).toBeVisible()
+    expect(screen.getByText(WHAT_COUNTS)).toBeVisible()
   })
 
   it("says an installment due today is due today", async () => {
@@ -166,7 +166,35 @@ describe("Fiado", () => {
     })
 
     expect(await rowsOf("Em dia")).toEqual([
-      "João Lima | Deve R$ 139,90 ao todo | Próxima parcela vence hoje",
+      "João Lima | Deve R$ 139,90 ao todo | Próximo vencimento hoje",
+    ])
+  })
+
+  it("counts old debts, late or without a deadline", async () => {
+    const session = twoDebtors()
+    session.sales
+      .withCustomer({ id: "c-lia", name: "Lia Campos" })
+      .withOldDebt({
+        customerId: "c-maria",
+        store: "Natal",
+        amountCents: 5000,
+        asOf: "2026-12-01",
+        dueOn: "2026-12-10",
+      })
+      .withOldDebt({
+        customerId: "c-lia",
+        store: "Natal",
+        amountCents: 8000,
+        asOf: "2026-12-01",
+      })
+    openReport(`${FIADO}?lojas=todas`, { session })
+
+    expect(await rowsOf("Atrasados")).toEqual([
+      "Maria Souza | R$ 119,90 | Dívida antiga e 1 parcela atrasadas, a mais antiga há 15 dias",
+    ])
+    expect(await rowsOf("Em dia")).toEqual([
+      "João Lima | Deve R$ 139,90 ao todo | Próximo vencimento em 30/12/2026",
+      "Lia Campos | Deve R$ 80,00 ao todo | Dívida antiga sem prazo",
     ])
   })
 
@@ -216,11 +244,11 @@ describe("Fiado", () => {
     expect(await rowsOf("Em dia")).toHaveLength(1)
   })
 
-  it("says what will be here, and about the notebook, with no fiado", async () => {
+  it("says what will be here, and what counts, with no fiado", async () => {
     openReport(FIADO, { session: emptyCompany() })
 
     expect(await screen.findByText("Ninguém deve fiado")).toBeVisible()
-    expect(screen.getByText(OLDER_DEBTS)).toBeVisible()
+    expect(screen.getByText(WHAT_COUNTS)).toBeVisible()
     expect(figure("A receber")).toBeNull()
   })
 

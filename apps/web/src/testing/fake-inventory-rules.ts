@@ -105,7 +105,7 @@ export function parseUnitCode(
 export function textProblem(
   field: string,
   raw: string,
-  max: 60 | 120 | 500
+  max: 60 | 120 | 200 | 500
 ): string | null {
   const value = raw.trim()
   const invalid = (reason: string) =>

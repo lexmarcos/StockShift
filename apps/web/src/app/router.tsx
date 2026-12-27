@@ -270,6 +270,14 @@ function salesRoutes(): RouteObject[] {
       path: paths.sales.editCustomer.path,
       lazy: () => lazyRoute(() => import("./routes/sales/edit-customer")),
     },
+    {
+      path: paths.sales.importCard.path,
+      lazy: () => lazyRoute(() => import("./routes/sales/import-card")),
+    },
+    {
+      path: paths.sales.recordOldDebt.path,
+      lazy: () => lazyRoute(() => import("./routes/sales/record-old-debt")),
+    },
   ]
 }
 

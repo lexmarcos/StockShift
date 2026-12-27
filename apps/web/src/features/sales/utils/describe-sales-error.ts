@@ -7,6 +7,7 @@ import { reservedUntil, reservedWords } from "@/utils/reserved-unit"
 import { dayRangeWords } from "./business-day"
 import { chargeMessage } from "./describe-charge-error"
 import { fiadoMessage } from "./describe-fiado-error"
+import { keyTaken, oldDebtMessage } from "./describe-old-debt-error"
 import { formatPhone } from "./phone"
 
 // pt-BR for the sales API's failures, picked by the English detail. Keep the
@@ -16,7 +17,8 @@ import { formatPhone } from "./phone"
 // and the RAISEs of migrations 0021 (sales guards, "adds up") and 0014
 // (archived store); fiado's in `describe-fiado-error.ts`, card charges' in
 // `describe-charge-error.ts`, payment links' in
-// `describe-payment-link-error.ts`. The tests quote those details.
+// `describe-payment-link-error.ts`, old debts' in
+// `describe-old-debt-error.ts`. The tests quote those details.
 
 const UNIT_CODE = "[2-9A-HJKMNP-Z]{7}"
 
@@ -142,7 +144,7 @@ export function customerErrorField(error: unknown): "name" | "phone" | null {
   return null
 }
 
-/** Statuses whose detail may speak of a card charge. */
+/** Statuses whose detail may speak of a card charge or an old debt. */
 const REFUSALS = new Set([404, 409, 422])
 
 const NOT_FOUND =
@@ -158,7 +160,9 @@ export function salesErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return apiErrorMessage(error)
   const known =
     unitMessage(error) ??
-    (REFUSALS.has(error.status) ? chargeMessage(error.detail) : null) ??
+    (REFUSALS.has(error.status)
+      ? (chargeMessage(error.detail) ?? oldDebtMessage(error.detail))
+      : null) ??
     (error.status === 403
       ? "Você não tem permissão para isso. Peça a quem administra a conta."
       : null) ??
@@ -183,6 +187,32 @@ export function receiveErrorMessage(error: unknown): string {
   )
     return "Não deu para registrar o pagamento. Toque em “Receber pagamento” de novo."
   return salesErrorMessage(error)
+}
+
+/**
+ * A refused old debt in pt-BR: like `salesErrorMessage`, but a reused key
+ * (409) speaks of the debt, not of a sale.
+ *
+ * @example recordDebtErrorMessage(new ApiError(409, "idempotency key k was already used by another request", null)) // "Não deu para registrar a dívida…"
+ */
+export function recordDebtErrorMessage(error: unknown): string {
+  return keyTaken(error)
+    ? "Não deu para registrar a dívida. Toque em “Registrar dívida” de novo."
+    : salesErrorMessage(error)
+}
+
+/**
+ * A refused `POST /customers` for a card's new customer: a phone someone
+ * has (maybe an archived one, which the search doesn't show) says where to
+ * look.
+ *
+ * @example cardCustomerErrorMessage(new ApiError(409, "phone 84998765432 already belongs to another customer; search by it to find them", null)) // "O telefone (84) 99876-5432 já é de outro cadastro. …"
+ */
+export function cardCustomerErrorMessage(error: unknown): string {
+  const phone = phoneTaken(error)
+  return phone === null
+    ? salesErrorMessage(error)
+    : `O telefone ${formatPhone(phone)} já é de outro cadastro. Busque por ele e escolha a pessoa; se não aparecer, o cadastro está arquivado: reative em Clientes.`
 }
 
 /**

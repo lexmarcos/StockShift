@@ -211,7 +211,7 @@ describe("a fiado payment typed in later", () => {
       inside.getByText(
         (text) =>
           text.replace(/\s/g, " ") ===
-          `Das vendas feitas até ${shown(PAST)}, o cliente deve R$ 69,90. Confira a data ou receba no máximo isso.`
+          `Das vendas e dívidas antigas até ${shown(PAST)}, falta pagar R$ 69,90. Confira a data ou receba no máximo isso.`
       )
     ).toBeVisible()
     expect(session.sales.requestsTo("receivePayment")).toHaveLength(0)

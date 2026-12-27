@@ -101,9 +101,7 @@ pub struct ReceivedPayment {
     /// left out.
     pub allocations: Vec<AllocationView>,
     /// What it settled of old debts, before any installment; those in stores
-    /// the reader can't access are left out. Always sent; optional so older
-    /// clients' types still match.
-    #[schema(required = false)]
+    /// the reader can't access are left out.
     pub old_debt_allocations: Vec<OldDebtAllocationView>,
 }
 
@@ -133,9 +131,7 @@ pub struct CustomerAccount {
     /// The part of the balance already past due.
     pub late_cents: i64,
     /// What they owed before the app, voided ones too, in the order payments
-    /// settle them: `as_of`, then id, all before any installment. Always
-    /// sent; optional so older clients' types still match.
-    #[schema(required = false)]
+    /// settle them: `as_of`, then id, all before any installment.
     pub old_debts: Vec<OldDebtView>,
     /// In the order payments settle them: due date, older sale, number.
     pub installments: Vec<AccountInstallment>,
@@ -154,8 +150,6 @@ pub struct LateCustomer {
     pub late_cents: i64,
     pub late_installments: i64,
     /// Old debts past their deadline, not counted in `late_installments`.
-    /// Always sent; optional so older clients' types still match.
-    #[schema(required = false)]
     pub late_old_debts: i64,
     /// The oldest unpaid due date.
     #[serde(serialize_with = "kernel::calendar_date::serialize")]

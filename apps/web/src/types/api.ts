@@ -176,6 +176,14 @@ export type CustomerAccount = Schemas["CustomerAccount"]
 export type CustomerPaymentRequest = Schemas["CustomerPaymentRequest"]
 export type LateCustomer = Schemas["LateCustomer"]
 export type LatePage = Schemas["LatePage"]
+
+// Old debts: what a customer owed on a paper card before the app.
+export type OldDebtView = Schemas["OldDebtView"]
+export type OldDebtLineView = Schemas["OldDebtLineView"]
+export type OldDebtAllocationView = Schemas["OldDebtAllocationView"]
+export type OldDebtRequest = Schemas["OldDebtRequest"]
+export type VoidOldDebtRequest = Schemas["VoidOldDebtRequest"]
+
 export type CompanySettings = Schemas["CompanySettingsView"]
 export type UpdateCompanySettingsRequest =
   Schemas["UpdateCompanySettingsRequest"]

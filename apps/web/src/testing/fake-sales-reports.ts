@@ -19,6 +19,7 @@ import type {
   SalesOn,
 } from "@/testing/fake-sales-customers"
 import type { SalesFiadoBook } from "@/testing/fake-sales-fiado"
+import { lateDays } from "@/testing/fake-sales-fiado-rules"
 import {
   lineShares,
   monthPeriods,
@@ -27,6 +28,7 @@ import {
   soldTotals,
   type SoldUnit,
 } from "@/testing/fake-sales-figures"
+import { lateFigures, type OwedDebt } from "@/testing/fake-sales-late"
 import type { StoredSale } from "@/testing/fake-sales-views"
 import type {
   FiadoCustomer,
@@ -51,9 +53,9 @@ const DUE_SOON_DAYS = 7
 
 type Stores = ReadonlySet<string>
 
-/** What puts a debtor in order: the oldest late day, else the next one. */
+/** What puts a debtor in order: the oldest late day, else the next one; none at all comes last. */
 function firstDue(row: FiadoCustomer): string {
-  return row.oldest_due_on ?? row.next_due_on ?? ""
+  return row.oldest_due_on ?? row.next_due_on ?? "9999-12-31"
 }
 
 function unitsLeft(row: RunningLowItem): number {
@@ -293,7 +295,7 @@ export class SalesReportRoutes {
       from: call.today,
       to: addDays(call.today, DUE_SOON_DAYS - 1),
     }
-    const open = this.openInstallments(stores)
+    const open = this.fiado.owing((storeId) => stores.has(storeId))
     const rows = [...new Set(open.map((i) => i.customerId))]
       .flatMap((id) =>
         this.debtor(
@@ -317,48 +319,28 @@ export class SalesReportRoutes {
       late_cents: total(rows, (row) => row.late_cents),
       due_soon: dueSoon,
       due_soon_cents: total(open, (i) =>
-        within(dueSoon, i.dueOn) ? i.owed : 0
+        i.dueOn !== null && within(dueSoon, i.dueOn) ? i.owed : 0
       ),
       ...page,
     })
   }
 
-  private openInstallments(stores: Stores) {
-    return this.fiado.installments
-      .filter((i) => !i.voided && stores.has(i.storeId))
-      .map((i) => ({
-        ...i,
-        owed:
-          i.amount -
-          total(this.fiado.allocations, (a) =>
-            a.saleId === i.saleId && a.number === i.number ? a.amount : 0
-          ),
-      }))
-      .filter((i) => i.owed > 0)
-  }
-
   private debtor(
     customerId: string,
-    open: ReadonlyArray<{ dueOn: string; owed: number }>,
+    open: readonly OwedDebt[],
     today: string
   ): FiadoCustomer[] {
     const customer = this.customers.find(customerId)
     if (!customer) return []
-    const late = open.filter((i) => i.dueOn < today)
-    const days = open.map((i) => i.dueOn).toSorted()
-    const oldest = days.find((day) => day < today) ?? null
+    const figures = lateFigures(open, today)
+    const oldest = figures.oldest_due_on
+    const days = open.flatMap((debt) => debt.dueOn ?? []).toSorted()
     return [
       {
         customer: { id: customer.id, name: customer.name },
         phone: customer.phone,
-        balance_cents: total(open, (i) => i.owed),
-        late_cents: total(late, (i) => i.owed),
-        late_installments: late.length,
-        oldest_due_on: oldest,
-        days_late:
-          oldest === null
-            ? 0
-            : (Date.parse(today) - Date.parse(oldest)) / 86_400_000,
+        ...figures,
+        days_late: oldest === null ? 0 : lateDays(oldest, today),
         next_due_on: days.find((day) => day >= today) ?? null,
       },
     ]

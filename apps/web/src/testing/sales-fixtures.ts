@@ -94,6 +94,8 @@ export async function preloadSalesRoutes(): Promise<void> {
     import("@/app/routes/sales/customer"),
     import("@/app/routes/sales/edit-customer"),
     import("@/app/routes/sales/late"),
+    import("@/app/routes/sales/import-card"),
+    import("@/app/routes/sales/record-old-debt"),
     import("@/app/routes/sales/charges"),
     import("@/app/routes/sales/payment-links"),
     import("@/app/routes/sales/payment-link"),

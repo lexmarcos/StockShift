@@ -17,6 +17,8 @@ import {
   RECEIVED_METHODS,
   receiveBody,
 } from "@/testing/fake-sales-fiado-rules"
+import { lateFigures, latePage, type OwedDebt } from "@/testing/fake-sales-late"
+import { SalesOldDebtBook } from "@/testing/fake-sales-old-debts"
 import { cardInstallmentsProblem } from "@/testing/fake-sales-rules"
 import type { StoredSale } from "@/testing/fake-sales-views"
 import type {
@@ -25,7 +27,6 @@ import type {
   FiadoView,
   InstallmentState,
   InstallmentView,
-  LateCustomer,
   PaymentMethodView,
   ReceivedPayment,
   UserRef,
@@ -33,10 +34,10 @@ import type {
 
 // Fiado of FakeSalesApi (apps/api sales `app/receiving.rs`, `accounts.rs`,
 // `fiado_read.rs`, migrations 0024, 0033): a fiado row's installments, what
-// customers pay (settling their open installments of the stores the
-// receiver reaches, oldest due date first, then the older sale, then the
-// number, partly when short), the account and the late list, with the API's
-// exact details and check order. "Today" is `FakeInventoryApi.onDay`'s.
+// customers pay (settling their old debts, `fake-sales-old-debts.ts`, then
+// their open installments of the stores the receiver reaches, oldest due
+// date first, then the older sale, then the number, partly when short), the
+// account and the late list, with the API's exact details and check order. "Today" is `FakeInventoryApi.onDay`'s.
 
 type StoredInstallment = {
   saleId: string
@@ -89,6 +90,7 @@ export class SalesFiadoBook {
   readonly installments: StoredInstallment[] = []
   readonly payments: StoredPayment[] = []
   readonly allocations: StoredAllocation[] = []
+  readonly oldDebts: SalesOldDebtBook
   latePageSize = 30
   private readonly store: InventoryStore
   private readonly customers: SalesCustomerRoutes
@@ -103,6 +105,7 @@ export class SalesFiadoBook {
     this.store = store
     this.customers = customers
     this.sales = sales
+    this.oldDebts = new SalesOldDebtBook(store, customers)
   }
 
   handlers(on: SalesOn): HttpHandler[] {
@@ -114,6 +117,7 @@ export class SalesFiadoBook {
         this.receive(c)
       ),
       on("get", "/receivables/late", "lateReceivables", (c) => this.late(c)),
+      ...this.oldDebts.handlers(on),
     ]
   }
 
@@ -260,11 +264,15 @@ export class SalesFiadoBook {
     const customer = this.customers.find(id)
     if (!customer) return problem(404, `customer ${id} not found`)
     const rows = this.visibleOf(id, call.me.user_id)
-    const late = rows.filter((i) => this.stateOf(i, call.today) === "late")
+    const reaches = (storeId: string) =>
+      this.store.canAccess(call.me.user_id, storeId)
+    const owing = this.owing(reaches).filter((debt) => debt.customerId === id)
+    const { balance_cents, late_cents } = lateFigures(owing, call.today)
     const account: CustomerAccount = {
       customer,
-      balance_cents: rows.reduce((sum, i) => sum + this.owedOn(i), 0),
-      late_cents: late.reduce((sum, i) => sum + this.owedOn(i), 0),
+      balance_cents,
+      late_cents,
+      old_debts: this.oldDebts.viewsOf(id, reaches, call.today),
       installments: rows.map((i) => ({
         sale_id: i.saleId,
         store: this.storeRef(i.storeId),
@@ -318,6 +326,9 @@ export class SalesFiadoBook {
           settled.find((a) => a.saleId === i.saleId && a.number === i.number)
             ?.amount ?? 0,
       })),
+      old_debt_allocations: this.oldDebts.settledBy(p.id, (storeId) =>
+        this.store.canAccess(userId, storeId)
+      ),
     }
   }
 
@@ -384,7 +395,7 @@ export class SalesFiadoBook {
     })
   }
 
-  /** The payment trigger: oldest due first of the sales made until its day, refusing more than owed. */
+  /** The payment trigger: old debts, then oldest due first, of what existed by its day; refuses more than owed. */
   private settle(
     receipt: Receipt,
     by: UserRef,
@@ -402,8 +413,13 @@ export class SalesFiadoBook {
     const open = owing.filter(
       (i) => this.soldOn(i.saleId) <= receipt.receivedOn
     )
-    const owed = open.reduce((sum, i) => sum + this.owedOn(i), 0)
-    if (receipt.amount > owed && open.length < owing.length)
+    const oldOwing = this.oldDebts.open(receipt.customerId, reaches)
+    const oldOpen = oldOwing.filter((debt) => debt.asOf <= receipt.receivedOn)
+    const owed =
+      open.reduce((sum, i) => sum + this.owedOn(i), 0) +
+      oldOpen.reduce((sum, debt) => sum + this.oldDebts.owedOn(debt), 0)
+    const later = open.length < owing.length || oldOpen.length < oldOwing.length
+    if (receipt.amount > owed && later)
       return problem(
         422,
         `a payment of ${receipt.amount} cents on ${receipt.receivedOn} is more than the ${owed} cents owed of sales made until then`
@@ -422,7 +438,7 @@ export class SalesFiadoBook {
       ).toISOString(),
       by,
     }
-    let left = receipt.amount
+    let left = this.oldDebts.settle(payment.id, oldOpen, receipt.amount)
     for (const i of open) {
       const share = Math.min(left, this.owedOn(i))
       if (share === 0) break
@@ -438,56 +454,29 @@ export class SalesFiadoBook {
     return payment
   }
 
-  // --- GET /receivables/late (accounts.rs list_late)
+  // --- GET /receivables/late (fake-sales-late.ts)
 
   private late(call: SalesCall): Response {
     const denied = needsReader(call)
     if (denied) return denied
-    const owing = new Map<string, StoredInstallment[]>()
-    for (const i of this.installments) {
-      if (this.owedOn(i) === 0) continue
-      if (!this.store.canAccess(call.me.user_id, i.storeId)) continue
-      owing.set(i.customerId, [...(owing.get(i.customerId) ?? []), i])
-    }
-    const items = [...owing.entries()]
-      .map(([customerId, rows]) => this.lateRow(customerId, rows, call.today))
-      .filter((row): row is LateCustomer => row !== null)
-      .toSorted((a, b) =>
-        a.oldest_due_on === b.oldest_due_on
-          ? a.customer.id < b.customer.id
-            ? -1
-            : 1
-          : a.oldest_due_on < b.oldest_due_on
-            ? -1
-            : 1
-      )
-    const offset = Number(call.query.get("cursor") ?? "0")
-    const size = this.latePageSize
-    const next = offset + size < items.length ? String(offset + size) : null
-    return HttpResponse.json({
-      items: items.slice(offset, offset + size),
-      next_cursor: next,
+    return latePage(call, {
+      debts: this.owing((id) => this.store.canAccess(call.me.user_id, id)),
+      customers: this.customers,
+      size: this.latePageSize,
     })
   }
 
-  private lateRow(
-    customerId: string,
-    rows: readonly StoredInstallment[],
-    today: string
-  ): LateCustomer | null {
-    const late = rows.filter((i) => i.dueOn < today)
-    const customer = this.customers.find(customerId)
-    const oldest = late.map((i) => i.dueOn).toSorted()[0]
-    if (!customer || oldest === undefined) return null
-    return {
-      customer: { id: customer.id, name: customer.name },
-      phone: customer.phone,
-      balance_cents: rows.reduce((sum, i) => sum + this.owedOn(i), 0),
-      late_cents: late.reduce((sum, i) => sum + this.owedOn(i), 0),
-      late_installments: late.length,
-      oldest_due_on: oldest,
-      days_late: lateDays(oldest, today),
-    }
+  /** Everything still owed in the stores asked for, late or not. */
+  owing(reaches: (storeId: string) => boolean): OwedDebt[] {
+    const debts = [
+      ...this.oldDebts.owing().map((debt) => ({ ...debt, oldDebt: true })),
+      ...this.installments.map((i) => ({
+        ...i,
+        owed: this.owedOn(i),
+        oldDebt: false,
+      })),
+    ]
+    return debts.filter((debt) => debt.owed > 0 && reaches(debt.storeId))
   }
 }
 

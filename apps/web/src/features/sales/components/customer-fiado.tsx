@@ -1,39 +1,48 @@
 import type { UseQueryResult } from "@tanstack/react-query"
+import type { ReactNode } from "react"
 import { Link } from "react-router"
 
 import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
 import { Button } from "@/components/ui/button"
 import { paths } from "@/config/paths"
 import { useOverlayTask } from "@/hooks/use-overlay-task"
+import { useUser } from "@/lib/auth"
+import { hasPermission, PERMISSIONS } from "@/lib/authorization"
 import type {
   AccountInstallment,
   CustomerAccount,
+  OldDebtView,
   ReceivedPayment,
 } from "@/types/api"
 import { formatDay } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
 
-import { allocationWords } from "../utils/account-words"
+import { settledLines } from "../utils/account-words"
 import { happenedWhen, recordedLater } from "../utils/business-day"
 import { salesErrorMessage } from "../utils/describe-sales-error"
 import { installmentName } from "../utils/installment-words"
+import { isOwing } from "../utils/old-debt-words"
 import { cardWords } from "../utils/payment-methods"
 import { InstallmentItem } from "./installment-item"
+import { OldDebtItem } from "./old-debt-item"
 import { PaymentReceiptOverlay } from "./receipt-payment-overlay"
+import { VoidOldDebtOverlay } from "./void-old-debt-overlay"
 
-const OWING = new Set(["open", "late"])
-
-/** Whether the account has anything to show: some fiado, ever. */
+/** Whether the account has anything to show: some fiado or old debt, ever. */
 export function hasFiado(account: CustomerAccount): boolean {
-  return account.installments.length > 0 || account.payments.length > 0
+  return (
+    account.old_debts.length > 0 ||
+    account.installments.length > 0 ||
+    account.payments.length > 0
+  )
 }
 
 /**
- * The customer's fiado on their page: "Deve R$ X" and the late part, the
- * installments still to pay (in the order payments settle them), the paid
- * and cancelled ones, and the payments received with what each settled.
- * Its own query: a failure here leaves the rest of the page. Nothing shows
- * for a customer who never bought on fiado.
+ * The customer's fiado on their page: "Deve R$ X" and the late part, what
+ * is still to pay in the order payments settle it (old debts, then
+ * installments), the paid and cancelled ones, and the payments received
+ * with what each settled. Its own query: a failure here leaves the rest of
+ * the page. Nothing shows for someone who never owed anything.
  *
  * @example <CustomerFiado account={useCustomerAccount(customer.id)} />
  */
@@ -56,22 +65,32 @@ export function CustomerFiado({
   return <AccountContent account={account.data} />
 }
 
+type Debts = Pick<CustomerAccount, "old_debts" | "installments">
+
 function AccountContent({ account }: { account: CustomerAccount }) {
-  const owing = account.installments.filter((line) =>
-    OWING.has(line.installment.state)
-  )
-  const settled = account.installments.filter(
-    (line) => !OWING.has(line.installment.state)
-  )
+  const { task, key, start, overlay } = useOverlayTask<OldDebtView>()
+  const canVoid = hasPermission(useUser(), PERMISSIONS.salesCancel)
+  const debtsWhere = (owing: boolean): Debts => ({
+    old_debts: account.old_debts.filter((debt) => isOwing(debt) === owing),
+    installments: account.installments.filter(
+      ({ installment }) => isOwing(installment) === owing
+    ),
+  })
+  const onVoid = canVoid ? start : null
   return (
     <section aria-labelledby="customer-fiado" className="flex flex-col gap-4">
       <h2 id="customer-fiado" className="text-lg font-medium">
         Fiado
       </h2>
       <Balance account={account} />
-      <Installments label="A pagar" lines={owing} />
-      <Installments label="Pagas e canceladas" lines={settled} />
+      <DebtList label="A pagar" debts={debtsWhere(true)} onVoid={onVoid} />
+      <DebtList
+        label="Pagas e canceladas"
+        debts={debtsWhere(false)}
+        onVoid={null}
+      />
       <Payments account={account} />
+      {task && <VoidOldDebtOverlay key={key} {...overlay} debt={task} />}
     </section>
   )
 }
@@ -93,11 +112,40 @@ function Balance({ account }: { account: CustomerAccount }) {
   )
 }
 
-function Installments(props: {
+/** Old debts first: a payment settles them before any installment. */
+function DebtList(props: {
   label: string
-  lines: readonly AccountInstallment[]
+  debts: Debts
+  onVoid: ((debt: OldDebtView) => void) | null
 }) {
-  if (props.lines.length === 0) return null
+  const { old_debts, installments } = props.debts
+  const { onVoid } = props
+  if (old_debts.length + installments.length === 0) return null
+  return (
+    <DebtRows label={props.label}>
+      {old_debts.map((debt) => (
+        <OldDebtItem
+          key={debt.id}
+          debt={debt}
+          onVoid={onVoid && (() => onVoid(debt))}
+        />
+      ))}
+      {installments.map((line) => (
+        <InstallmentItem
+          key={`${line.sale_id}:${line.installment.number}`}
+          title={installmentName(
+            line.installment.number,
+            line.installment_count
+          )}
+          context={<SaleLink line={line} />}
+          installment={line.installment}
+        />
+      ))}
+    </DebtRows>
+  )
+}
+
+function DebtRows(props: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-2">
       <h3 className="text-base font-medium">{props.label}</h3>
@@ -105,17 +153,7 @@ function Installments(props: {
         aria-label={props.label}
         className="flex flex-col overflow-hidden rounded-2xl border"
       >
-        {props.lines.map((line) => (
-          <InstallmentItem
-            key={`${line.sale_id}:${line.installment.number}`}
-            title={installmentName(
-              line.installment.number,
-              line.installment_count
-            )}
-            context={<SaleLink line={line} />}
-            installment={line.installment}
-          />
-        ))}
+        {props.children}
       </ul>
     </div>
   )
@@ -188,12 +226,9 @@ function PaymentItem(props: {
         aria-label={`O que o pagamento de ${formatBrl(payment.amount_cents)} quitou`}
         className="flex flex-col gap-0.5"
       >
-        {payment.allocations.map((allocation) => (
-          <li
-            key={`${allocation.sale_id}:${allocation.number}`}
-            className="text-sm tabular-nums"
-          >
-            {allocationWords(allocation, props.account)}
+        {settledLines(payment, props.account).map((line) => (
+          <li key={line.key} className="text-sm tabular-nums">
+            {line.words}
           </li>
         ))}
       </ul>

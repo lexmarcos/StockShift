@@ -131,6 +131,7 @@ const fiadoCustomer: z.ZodType<FiadoCustomer> = z.object({
   balance_cents: cents,
   late_cents: cents,
   late_installments: count,
+  late_old_debts: count,
   oldest_due_on: day.nullable(),
   days_late: count,
   next_due_on: day.nullable(),

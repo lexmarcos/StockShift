@@ -14,6 +14,9 @@ import type {
   LateCustomer,
   LatePage,
   Lot,
+  OldDebtAllocationView,
+  OldDebtLineView,
+  OldDebtView,
   PaymentCharge,
   PaymentLinkRef,
   PaymentMethodView,
@@ -228,6 +231,44 @@ const allocationSchema: z.ZodType<AllocationView> = z.object({
   amount_cents: z.number().int(),
 })
 
+const oldDebtLineSchema: z.ZodType<OldDebtLineView> = z.object({
+  kind: z.enum(["purchase", "payment"]),
+  amount_cents: z.number().int(),
+  happened_on: isoDaySchema.nullable(),
+  description: z.string().nullable(),
+})
+
+export const oldDebtSchema: z.ZodType<OldDebtView> = z.object({
+  id: z.string(),
+  customer_id: z.string(),
+  store: storeRefSchema,
+  opening_cents: z.number().int(),
+  amount_cents: z.number().int(),
+  paid_cents: z.number().int(),
+  open_cents: z.number().int(),
+  as_of: isoDaySchema,
+  due_on: isoDaySchema.nullable(),
+  state: installmentStateSchema,
+  days_late: z.number().int(),
+  note: z.string().nullable(),
+  recorded_at: z.string(),
+  recorded_by: userRefSchema,
+  voided: z
+    .object({
+      voided_at: z.string(),
+      voided_by: userRefSchema,
+      reason: z.string().nullable(),
+    })
+    .nullable(),
+  lines: z.array(oldDebtLineSchema),
+})
+
+const oldDebtAllocationSchema: z.ZodType<OldDebtAllocationView> = z.object({
+  old_debt_id: z.string(),
+  as_of: isoDaySchema,
+  amount_cents: z.number().int(),
+})
+
 export const receivedPaymentSchema: z.ZodType<ReceivedPayment> = z.object({
   id: z.string(),
   customer_id: z.string(),
@@ -240,12 +281,14 @@ export const receivedPaymentSchema: z.ZodType<ReceivedPayment> = z.object({
   received_on: z.string(),
   received_by: userRefSchema,
   allocations: z.array(allocationSchema),
+  old_debt_allocations: z.array(oldDebtAllocationSchema),
 })
 
 export const customerAccountSchema: z.ZodType<CustomerAccount> = z.object({
   customer: customerSchema,
   balance_cents: z.number().int(),
   late_cents: z.number().int(),
+  old_debts: z.array(oldDebtSchema),
   installments: z.array(
     z.object({
       sale_id: z.string(),
@@ -265,6 +308,7 @@ const lateCustomerSchema: z.ZodType<LateCustomer> = z.object({
   balance_cents: z.number().int(),
   late_cents: z.number().int(),
   late_installments: z.number().int(),
+  late_old_debts: z.number().int(),
   oldest_due_on: isoDaySchema,
   days_late: z.number().int(),
 })

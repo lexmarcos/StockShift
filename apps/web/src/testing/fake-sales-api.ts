@@ -24,6 +24,7 @@ import {
 } from "@/testing/fake-sales-fiado"
 import type { PaymentLinkFixture } from "@/testing/fake-sales-link-rules"
 import type { SalesLinkBook } from "@/testing/fake-sales-links"
+import type { OldDebtFixture } from "@/testing/fake-sales-old-debts"
 import { SalesReportRoutes } from "@/testing/fake-sales-reports"
 import { SalesSaleRoutes } from "@/testing/fake-sales-sales"
 import type { SaleFixture } from "@/testing/fake-sales-views"
@@ -43,7 +44,8 @@ type Answer = (call: SalesCall) => Response
  * money ("payments add up to…"), then the units' refusals; idempotent by
  * key; costs and profit only with costs.view. Fiado (`fake-sales-fiado.ts`):
  * installments, customer payments, accounts and the late list, judged on
- * the inventory fake's day (`inventory.onDay(…)` moves it). Card charges
+ * the inventory fake's day (`inventory.onDay(…)` moves it); old debts
+ * (`fake-sales-old-debts.ts`), which payments settle first. Card charges
  * (`fake-sales-charges.ts`): made, answered, listed and paid into sales,
  * and the public return, which needs no session. Payment links
  * (`fake-sales-links.ts`): off until `withLinks()`. Reports
@@ -111,7 +113,13 @@ export class FakeSalesApi {
     return this
   }
 
-  /** Installments and customer payments, to assert on. */
+  /** What a customer owed on a paper card, recorded before the test. */
+  withOldDebt(fixture: OldDebtFixture): this {
+    this.fiado.oldDebts.seed(fixture, this.inventory.currentDay())
+    return this
+  }
+
+  /** Installments, old debts and customer payments, to assert on. */
   get fiado(): SalesFiadoBook {
     return this.sales.fiadoBook
   }
