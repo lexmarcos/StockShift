@@ -13,7 +13,6 @@ import { useFocusFirstProblem } from "@/hooks/use-focus-first-problem"
 import { useOverlayTask } from "@/hooks/use-overlay-task"
 import { useWayBack } from "@/hooks/use-way-back"
 import { useCurrentStore } from "@/lib/current-store"
-import { outcomeUnknown } from "@/lib/outcome-unknown"
 import { activeStores } from "@/lib/reachable-stores"
 import { useShowToast } from "@/lib/toasts"
 import type { Store } from "@/types/api"
@@ -119,11 +118,12 @@ function useBatchWriteOff(options: {
   const [attempt, setAttempt] = useState(0)
   const writeOff = useWriteOff({
     initialReason: options.expired ? "expired" : null,
-    onDone: (result) => {
+    onDone: (result, onScreen) => {
       notify({
         tone: "success",
         title: `Baixa registrada: ${unitCount(result.units.length)}`,
       })
+      if (!onScreen) return
       setAttempt(0)
       // Only what the API wrote off leaves the list: a retry after a lost
       // answer replays the first request, not labels read since.
@@ -135,8 +135,8 @@ function useBatchWriteOff(options: {
   const { error, isPending } = writeOff.mutation
   const notExpired = useUnitsNotExpired(list.codes, writeOff.choice.reason)
   // No answer: the units may already be out (and now show "já baixada").
-  // Sending again with the same key gets the write-off made, never a second.
-  const uncertain = error !== null && outcomeUnknown(error)
+  // Sending the same again gets the write-off made, never a second.
+  const { uncertain } = writeOff
   const record = () => writeOff.confirm(storeId, list.codes)
   const send = () => {
     setAttempt((count) => count + 1)
@@ -149,7 +149,6 @@ function useBatchWriteOff(options: {
   return {
     ...writeOff,
     error,
-    uncertain,
     attempt,
     send,
     record,
@@ -186,6 +185,10 @@ function BatchForm(props: {
   })
   const { error, asking } = writeOff
   const conflict = unitConflict(error)
+  const remove = (code: string) => {
+    if (conflict?.code === code) writeOff.mutation.reset()
+    list.remove(code)
+  }
   // A refusal comes after the try: it is one more thing to bring into view.
   const form = useFocusFirstProblem(
     writeOff.attempt * 2 + (error === null ? 0 : 1)
@@ -214,6 +217,7 @@ function BatchForm(props: {
           value={storeId}
           label="Loja de onde saem"
           onChange={setStoreId}
+          disabled={writeOff.uncertain}
         />
         <section aria-labelledby="batch-units" className="flex flex-col gap-3">
           <h2 id="batch-units" className="text-lg font-medium">
@@ -223,7 +227,7 @@ function BatchForm(props: {
           <BatchProblems
             list={list}
             error={error}
-            uncertain={writeOff.uncertain}
+            uncertain={writeOff.uncertain && !writeOff.pending}
             tried={writeOff.attempt > 0}
           />
           {list.codes.length === 0 ? (
@@ -245,10 +249,9 @@ function BatchForm(props: {
                     conflict={conflict?.code === code ? conflict : null}
                     leavesAsExpired={writeOff.choice.reason === "expired"}
                     onBlock={list.markBlocked}
-                    onRemove={() => {
-                      if (conflict?.code === code) writeOff.mutation.reset()
-                      list.remove(code)
-                    }}
+                    onRemove={
+                      writeOff.uncertain ? undefined : () => remove(code)
+                    }
                   />
                 ))}
               </ul>
@@ -267,6 +270,7 @@ function BatchForm(props: {
           value={writeOff.choice}
           onChange={writeOff.setChoice}
           errors={writeOff.problems}
+          disabled={writeOff.uncertain}
         />
       </div>
       {asking.task && (

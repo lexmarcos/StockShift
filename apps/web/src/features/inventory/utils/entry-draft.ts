@@ -57,11 +57,30 @@ export type EntryDraft = {
   /** Codes read that aren't lines (yet); absent in drafts saved before them. */
   missedCodes: MissedCode[]
   /**
-   * A submit got no answer (network, 5xx): the entry may already exist. The
-   * draft stays locked to "Tentar de novo" with the same key until an answer
-   * settles it, so an edit can't be mistaken for what was recorded.
+   * It was sent and no answer settled it yet: set before the request goes
+   * out (`utils/entry-sending.ts`), kept while the entry may exist (no
+   * answer, 5xx). The draft stays locked to "Tentar de novo" with the same
+   * key, so an edit can't be mistaken for what was recorded.
    */
   uncertain: boolean
+  /** The key had already recorded another entry; shown until she says she saw it. */
+  earlier?: EarlierEntry | undefined
+}
+
+/** One line of what an earlier entry recorded. */
+export type RecordedLine = {
+  variantId: string
+  lotCode: string | null
+  expiresOn: string | null
+  quantity: number
+}
+
+export type EarlierEntry = {
+  entryId: string
+  /** How many units it recorded; null when it couldn't be read. */
+  units: number | null
+  /** What it recorded, until she says what that means here (then empty). */
+  lines: RecordedLine[]
 }
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -106,6 +125,21 @@ const entryDraftSchema: z.ZodType<EntryDraft> = z.object({
   items: z.array(draftItemSchema).max(MAX_ENTRY_ITEMS),
   missedCodes: z.array(missedCodeSchema).max(MAX_MISSED_CODES).default([]),
   uncertain: z.boolean(),
+  // Absent in drafts saved before 2026-12-27.
+  earlier: z
+    .object({
+      entryId: z.string(),
+      units: z.number().int().nullable(),
+      lines: z.array(
+        z.object({
+          variantId: z.string(),
+          lotCode: z.string().nullable(),
+          expiresOn: z.string().nullable(),
+          quantity: z.number().int(),
+        })
+      ),
+    })
+    .optional(),
 })
 
 /** One draft per person on a device (a shared phone keeps them apart). */
@@ -141,6 +175,14 @@ export function startEntryIn(
   return { ...draft, storeId: currentStoreId }
 }
 
+/** The saved draft, or null when there's none or it doesn't parse. */
+export function savedEntryDraft(
+  storage: KeyValueStorage,
+  userId: string
+): EntryDraft | null {
+  return readSaved(storage, entryDraftKey(userId), entryDraftSchema)
+}
+
 /**
  * The saved draft, or a new one (with a new key) when there's none or it
  * doesn't parse.
@@ -152,10 +194,7 @@ export function loadEntryDraft(
   userId: string,
   newKey: () => string = randomUuid
 ): EntryDraft {
-  return (
-    readSaved(storage, entryDraftKey(userId), entryDraftSchema) ??
-    newEntryDraft(newKey)
-  )
+  return savedEntryDraft(storage, userId) ?? newEntryDraft(newKey)
 }
 
 export function saveEntryDraft(
@@ -172,6 +211,22 @@ export function clearEntryDraft(
   userId: string
 ): void {
   removeSaved(storage, entryDraftKey(userId))
+}
+
+/**
+ * `edit` on a draft that may be on its way: what was sent stays as it was
+ * sent (only the same request may go again), whatever comes late to change
+ * it. The codes without a product aren't part of the request.
+ *
+ * @example editEntry(draft, (d) => addVariant(d, kaiak, line))
+ */
+export function editEntry(
+  draft: EntryDraft,
+  edit: (draft: EntryDraft) => EntryDraft
+): EntryDraft {
+  const next = edit(draft)
+  if (!draft.uncertain) return next
+  return { ...draft, missedCodes: next.missedCodes }
 }
 
 /**

@@ -2,7 +2,6 @@ import { ErrorAlert } from "@/components/feedback/error-alert"
 import { PendingButton } from "@/components/overlay-task/overlay-buttons"
 import type { OverlayTaskProps } from "@/components/overlay-task/overlay-task"
 import { ResponsiveOverlay } from "@/components/responsive-overlay/responsive-overlay"
-import { outcomeUnknown } from "@/lib/outcome-unknown"
 import { useShowToast } from "@/lib/toasts"
 
 import { useWriteOff } from "../hooks/use-write-off"
@@ -27,9 +26,9 @@ export function WriteOffOverlay({
 }: OverlayTaskProps & { storeId: string; code: string; subject: string }) {
   const notify = useShowToast()
   const writeOff = useWriteOff({
-    onDone: () => {
+    onDone: (_, onScreen) => {
       notify({ tone: "success", title: `Baixa registrada: ${code}` })
-      overlay.onOpenChange(false)
+      if (onScreen) overlay.onOpenChange(false)
     },
   })
   return (
@@ -51,7 +50,7 @@ export function WriteOffOverlay({
         {writeOff.mutation.isError && (
           <ErrorAlert
             message={
-              outcomeUnknown(writeOff.mutation.error)
+              writeOff.uncertain
                 ? UNCERTAIN_WRITE_OFF
                 : inventoryErrorMessage(writeOff.mutation.error)
             }
@@ -61,6 +60,7 @@ export function WriteOffOverlay({
           value={writeOff.choice}
           onChange={writeOff.setChoice}
           errors={writeOff.problems}
+          disabled={writeOff.uncertain}
         />
       </div>
     </ResponsiveOverlay>

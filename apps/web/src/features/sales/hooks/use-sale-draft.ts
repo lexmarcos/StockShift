@@ -1,5 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 
+import {
+  useSavedDraft,
+  useSavedElsewhere,
+  type ChangeDraft,
+  type SettleDraft,
+} from "@/hooks/use-saved-draft"
 import { deviceStorage, type KeyValueStorage } from "@/lib/device-storage"
 
 import {
@@ -11,19 +17,8 @@ import {
   type SaleDraft,
 } from "../utils/sale-draft"
 
-export type ChangeSaleDraft = (edit: (draft: SaleDraft) => SaleDraft) => void
-
-/**
- * Changes the saved draft only while `key` is still its key; answers with
- * the draft as it is now, or null when that sale is no longer the one here.
- */
-export type SettleSaleDraft = (
-  key: string,
-  edit: (draft: SaleDraft) => SaleDraft
-) => SaleDraft | null
-
-/** Told to this page's other draft holders (`storage` only reaches other tabs). */
-const SETTLED = "stockshift:sale-draft-settled"
+export type ChangeSaleDraft = ChangeDraft<SaleDraft>
+export type SettleSaleDraft = SettleDraft<SaleDraft>
 
 /**
  * The sale being made, saved on the device (see `utils/sale-draft.ts`).
@@ -50,46 +45,21 @@ export function useSaleDraft(
   storage: KeyValueStorage = deviceStorage()
 ) {
   const [store] = useState(() => storage)
-  const [draft, setDraft] = useState(() =>
-    startSaleIn(loadSaleDraft(store, userId), currentStoreId)
+  const shelf = useMemo(
+    () => ({
+      read: () => savedSaleDraft(store, userId),
+      load: () => loadSaleDraft(store, userId),
+      write: (draft: SaleDraft) => saveSaleDraft(store, userId, draft),
+    }),
+    [store, userId]
   )
-  const latest = useRef(draft)
-  const show = useCallback((next: SaleDraft) => {
-    latest.current = next
-    setDraft(next)
-  }, [])
-  const change: ChangeSaleDraft = useCallback(
-    (edit) => {
-      const next = edit(latest.current)
-      saveSaleDraft(store, userId, next)
-      show(next)
-    },
-    [store, userId, show]
-  )
-  const settle: SettleSaleDraft = useCallback(
-    (key, edit) => {
-      const saved = savedSaleDraft(store, userId) ?? latest.current
-      if (saved.idempotencyKey !== key) return null
-      const next = edit(saved)
-      saveSaleDraft(store, userId, next)
-      show(next)
-      window.dispatchEvent(new Event(SETTLED))
-      return next
-    },
-    [store, userId, show]
+  const { draft, change, settle } = useSavedDraft(shelf, (started) =>
+    startSaleIn(started, currentStoreId)
   )
   const finish = useCallback(
     () => change(() => startSaleIn(newSaleDraft(), currentStoreId)),
     [change, currentStoreId]
   )
-  useSavedElsewhere(() => {
-    const saved = savedSaleDraft(store, userId)
-    if (!saved) return
-    // An empty one may still name the store she was in before switching.
-    const next = startSaleIn(saved, currentStoreId)
-    const same = JSON.stringify(next) === JSON.stringify(latest.current)
-    if (!same) show(next)
-  })
   return { draft, change, settle, finish }
 }
 
@@ -105,25 +75,4 @@ export function useSavedSaleDraft(userId: string): SaleDraft | null {
   )
   useSavedElsewhere(() => setDraft(savedSaleDraft(deviceStorage(), userId)))
   return draft
-}
-
-/** Calls `adopt` when this page is back on screen, or another tab or an answer saved something. */
-function useSavedElsewhere(adopt: () => void): void {
-  const run = useRef(adopt)
-  useEffect(() => {
-    run.current = adopt
-  })
-  useEffect(() => {
-    const check = () => {
-      if (document.visibilityState === "visible") run.current()
-    }
-    document.addEventListener("visibilitychange", check)
-    window.addEventListener("storage", check)
-    window.addEventListener(SETTLED, check)
-    return () => {
-      document.removeEventListener("visibilitychange", check)
-      window.removeEventListener("storage", check)
-      window.removeEventListener(SETTLED, check)
-    }
-  }, [])
 }

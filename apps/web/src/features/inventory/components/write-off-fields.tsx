@@ -24,6 +24,7 @@ export function WriteOffFields(props: {
   value: WriteOffChoice
   onChange: (value: WriteOffChoice) => void
   errors: { reason?: string; note?: string }
+  disabled?: boolean
 }) {
   const reasonId = useId()
   const noteId = useId()
@@ -37,6 +38,7 @@ export function WriteOffFields(props: {
           placeholder="Escolha o motivo"
           options={WRITE_OFF_REASONS}
           value={props.value.reason}
+          disabled={props.disabled}
           aria-invalid={props.errors.reason !== undefined}
           onValueChange={(reason) =>
             props.onChange({
@@ -56,6 +58,7 @@ export function WriteOffFields(props: {
         <Textarea
           id={noteId}
           rows={2}
+          disabled={props.disabled}
           aria-invalid={props.errors.note !== undefined}
           value={props.value.note}
           onChange={(event) =>

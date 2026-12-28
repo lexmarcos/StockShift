@@ -1,7 +1,8 @@
 import { api } from "@/lib/api-client"
+import { OtherRecordAnswered } from "@/lib/sent-request"
 import type { CreateSaleRequest, Sale } from "@/types/api"
 
-import { madeBy, OtherSaleAnswered } from "../utils/earlier-sale"
+import { madeBy } from "../utils/earlier-sale"
 import { saleSchema } from "./schemas"
 
 /**
@@ -10,12 +11,12 @@ import { saleSchema } from "./schemas"
  * add up to its total. The same request again answers 200 with the sale
  * already made, never a second one; another request with its key is a 409
  * (`earlierSaleId`). An API from before that rule answered with the other
- * sale: `OtherSaleAnswered`, or she would hear this one was made.
+ * sale: `OtherRecordAnswered`, or she would hear this one was made.
  *
  * @example const sale = await createSale({ store_id, idempotency_key, unit_codes, payments })
  */
 export async function createSale(request: CreateSaleRequest): Promise<Sale> {
   const sale = await api.postFor("/sales", request, saleSchema)
-  if (!madeBy(request, sale)) throw new OtherSaleAnswered(sale.id)
+  if (!madeBy(request, sale)) throw new OtherRecordAnswered("sale", sale.id)
   return sale
 }

@@ -7,8 +7,12 @@ import {
   parseUnitCodes,
   WRITE_OFF_REASONS,
 } from "@/testing/fake-inventory-rules"
-import type { InventoryStore } from "@/testing/fake-inventory-store"
+import type {
+  InventoryStore,
+  StoredWriteOff,
+} from "@/testing/fake-inventory-store"
 import type { InventoryCall, On } from "@/testing/fake-inventory-types"
+import { keyMade, keyReused, sameFacts } from "@/testing/fake-used-key"
 
 // People's write-offs of FakeInventoryApi (`POST /stock/write-offs`).
 
@@ -41,10 +45,10 @@ export class InventoryWriteOffRoutes {
     const input = writeOffBody.parse(call.body)
     const request = writeOffRequest(input)
     if (typeof request === "string") return problem(422, request)
+    const replayed = this.replay(call, input, request)
+    if (replayed) return replayed
     if (!this.store.canAccess(call.me.user_id, input.store_id))
       return problem(404, `store ${input.store_id} not found`)
-    const repeated = this.store.writeOffKeys.get(input.idempotency_key)
-    if (repeated) return HttpResponse.json(repeated, { status: 200 })
     const units = this.store.takeUnits(call.me.user_id, request.codes, {
       storeId: input.store_id,
       action: "written off",
@@ -65,13 +69,44 @@ export class InventoryWriteOffRoutes {
         note: request.note,
       })
     }
-    const answer = {
+    const writeOff: StoredWriteOff = {
       id,
+      key: input.idempotency_key,
+      storeId: input.store_id,
       reason: request.reason,
-      units: units.map((u) => ({ code: u.code })),
+      note: request.note,
+      codes: units.map((u) => u.code),
     }
-    this.store.writeOffKeys.set(input.idempotency_key, answer)
-    return HttpResponse.json(answer, { status: 201 })
+    this.store.writeOffs.push(writeOff)
+    return HttpResponse.json(view(writeOff), { status: 201 })
+  }
+
+  /** The key's write-off: the request that made it → 200, another → 409. */
+  private replay(
+    call: InventoryCall,
+    input: z.infer<typeof writeOffBody>,
+    request: WriteOffRequest
+  ): Response | null {
+    const key = input.idempotency_key
+    const used = this.store.writeOffs.find((w) => w.key === key)
+    if (!used) return null
+    if (!this.store.canAccess(call.me.user_id, used.storeId))
+      return keyReused(key)
+    const same = sameFacts(
+      [used.storeId, used.reason, used.note, used.codes.toSorted()],
+      [input.store_id, request.reason, request.note, request.codes.toSorted()]
+    )
+    if (!same && !this.store.ignoresOtherRequests)
+      return keyMade(key, "write-off", used.id)
+    return HttpResponse.json(view(used), { status: 200 })
+  }
+}
+
+function view(writeOff: StoredWriteOff) {
+  return {
+    id: writeOff.id,
+    reason: writeOff.reason,
+    units: writeOff.codes.map((code) => ({ code })),
   }
 }
 

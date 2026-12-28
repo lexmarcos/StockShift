@@ -127,3 +127,22 @@ export function firstDueProblem(first: string, today: string): string | null {
   if (first >= today && first <= latest) return null
   return `the first installment is due on ${first}; it must be between ${today} (the sale's date) and ${latest}`
 }
+
+/** What makes two customer payments the same request, besides the day. */
+export function paymentFacts(payment: {
+  customerId: string
+  storeId: string
+  method: string
+  amount: number
+  cardInstallments: number | null
+  note: string | null
+}): unknown[] {
+  return [
+    payment.customerId,
+    payment.storeId,
+    payment.method,
+    payment.amount,
+    payment.cardInstallments,
+    payment.note,
+  ]
+}

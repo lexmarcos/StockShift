@@ -81,7 +81,8 @@ export function forgetMissedCode(draft: EntryDraft, code: string): EntryDraft {
  * A lookup of `code` found `variant`: its line gets this read (`newReads`)
  * plus every earlier read of the code, and the code leaves the missed
  * list. Unchanged when the entry is full: the scanner says so, and earlier
- * reads of the code stay in the list.
+ * reads of the code stay in the list. With the entry already on its way,
+ * the read waits there too, for the next one ("Buscar de novo").
  *
  * @example addFoundCode(draft, kaiak, "7891000315507", 1, { id: "l3" })
  */
@@ -92,6 +93,8 @@ export function addFoundCode(
   newReads: number,
   line: { id: string; cost?: string }
 ): EntryDraft {
+  if (draft.uncertain)
+    return recordMiss(draft, code, { lookupFailed: true, newReads })
   if (entryIsFullFor(draft, variant.id)) return draft
   const units = newReads + missedReads(draft, code)
   if (units === 0) return forgetMissedCode(draft, code)

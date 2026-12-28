@@ -24,11 +24,22 @@ export type TransferDraft = {
   /** Unit codes read, in order, once each. */
   codes: string[]
   /**
-   * A send got no answer (network, 5xx): the transfer may exist. The draft
-   * stays locked to "Tentar de novo" with the same key until an answer
-   * settles it.
+   * It was sent and no answer settled it yet: set before the request goes
+   * out (`utils/transfer-sending.ts`), kept while the transfer may exist
+   * (no answer, 5xx). The draft stays locked to "Tentar de novo" with the
+   * same key.
    */
   uncertain: boolean
+  /** The key had already made another transfer; shown until she says she saw it. */
+  earlier?: EarlierTransfer | undefined
+}
+
+export type EarlierTransfer = {
+  transferId: string
+  /** How many units it took; null when it couldn't be read. */
+  units: number | null
+  /** How many units of this draft went in it (they left the list). */
+  taken: number
 }
 
 const transferDraftSchema: z.ZodType<TransferDraft> = z.object({
@@ -37,6 +48,14 @@ const transferDraftSchema: z.ZodType<TransferDraft> = z.object({
   toStoreId: z.string().nullable(),
   codes: z.array(z.string()).max(MAX_TRANSFER_UNITS),
   uncertain: z.boolean(),
+  // Absent in drafts saved before 2026-12-27.
+  earlier: z
+    .object({
+      transferId: z.string(),
+      units: z.number().int().nullable(),
+      taken: z.number().int(),
+    })
+    .optional(),
 })
 
 /** One draft per person on a device. */
@@ -57,16 +76,21 @@ export function newTransferDraft(
   }
 }
 
+/** The saved draft, or null when there's none or it doesn't parse. */
+export function savedTransferDraft(
+  storage: KeyValueStorage,
+  userId: string
+): TransferDraft | null {
+  return readSaved(storage, transferDraftKey(userId), transferDraftSchema)
+}
+
 /** The saved draft, or a new one when there's none or it doesn't parse. */
 export function loadTransferDraft(
   storage: KeyValueStorage,
   userId: string,
   newKey: () => string = randomUuid
 ): TransferDraft {
-  return (
-    readSaved(storage, transferDraftKey(userId), transferDraftSchema) ??
-    newTransferDraft(newKey)
-  )
+  return savedTransferDraft(storage, userId) ?? newTransferDraft(newKey)
 }
 
 export function saveTransferDraft(

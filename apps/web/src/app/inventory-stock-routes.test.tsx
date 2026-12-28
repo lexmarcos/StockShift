@@ -345,6 +345,66 @@ describe("Dar baixa em várias", () => {
     ])
   })
 
+  it("answers for the reason that was sent: after a lost answer it can't change", async () => {
+    const session = stockedSession()
+    const [first = ""] = session.inventory.unitCodes("Natal")
+    session.inventory.failWith("writeOff", "network")
+    const app = openInventory("/estoque/baixa", "phone", session)
+    await app.user.click(
+      await screen.findByRole("button", { name: "Ler etiquetas" })
+    )
+    await typeInScanner(app.user, "Ler etiquetas", first)
+    await app.user.keyboard("{Escape}")
+    const reason = screen.getByRole("combobox", { name: "Motivo" })
+    await app.user.selectOptions(reason, "Perdido")
+    const send = { name: "Dar baixa em 1 unidade" }
+    await app.user.click(await screen.findByRole("button", send))
+    await screen.findByText(/Não deu para confirmar se a baixa foi registrada/)
+
+    expect(reason).toBeDisabled()
+    expect(
+      screen.queryByRole("button", { name: `Tirar ${first} da lista` })
+    ).toBeNull()
+    session.inventory.recover("writeOff")
+    await app.user.click(await screen.findByRole("button", send))
+    expect(await findToast("Baixa registrada: 1 unidade")).toBeVisible()
+    const [lost, retry] = session.inventory
+      .requestsTo("writeOff")
+      .map((request) => request.body)
+    expect(retry).toEqual(lost)
+    expect(reason).toBeEnabled()
+  })
+
+  it("says what came of it when she left before the answer", async () => {
+    const session = stockedSession()
+    const [first = ""] = session.inventory.unitCodes("Natal")
+    session.inventory.failWith("writeOff", "network")
+    const answer = session.inventory.hold("writeOff")
+    const app = openInventory("/estoque/baixa", "phone", session)
+    await app.user.click(
+      await screen.findByRole("button", { name: "Ler etiquetas" })
+    )
+    await typeInScanner(app.user, "Ler etiquetas", first)
+    await app.user.keyboard("{Escape}")
+    await app.user.selectOptions(
+      screen.getByRole("combobox", { name: "Motivo" }),
+      "Perdido"
+    )
+    await app.user.click(
+      await screen.findByRole("button", { name: "Dar baixa em 1 unidade" })
+    )
+    const [back] = screen.getAllByRole("link", { name: "Estoque" })
+    if (back) await app.user.click(back)
+    await screen.findByRole("heading", { level: 1, name: "Estoque" })
+    answer()
+
+    expect(
+      await findToast(
+        "Não deu para confirmar a baixa. Abra a unidade para ver se ela ainda está em estoque."
+      )
+    ).toBeVisible()
+  })
+
   it("marks a unit that can't leave and sends nothing until it's out (phone)", async () => {
     const session = stockedSession()
     const [natal = ""] = session.inventory.unitCodes("Natal")

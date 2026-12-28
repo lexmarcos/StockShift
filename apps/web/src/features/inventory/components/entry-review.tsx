@@ -1,13 +1,15 @@
 import { Alert02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { ErrorAlert } from "@/components/feedback/error-alert"
+import { ProblemAlert } from "@/components/feedback/problem-alert"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { earlierRecordId } from "@/lib/sent-request"
 import { expiryMonthText, parseMonthYear } from "@/utils/expiry-month"
 import { formatBrl, parseBrlToCents } from "@/utils/money"
 import { unitCount, variantTitle } from "@/utils/variant-words"
 
+import { inventoryErrorMessage } from "../utils/describe-inventory-error"
 import type { DraftItem, EntryDraft } from "../utils/entry-draft"
 import { draftUnitCount } from "../utils/entry-draft"
 
@@ -45,6 +47,26 @@ function LeftOutNote({ draft }: { draft: EntryDraft }) {
   )
 }
 
+/** What the last send left to say; an earlier entry has its own notice. */
+function SendFailure(props: { draft: EntryDraft; error: unknown }) {
+  if (props.draft.uncertain)
+    return (
+      <Alert data-problem tabIndex={-1} className="outline-none">
+        <HugeiconsIcon icon={Alert02Icon} aria-hidden />
+        <AlertTitle>
+          Não deu para confirmar se a entrada foi registrada
+        </AlertTitle>
+        <AlertDescription>
+          Confira a internet e toque em “Tentar de novo”. Se ela já entrou, não
+          vai entrar duas vezes.
+        </AlertDescription>
+      </Alert>
+    )
+  if (!props.error || earlierRecordId(props.error, "entry") !== null)
+    return null
+  return <ProblemAlert message={inventoryErrorMessage(props.error)} />
+}
+
 /**
  * The entry before it's recorded: store, whether it was already owned, each line with its lot and
  * expiry, units and cost, and the totals.
@@ -55,7 +77,10 @@ export function EntryReview(props: {
   draft: EntryDraft
   storeName: string
   today: string
-  error: string | null
+  /** The entry is on its way. */
+  pending: boolean
+  /** What the last send from this screen ended in. */
+  error: unknown
   onEdit: () => void
 }) {
   const { draft } = props
@@ -65,19 +90,7 @@ export function EntryReview(props: {
   )
   return (
     <div className="flex flex-col gap-6">
-      {draft.uncertain && (
-        <Alert>
-          <HugeiconsIcon icon={Alert02Icon} aria-hidden />
-          <AlertTitle>
-            Não deu para confirmar se a entrada foi registrada
-          </AlertTitle>
-          <AlertDescription>
-            Confira a internet e toque em “Tentar de novo”. Se ela já entrou,
-            não vai entrar duas vezes.
-          </AlertDescription>
-        </Alert>
-      )}
-      {props.error && <ErrorAlert message={props.error} />}
+      {!props.pending && <SendFailure draft={draft} error={props.error} />}
       <LeftOutNote draft={draft} />
       <p className="text-base">
         <span className="text-muted-foreground">Loja: </span>

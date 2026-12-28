@@ -4,14 +4,17 @@ import { useEffect, useState, type ReactNode } from "react"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
 import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
+import { ProblemAlert } from "@/components/feedback/problem-alert"
 import { Page } from "@/components/layouts/page"
 import { PendingButton } from "@/components/overlay-task/overlay-buttons"
 import { BarcodeScanner } from "@/components/scanner/barcode-scanner"
 import { ScanTally } from "@/components/scanner/scan-tally"
 import { Button } from "@/components/ui/button"
 import { paths } from "@/config/paths"
+import { useFocusFirstProblem } from "@/hooks/use-focus-first-problem"
 import { useUser } from "@/lib/auth"
 import { useCurrentStore } from "@/lib/current-store"
+import { earlierRecordId } from "@/lib/sent-request"
 import type { Store, StoreRef } from "@/types/api"
 import { unitCount } from "@/utils/variant-words"
 
@@ -19,7 +22,10 @@ import { useTransferDestinations } from "../api/get-transfer-destinations"
 import { useBlockedCodes } from "../hooks/use-blocked-codes"
 import { useListReads } from "../hooks/use-list-reads"
 import { useSubmitTransfer } from "../hooks/use-submit-transfer"
-import { useTransferDraft } from "../hooks/use-transfer-draft"
+import {
+  useTransferDraft,
+  type ChangeTransferDraft,
+} from "../hooks/use-transfer-draft"
 import {
   inventoryErrorMessage,
   UNCERTAIN_TRANSFER,
@@ -34,6 +40,7 @@ import {
 } from "../utils/transfer-draft"
 import { BatchUnitRow } from "./batch-unit-row"
 import { DestinationPicker } from "./destination-picker"
+import { EarlierTransferNotice } from "./earlier-transfer-notice"
 import { NoStores } from "./no-stores"
 import { StorePicker } from "./store-picker"
 
@@ -44,8 +51,6 @@ const TRANSFER_LIMIT = {
   words: "No máximo 200 unidades por transferência.",
 }
 
-type Change = (edit: (draft: TransferDraft) => TransferDraft) => void
-
 /**
  * Fills what has one answer: the origin (kept while still in use, else the
  * current store), the only other store as destination. A draft awaiting
@@ -55,7 +60,7 @@ function useRouteDefaults(
   stores: readonly Store[],
   destinations: readonly StoreRef[],
   draft: TransferDraft,
-  change: Change,
+  change: ChangeTransferDraft,
   currentId: string | null
 ) {
   useEffect(() => {
@@ -90,19 +95,28 @@ function TransferForm(props: {
 }) {
   const user = useUser()
   const currentId = useCurrentStore().store?.id ?? null
-  const { draft, change, finish } = useTransferDraft(user.user_id, currentId)
+  const { draft, change, settle } = useTransferDraft(user.user_id, currentId)
   useRouteDefaults(props.stores, props.destinations, draft, change, currentId)
   const [scanning, setScanning] = useState(false)
   const [tried, setTried] = useState(false)
+  // Times "Transferir" couldn't go on: what stops it gets the focus.
+  const [stopped, setStopped] = useState(0)
+  const form = useFocusFirstProblem(stopped)
   const blocked = useBlockedCodes()
-  const submission = useSubmitTransfer({ draft, change, finish })
+  const submission = useSubmitTransfer({
+    draft,
+    change,
+    settle,
+    currentStoreId: currentId,
+  })
+  const stop = () => setStopped((n) => n + 1)
   const blockedCount = blocked.countIn(draft.codes)
   const problem = tried ? draftProblem(draft) : null
   const send = () => {
     setTried(true)
-    if (draftProblem(draft) !== null) return
-    if (blockedCount > 0 && !draft.uncertain) return
-    submission.submit()
+    if (draftProblem(draft) !== null) return stop()
+    if (blockedCount > 0 && !draft.uncertain) return stop()
+    submission.submit(stop)
   }
   const reads = useListReads({
     storeId: draft.fromStoreId,
@@ -111,8 +125,7 @@ function TransferForm(props: {
     limit: TRANSFER_LIMIT,
   })
   const remove = (code: string) => {
-    if (unitConflict(submission.mutation.error)?.code === code)
-      submission.mutation.reset()
+    if (unitConflict(submission.error)?.code === code) submission.reset()
     blocked.forget(code)
     change((d) => removeTransferCode(d, code))
   }
@@ -123,7 +136,7 @@ function TransferForm(props: {
       back={BACK}
       primaryAction={
         <PendingButton
-          pending={submission.mutation.isPending}
+          pending={submission.pending}
           label={
             draft.uncertain
               ? "Tentar de novo"
@@ -136,70 +149,77 @@ function TransferForm(props: {
         />
       }
     >
-      {draft.uncertain ? (
-        <SentRoute
-          draft={draft}
-          stores={props.stores}
-          destinations={props.destinations}
-        />
-      ) : (
-        <RouteFields
-          draft={draft}
-          change={change}
-          stores={props.stores}
-          destinations={props.destinations}
-          problem={problem}
-        />
-      )}
-      <section aria-labelledby="transfer-units" className="flex flex-col gap-3">
-        <h2 id="transfer-units" className="text-lg font-medium">
-          Unidades
-        </h2>
-        {reads.notice && <ErrorAlert message={reads.notice} />}
-        <SendFailure
-          error={submission.mutation.error}
-          uncertain={draft.uncertain}
-        />
-        {blockedCount > 0 &&
-          !draft.uncertain &&
-          !submission.mutation.isError && (
-            <ErrorAlert message="Tire da lista as unidades marcadas para transferir as outras." />
-          )}
-        {count === 0 ? (
-          <p className="rounded-2xl border border-dashed px-4 py-6 text-base text-muted-foreground">
-            Leia a etiqueta de cada unidade que vai. Uma etiqueta lida duas
-            vezes conta uma vez só.
-          </p>
+      <div ref={form} className="flex flex-col gap-8">
+        <EarlierTransferNotice draft={draft} change={change} />
+        {draft.uncertain ? (
+          <SentRoute
+            draft={draft}
+            stores={props.stores}
+            destinations={props.destinations}
+          />
         ) : (
-          draft.fromStoreId && (
-            <ul
-              aria-label="Unidades para transferir"
-              className="flex flex-col overflow-hidden rounded-2xl border"
+          <RouteFields
+            draft={draft}
+            change={change}
+            stores={props.stores}
+            destinations={props.destinations}
+            problem={problem}
+          />
+        )}
+        <section
+          aria-labelledby="transfer-units"
+          className="flex flex-col gap-3"
+        >
+          <h2 id="transfer-units" className="text-lg font-medium">
+            Unidades
+          </h2>
+          {reads.notice && <ErrorAlert message={reads.notice} />}
+          {!submission.pending && (
+            <SendFailure error={submission.error} uncertain={draft.uncertain} />
+          )}
+          {blockedCount > 0 && !draft.uncertain && !submission.error && (
+            <ProblemAlert message="Tire da lista as unidades marcadas para transferir as outras." />
+          )}
+          {count === 0 ? (
+            <p className="rounded-2xl border border-dashed px-4 py-6 text-base text-muted-foreground">
+              Leia a etiqueta de cada unidade que vai. Uma etiqueta lida duas
+              vezes conta uma vez só.
+            </p>
+          ) : (
+            draft.fromStoreId && (
+              <ul
+                aria-label="Unidades para transferir"
+                className="flex flex-col overflow-hidden rounded-2xl border"
+              >
+                {draft.codes.map((code) => (
+                  <BatchUnitRow
+                    key={code}
+                    code={code}
+                    storeId={draft.fromStoreId ?? ""}
+                    conflict={conflictFor(submission.error, code)}
+                    onBlock={blocked.mark}
+                    onRemove={draft.uncertain ? undefined : () => remove(code)}
+                  />
+                ))}
+              </ul>
+            )
+          )}
+          {!draft.uncertain && (
+            <Button
+              variant="outline"
+              size="lg"
+              onClick={() => setScanning(true)}
             >
-              {draft.codes.map((code) => (
-                <BatchUnitRow
-                  key={code}
-                  code={code}
-                  storeId={draft.fromStoreId ?? ""}
-                  conflict={conflictFor(submission.mutation.error, code)}
-                  onBlock={blocked.mark}
-                  onRemove={draft.uncertain ? undefined : () => remove(code)}
-                />
-              ))}
-            </ul>
-          )
-        )}
-        {!draft.uncertain && (
-          <Button variant="outline" size="lg" onClick={() => setScanning(true)}>
-            <HugeiconsIcon
-              icon={QrCodeIcon}
-              data-icon="inline-start"
-              aria-hidden
-            />
-            Ler etiquetas
-          </Button>
-        )}
-      </section>
+              <HugeiconsIcon
+                icon={QrCodeIcon}
+                data-icon="inline-start"
+                aria-hidden
+              />
+              Ler etiquetas
+            </Button>
+          )}
+        </section>
+      </div>
       <BarcodeScanner
         open={scanning}
         title="Ler etiquetas"
@@ -222,11 +242,13 @@ function conflictFor(error: unknown, code: string) {
 }
 
 function SendFailure(props: { error: unknown; uncertain: boolean }) {
-  if (props.uncertain) return <ErrorAlert message={UNCERTAIN_TRANSFER} />
-  if (!props.error) return null
+  if (props.uncertain) return <ProblemAlert message={UNCERTAIN_TRANSFER} />
+  // An earlier transfer has its own notice.
+  if (!props.error || earlierRecordId(props.error, "transfer") !== null)
+    return null
   const message = inventoryErrorMessage(props.error)
   return (
-    <ErrorAlert
+    <ProblemAlert
       message={
         unitConflict(props.error)
           ? `${message} Tire-a da lista e tente de novo.`
@@ -238,7 +260,7 @@ function SendFailure(props: { error: unknown; uncertain: boolean }) {
 
 function RouteFields(props: {
   draft: TransferDraft
-  change: Change
+  change: ChangeTransferDraft
   stores: readonly Store[]
   destinations: readonly StoreRef[]
   problem: string | null
@@ -247,7 +269,7 @@ function RouteFields(props: {
   const others = props.destinations.filter((s) => s.id !== draft.fromStoreId)
   return (
     <div className="flex flex-col gap-4">
-      {props.problem && <ErrorAlert message={props.problem} />}
+      {props.problem && <ProblemAlert message={props.problem} />}
       <StorePicker
         stores={props.stores}
         value={draft.fromStoreId}

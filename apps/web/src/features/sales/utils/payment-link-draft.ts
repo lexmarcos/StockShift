@@ -1,3 +1,4 @@
+import { mayBeRecorded } from "@/lib/sent-request"
 import type { CreatePaymentLinkRequest } from "@/types/api"
 import { companyToday } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
@@ -9,7 +10,6 @@ import { linksNotConfigured } from "./describe-payment-link-error"
 import type { SaleDraft } from "./sale-draft"
 import { rowCharge, type PaymentRow } from "./sale-money"
 import { saleRequest } from "./sale-request"
-import { mayBeRecorded } from "./sent-request"
 
 // Charging the whole sale being made by a payment link. The link takes the
 // place of the payment rows, and once asked for it may already hold the

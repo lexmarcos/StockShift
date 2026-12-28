@@ -10,6 +10,7 @@ type StorePickerProps = {
   value: string | null
   onChange: (value: string) => void
   label?: string
+  disabled?: boolean
 }
 
 /**
@@ -24,6 +25,7 @@ export function StorePicker({
   value,
   onChange,
   label = "Loja",
+  disabled,
 }: StorePickerProps) {
   const id = useId()
   const active = activeStores(stores)
@@ -46,6 +48,7 @@ export function StorePicker({
         }))}
         value={value}
         placeholder="Escolha a loja"
+        disabled={disabled}
         onValueChange={(next) => {
           if (next) onChange(next)
         }}

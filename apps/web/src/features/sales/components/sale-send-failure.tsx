@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { Link } from "react-router"
 
+import { ProblemAlert } from "@/components/feedback/problem-alert"
 import { paths } from "@/config/paths"
 import { formatBrl } from "@/utils/money"
 
@@ -15,7 +16,6 @@ import {
 import { earlierSaleId } from "../utils/earlier-sale"
 import type { SaleDraft } from "../utils/sale-draft"
 import { EarlierSaleNotice } from "./earlier-sale-notice"
-import { SaleProblem } from "./sale-problem"
 
 /** A sale with no answer: it may have been made; the retry is safe. */
 const UNCERTAIN_SALE =
@@ -76,15 +76,15 @@ export function SaleSendFailure(props: Props): ReactNode {
 }
 
 function LastSend({ draft, error, pending, link }: Props): ReactNode {
-  if (link.failure) return <SaleProblem message={link.failure} />
+  if (link.failure) return <ProblemAlert message={link.failure} />
   if (pending || link.pending || link.awaiting) return null
   if (draft.uncertain)
-    return <SaleProblem message={UNCERTAIN_SALE + chargedWords(draft)} />
+    return <ProblemAlert message={UNCERTAIN_SALE + chargedWords(draft)} />
   if (!error) return null
   const paid = paidSaleId(error)
   return (
     <>
-      <SaleProblem message={refusalWords(error, draft)} />
+      <ProblemAlert message={refusalWords(error, draft)} />
       {paid && (
         <Link
           to={paths.sales.sale.getHref(paid)}

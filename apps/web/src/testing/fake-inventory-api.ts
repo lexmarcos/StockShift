@@ -136,6 +136,12 @@ export class FakeInventoryApi {
     return this
   }
 
+  /** The API from before it compared a used key's request (`fake-used-key.ts`). */
+  ignoringOtherRequests(): this {
+    this.store.ignoresOtherRequests = true
+    return this
+  }
+
   /** An open transfer someone already sent (`codes` must be in stock at `from`). */
   withTransfer(fixture: TransferFixture): this {
     this.transfers.seed(fixture, this.today)

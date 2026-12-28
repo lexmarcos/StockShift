@@ -3,11 +3,12 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query"
-import { useEffect, useRef, type RefObject } from "react"
 import { useNavigate } from "react-router"
 
 import { paths } from "@/config/paths"
+import { useOnScreen } from "@/hooks/use-on-screen"
 import { ApiError } from "@/lib/api-client"
+import { mayBeRecorded } from "@/lib/sent-request"
 import { useShowToast, type Notice } from "@/lib/toasts"
 import type { CreateSaleRequest, Sale } from "@/types/api"
 import { formatBrl } from "@/utils/money"
@@ -23,7 +24,6 @@ import { earlierSaleId } from "../utils/earlier-sale"
 import { newSaleDraft, startSaleIn, type SaleDraft } from "../utils/sale-draft"
 import { saleRequest } from "../utils/sale-request"
 import { afterSaleFailure, askingSale, awaitsSale } from "../utils/sale-sending"
-import { mayBeRecorded } from "../utils/sent-request"
 import { refreshCharges } from "./use-charge-step"
 import type { ChangeSaleDraft, SettleSaleDraft } from "./use-sale-draft"
 
@@ -93,18 +93,6 @@ function failedElsewhere(error: unknown, retry: boolean): Notice | null {
         ? "Não deu para confirmar a venda. Abra “Nova venda” e toque em “Tentar de novo”."
         : `A venda não foi registrada. ${salesErrorMessage(error)} Ela está em “Nova venda”.`
   return { tone: "warning", title }
-}
-
-/** Whether the screen is still there when an answer comes. */
-function useOnScreen(): RefObject<boolean> {
-  const onScreen = useRef(false)
-  useEffect(() => {
-    onScreen.current = true
-    return () => {
-      onScreen.current = false
-    }
-  }, [])
-  return onScreen
 }
 
 /**

@@ -14,6 +14,7 @@ import type {
 } from "@/testing/fake-inventory-store"
 import type { InventoryCall, On } from "@/testing/fake-inventory-types"
 import { STOCK_MANAGE_MISSING } from "@/testing/fake-inventory-write-offs"
+import { keyMade, keyReused, sameFacts } from "@/testing/fake-used-key"
 import type { Transfer, TransferSummary, UserRef } from "@/types/api"
 
 // Transfers of FakeInventoryApi, in the API's check order with its exact
@@ -127,10 +128,10 @@ export class InventoryTransferRoutes {
     const note = noteOf(input.note)
     if (typeof note === "object" && note !== null)
       return problem(422, note.problem)
+    const repeated = this.replay(call, input, codes, note)
+    if (repeated) return repeated
     const stores = this.sides(call, input.from_store_id, input.to_store_id)
     if (stores instanceof Response) return stores
-    const repeated = this.replay(call, input.idempotency_key)
-    if (repeated) return repeated
     const units = this.store.takeUnits(call.me.user_id, codes, {
       storeId: input.from_store_id,
       action: "transferred",
@@ -169,15 +170,25 @@ export class InventoryTransferRoutes {
     return null
   }
 
-  private replay(call: InventoryCall, key: string): Response | null {
+  /** The key's transfer: the request that made it → 200, another → 409. */
+  private replay(
+    call: InventoryCall,
+    input: z.infer<typeof createBody>,
+    codes: readonly string[],
+    note: string | null
+  ): Response | null {
+    const key = input.idempotency_key
     const used = this.store.transfers.find((t) => t.key === key)
     if (!used) return null
-    if (this.visible(call.me.user_id, used))
-      return HttpResponse.json(this.view(used), { status: 200 })
-    return problem(
-      409,
-      `idempotency key ${key} was already used by another request`
+    if (!this.visible(call.me.user_id, used)) return keyReused(key)
+    const sent = used.lines.map((line) => line.code).toSorted()
+    const same = sameFacts(
+      [used.fromStoreId, used.toStoreId, used.note, sent],
+      [input.from_store_id, input.to_store_id, note, codes.toSorted()]
     )
+    if (!same && !this.store.ignoresOtherRequests)
+      return keyMade(key, "transfer", used.id)
+    return HttpResponse.json(this.view(used), { status: 200 })
   }
 
   private open(

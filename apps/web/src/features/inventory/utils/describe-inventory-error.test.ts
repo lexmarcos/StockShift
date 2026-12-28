@@ -150,13 +150,14 @@ describe("inventoryErrorMessage", () => {
     expect(inventoryErrorMessage(apiError(500, "boom"))).toMatch(
       /não conseguiu responder/
     )
-    expect(
-      inventoryErrorMessage(
-        apiError(
-          409,
-          "idempotency key 0193a1b2-0000-7000-8000-000000000009 was already used by another request"
-        )
+  })
+
+  it("says nothing was recorded when another request had the key", () => {
+    const used =
+      "idempotency key 0193a1b2-0000-7000-8000-000000000009 was already used by another request"
+    for (const detail of [used, `${used}, which made write-off w-1`])
+      expect(inventoryErrorMessage(apiError(409, detail))).toBe(
+        "Nada foi registrado agora: o app repetiu um envio anterior. Confira e tente de novo."
       )
-    ).toMatch(/não conseguiu responder/)
   })
 })

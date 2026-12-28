@@ -14,6 +14,7 @@ import {
 import type { InventoryStore, StoredUnit } from "@/testing/fake-inventory-store"
 import type { InventoryCall, On } from "@/testing/fake-inventory-types"
 import { STOCK_MANAGE_MISSING } from "@/testing/fake-inventory-write-offs"
+import { keyMade, keyReused, sameFacts } from "@/testing/fake-used-key"
 import type { Entry, EntryItemView, EntryKind, Movement } from "@/types/api"
 
 // Entries, units and stock views of FakeInventoryApi.
@@ -116,19 +117,13 @@ export class InventoryStockRoutes {
     const input = entryBody.parse(call.body)
     const invalid = entryProblem(input)
     if (invalid) return problem(422, invalid)
+    const replayed = this.replay(call, input)
+    if (replayed) return replayed
     const store = this.store.stores.find((s) => s.id === input.store_id)
     if (!store || !this.store.canAccess(call.me.user_id, store.id))
       return problem(404, `store ${input.store_id} not found`)
     const unknown = input.items.find((i) => !this.store.variant(i.variant_id))
     if (unknown) return problem(404, `variant ${unknown.variant_id} not found`)
-    // A used key answers with its entry, whatever this body says.
-    const repeated = this.store.entryKeys.get(input.idempotency_key)
-    if (repeated) {
-      const entry = this.store.entries.find((e) => e.id === repeated)
-      if (entry && this.store.canAccess(call.me.user_id, entry.store.id))
-        return HttpResponse.json(costSeenBy(call, entry), { status: 200 })
-      return problem(409, keyReused(input.idempotency_key))
-    }
     if (store.archived)
       return problem(
         409,
@@ -140,6 +135,23 @@ export class InventoryStockRoutes {
       `${call.today}T15:00:00Z`
     )
     return HttpResponse.json(costSeenBy(call, entry), { status: 201 })
+  }
+
+  /** The key's entry: the request that made it → 200, another → 409. */
+  private replay(
+    call: InventoryCall,
+    input: z.infer<typeof entryBody>
+  ): Response | null {
+    const key = input.idempotency_key
+    const id = this.store.entryKeys.get(key)
+    if (!id) return null
+    const entry = this.store.entries.find((e) => e.id === id)
+    if (!entry || !this.store.canAccess(call.me.user_id, entry.store.id))
+      return keyReused(key)
+    const same = sameFacts(recordedFacts(entry), askedFacts(input))
+    if (!same && !this.store.ignoresOtherRequests)
+      return keyMade(key, "entry", entry.id)
+    return HttpResponse.json(costSeenBy(call, entry), { status: 200 })
   }
 
   private record(
@@ -430,8 +442,35 @@ function itemProblem(
   return item.expires_on == null ? null : expiryProblem(item.expires_on)
 }
 
-function keyReused(key: string): string {
-  return `idempotency key ${key} was already used by another request`
+function recordedFacts(entry: Entry): unknown[] {
+  return [
+    entry.store.id,
+    entry.kind,
+    entry.note ?? null,
+    entry.items.map((item) => [
+      item.variant.id,
+      item.lot.code ?? null,
+      item.lot.expires_on ?? null,
+      item.quantity,
+      item.unit_cost_cents,
+    ]),
+  ]
+}
+
+/** `recordedFacts` of the entry this request would make. */
+function askedFacts(input: z.infer<typeof entryBody>): unknown[] {
+  return [
+    input.store_id,
+    input.kind ?? "purchase",
+    input.note?.trim() || null,
+    input.items.map((item) => [
+      item.variant_id,
+      item.lot_code?.trim() || null,
+      item.expires_on ?? null,
+      item.quantity,
+      item.unit_cost_cents,
+    ]),
+  ]
 }
 
 /** Expiry ascending, no expiry last. */

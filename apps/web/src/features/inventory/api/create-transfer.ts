@@ -1,28 +1,28 @@
 import { api } from "@/lib/api-client"
+import { OtherRecordAnswered } from "@/lib/sent-request"
 import type { CreateTransferRequest, Transfer } from "@/types/api"
 
+import { transferMadeBy } from "../utils/transfer-sending"
 import { transferSchema } from "./move-schemas"
-import {
-  useInventoryMutation,
-  type InventoryMutationConfig,
-} from "./use-inventory-mutation"
 
 /**
  * `POST /stock/transfers`: the units leave the origin (in transit) until
- * the destination receives them. The same idempotency key again answers
- * 200 with the transfer already made, never a second one.
+ * the destination receives them. The same request again answers 200 with
+ * the transfer already made, never a second one; another request with its
+ * key is a 409 (`earlierRecordId`), or `OtherRecordAnswered` from an API
+ * before that rule.
+ *
+ * @example const transfer = await createTransfer({ idempotency_key, from_store_id, to_store_id, unit_codes })
  */
-export function createTransfer(
+export async function createTransfer(
   request: CreateTransferRequest
 ): Promise<Transfer> {
-  return api.postFor("/stock/transfers", request, transferSchema)
-}
-
-/** @example useCreateTransfer().mutate({ idempotency_key, from_store_id, to_store_id, unit_codes }) */
-export function useCreateTransfer({
-  mutationConfig,
-}: {
-  mutationConfig?: InventoryMutationConfig<Transfer, CreateTransferRequest>
-} = {}) {
-  return useInventoryMutation(createTransfer, mutationConfig)
+  const transfer = await api.postFor(
+    "/stock/transfers",
+    request,
+    transferSchema
+  )
+  if (!transferMadeBy(request, transfer))
+    throw new OtherRecordAnswered("transfer", transfer.id)
+  return transfer
 }

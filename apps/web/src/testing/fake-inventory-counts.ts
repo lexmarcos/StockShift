@@ -10,6 +10,7 @@ import type {
 } from "@/testing/fake-inventory-store"
 import type { InventoryCall, On } from "@/testing/fake-inventory-types"
 import { STOCK_MANAGE_MISSING } from "@/testing/fake-inventory-write-offs"
+import { keyMade, keyReused, sameFacts } from "@/testing/fake-used-key"
 import type {
   Count,
   CountProgress,
@@ -105,6 +106,8 @@ export class InventoryCountRoutes {
     const note = noteOf(input.note)
     if (typeof note === "object" && note !== null)
       return problem(422, note.problem)
+    const replayed = this.replay(call, input, note)
+    if (replayed) return replayed
     const store = this.store.stores.find((s) => s.id === input.store_id)
     if (!store || !this.store.canAccess(call.me.user_id, store.id))
       return problem(404, `store ${input.store_id} not found`)
@@ -113,7 +116,7 @@ export class InventoryCountRoutes {
         409,
         `store ${store.id} is archived; unarchive it before adding stock`
       )
-    const blocked = this.blocked(call, input.idempotency_key, store)
+    const blocked = this.blocked(input.idempotency_key, store)
     if (blocked) return blocked
     const count = this.newCount({
       id: this.store.nextId("count"),
@@ -128,15 +131,26 @@ export class InventoryCountRoutes {
     return HttpResponse.json(this.view(count), { status: 201 })
   }
 
-  /** The key's count (200), the store's open count (409 naming it), or nothing in the way. */
-  private blocked(
+  /** The key's count, when the caller sees it: the request that made it → 200, another → 409. */
+  private replay(
     call: InventoryCall,
+    input: z.infer<typeof createBody>,
+    note: string | null
+  ): Response | null {
+    const key = input.idempotency_key
+    const used = this.store.counts.find((c) => c.key === key)
+    if (!used || !this.visible(call.me.user_id, used)) return null
+    const same = sameFacts([used.storeId, used.note], [input.store_id, note])
+    if (!same && !this.store.ignoresOtherRequests)
+      return keyMade(key, "count", used.id)
+    return HttpResponse.json(this.view(used), { status: 200 })
+  }
+
+  /** The store's open count (409 naming it), a key she can't see, or nothing in the way. */
+  private blocked(
     key: string,
     store: { id: string; name: string }
   ): Response | null {
-    const used = this.store.counts.find((c) => c.key === key)
-    if (used && this.visible(call.me.user_id, used))
-      return HttpResponse.json(this.view(used), { status: 200 })
     const open = this.store.counts.find(
       (c) => c.storeId === store.id && c.status === "open"
     )
@@ -145,12 +159,7 @@ export class InventoryCountRoutes {
         409,
         `store ${store.name} already has an open count ${open.id}; close it first`
       )
-    if (used)
-      return problem(
-        409,
-        `idempotency key ${key} was already used by another request`
-      )
-    return null
+    return this.store.counts.some((c) => c.key === key) ? keyReused(key) : null
   }
 
   // --- read

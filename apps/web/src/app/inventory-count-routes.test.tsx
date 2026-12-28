@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { beforeAll, describe, expect, it } from "vitest"
 
+import { pickOption } from "@/testing/catalog-fixtures"
 import { findToast } from "@/testing/find-toast"
 import {
   inventorySession,
@@ -78,6 +79,24 @@ describe("Contar estoque", () => {
     await waitFor(() =>
       expect(app.router.state.location.pathname).toBe("/estoque/contagens/c-9")
     )
+  })
+
+  it("doesn't answer for one store with the count another's lost answer made", async () => {
+    const { session } = stocked()
+    session.inventory.failWith("createCount", "lost-response")
+    const app = openInventory("/estoque/contagens", "desktop", session)
+    await app.user.click(
+      await screen.findByRole("button", { name: "Contar estoque" })
+    )
+    await screen.findByRole("alert")
+    await pickOption(app.user, "desktop", "Loja atual", "Janduís")
+    await app.user.click(
+      await screen.findByRole("button", { name: "Contar estoque" })
+    )
+
+    expect(await findToast("Contagem aberta: Janduís")).toBeVisible()
+    const [natal, janduis] = sentKeys(session.inventory, "createCount")
+    expect(janduis).not.toBe(natal)
   })
 })
 

@@ -13,6 +13,7 @@ import {
 import { dateFormProblem, dateRangeProblem } from "@/testing/fake-sales-dates"
 import {
   lateDays,
+  paymentFacts,
   planOf,
   RECEIVED_METHODS,
   receiveBody,
@@ -21,6 +22,7 @@ import { lateFigures, latePage, type OwedDebt } from "@/testing/fake-sales-late"
 import { SalesOldDebtBook } from "@/testing/fake-sales-old-debts"
 import { cardInstallmentsProblem } from "@/testing/fake-sales-rules"
 import type { StoredSale } from "@/testing/fake-sales-views"
+import { keyMade, keyReused, sameFacts } from "@/testing/fake-used-key"
 import type {
   CustomerAccount,
   FiadoSummary,
@@ -354,7 +356,16 @@ export class SalesFiadoBook {
     const notADay = dateFormProblem("received_on", input.received_on)
     if (notADay) return problem(422, notADay)
     const id = call.params.id ?? ""
-    const replayed = this.replay(call, input.idempotency_key, id)
+    const receipt = {
+      key: input.idempotency_key,
+      customerId: id,
+      storeId: input.store_id,
+      method,
+      amount: input.amount_cents,
+      cardInstallments: input.card_installments ?? null,
+      note,
+    }
+    const replayed = this.replay(call, receipt, input.received_on ?? null)
     if (replayed) return replayed
     const receivedOn = input.received_on ?? call.today
     const wrongDay = dateRangeProblem("received_on", receivedOn, call.today)
@@ -365,31 +376,37 @@ export class SalesFiadoBook {
       return problem(404, `store ${input.store_id} not found`)
     if (this.payments.some((p) => p.key === input.idempotency_key))
       return keyReused(input.idempotency_key)
-    const receipt: Receipt = {
-      key: input.idempotency_key,
-      customerId: id,
-      storeId: input.store_id,
-      method,
-      amount: input.amount_cents,
-      cardInstallments: input.card_installments ?? null,
-      receivedOn,
-      note,
-    }
     const by = { id: call.me.user_id, display_name: call.me.display_name }
-    const settled = this.settle(receipt, by, call.today, (storeId) =>
-      this.store.canAccess(call.me.user_id, storeId)
+    const settled = this.settle(
+      { ...receipt, receivedOn },
+      by,
+      call.today,
+      (storeId) => this.store.canAccess(call.me.user_id, storeId)
     )
     if (settled instanceof Response) return settled
     const view = this.paymentView(settled, call.me.user_id)
     return HttpResponse.json(view, { status: 201 })
   }
 
-  /** The key's payment, when the caller sees it: this customer's → 200, another's → 409. */
-  private replay(call: SalesCall, key: string, customerId: string) {
-    const used = this.payments.find((p) => p.key === key)
+  /**
+   * The key's payment, when the caller sees it: the request that made it →
+   * 200, another → 409. Its day may be said now and not then.
+   */
+  private replay(
+    call: SalesCall,
+    asked: Omit<Receipt, "receivedOn">,
+    askedDay: string | null
+  ): Response | null {
+    const used = this.payments.find((p) => p.key === asked.key)
     if (!used || !this.store.canAccess(call.me.user_id, used.storeId))
       return null
-    if (used.customerId !== customerId) return keyReused(key)
+    const same = sameFacts(
+      [...paymentFacts(used), used.receivedOn],
+      [...paymentFacts(asked), askedDay ?? used.receivedAt.slice(0, 10)]
+    )
+    const ignored =
+      this.store.ignoresOtherRequests && used.customerId === asked.customerId
+    if (!same && !ignored) return keyMade(asked.key, "payment", used.id)
     return HttpResponse.json(this.paymentView(used, call.me.user_id), {
       status: 200,
     })
@@ -478,11 +495,4 @@ export class SalesFiadoBook {
     ]
     return debts.filter((debt) => debt.owed > 0 && reaches(debt.storeId))
   }
-}
-
-function keyReused(key: string): Response {
-  return problem(
-    409,
-    `idempotency key ${key} was already used by another request`
-  )
 }

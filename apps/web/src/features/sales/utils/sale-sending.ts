@@ -1,3 +1,4 @@
+import { mayBeRecorded } from "@/lib/sent-request"
 import type { Sale } from "@/types/api"
 import { companyToday } from "@/utils/expiry"
 import { randomUuid } from "@/utils/random-uuid"
@@ -5,7 +6,6 @@ import { randomUuid } from "@/utils/random-uuid"
 import { earlierSaleId } from "./earlier-sale"
 import { newSaleDraft, type SaleDraft } from "./sale-draft"
 import { rowCharge } from "./sale-money"
-import { mayBeRecorded } from "./sent-request"
 
 // "Finalizar venda" on the draft. The draft is locked on the device BEFORE
 // the request goes out: a reload, a closed screen or another tab finds it

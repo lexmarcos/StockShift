@@ -92,7 +92,19 @@ export type Person = { id: string; display_name: string; email: string }
 /** A catalog variant as the inventory sees it: its ref and default price. */
 export type CatalogVariant = { ref: VariantRef; defaultPriceCents: number }
 
+/** A recorded write-off, as its key's replays need it. */
+export type StoredWriteOff = {
+  id: string
+  key: string
+  storeId: string
+  reason: string
+  note: string | null
+  codes: string[]
+}
+
 export class InventoryStore {
+  /** The API from before it compared a used key's request (`fake-used-key.ts`). */
+  ignoresOtherRequests = false
   readonly stores: StoredStore[] = []
   readonly owners = new Set<string>()
   readonly people = new Map<string, Person>()
@@ -100,7 +112,7 @@ export class InventoryStore {
   readonly units: StoredUnit[] = []
   readonly entries: Entry[] = []
   readonly entryKeys = new Map<string, string>()
-  readonly writeOffKeys = new Map<string, unknown>()
+  readonly writeOffs: StoredWriteOff[] = []
   readonly transfers: StoredTransfer[] = []
   readonly counts: StoredCount[] = []
   /** `${storeId}:${variantId}` → override in cents. */

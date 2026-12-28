@@ -1,24 +1,33 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 
+import { useOnScreen } from "@/hooks/use-on-screen"
+import {
+  useSavedDraft,
+  type ChangeDraft,
+  type SettleDraft,
+} from "@/hooks/use-saved-draft"
 import { deviceStorage, type KeyValueStorage } from "@/lib/device-storage"
 
 import {
-  clearTransferDraft,
   loadTransferDraft,
-  newTransferDraft,
+  savedTransferDraft,
   saveTransferDraft,
   startTransferFrom,
   type TransferDraft,
 } from "../utils/transfer-draft"
 
+export type ChangeTransferDraft = ChangeDraft<TransferDraft>
+export type SettleTransferDraft = SettleDraft<TransferDraft>
+
 /**
- * The transfer being prepared, saved on the device after every change (see
- * `utils/transfer-draft.ts`). `finish` drops it once the API made the
- * transfer, so the next one starts clean with a new idempotency key.
+ * The transfer being prepared, saved on the device with each change (see
+ * `utils/transfer-draft.ts`, `hooks/use-saved-draft.ts`); its answer
+ * settles it (`useSubmitTransfer`). What was sent stays as it was sent: no
+ * change reaches a draft awaiting an answer, nor one she left.
  *
  * A draft with nothing read opens on `currentStoreId` (`startTransferFrom`).
  *
- * @example const { draft, change, finish } = useTransferDraft(user.user_id, store.id)
+ * @example const { draft, change, settle } = useTransferDraft(user.user_id, store.id)
  */
 export function useTransferDraft(
   userId: string,
@@ -26,19 +35,25 @@ export function useTransferDraft(
   storage: KeyValueStorage = deviceStorage()
 ) {
   const [store] = useState(() => storage)
-  const [draft, setDraft] = useState(() =>
-    startTransferFrom(loadTransferDraft(store, userId), currentStoreId)
+  const shelf = useMemo(
+    () => ({
+      read: () => savedTransferDraft(store, userId),
+      load: () => loadTransferDraft(store, userId),
+      write: (draft: TransferDraft) => saveTransferDraft(store, userId, draft),
+    }),
+    [store, userId]
   )
-  useEffect(() => {
-    saveTransferDraft(store, userId, draft)
-  }, [store, userId, draft])
-  const change = useCallback(
-    (edit: (current: TransferDraft) => TransferDraft) => setDraft(edit),
-    []
+  const saved = useSavedDraft(shelf, (started) =>
+    startTransferFrom(started, currentStoreId)
   )
-  const finish = useCallback(() => {
-    clearTransferDraft(store, userId)
-    setDraft(newTransferDraft())
-  }, [store, userId])
-  return { draft, change, finish }
+  const onScreen = useOnScreen()
+  const { change: write } = saved
+  const change: ChangeTransferDraft = useCallback(
+    (edit) => {
+      if (!onScreen.current) return
+      write((draft) => (draft.uncertain ? draft : edit(draft)))
+    },
+    [write, onScreen]
+  )
+  return { draft: saved.draft, change, settle: saved.settle }
 }

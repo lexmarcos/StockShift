@@ -1,4 +1,4 @@
-import { ApiError } from "@/lib/api-client"
+import { earlierRecordId } from "@/lib/sent-request"
 import type {
   CreateSaleRequest,
   MoneyRowRequest,
@@ -11,17 +11,6 @@ import type {
 // API refuses it (409) naming that sale; an API from before that rule
 // answers with the other sale, as if it were this one.
 
-/** The API answered `POST /sales` with a sale this request didn't make. */
-export class OtherSaleAnswered extends Error {
-  readonly saleId: string
-
-  constructor(saleId: string) {
-    super(`POST /sales answered sale ${saleId}, made by another request`)
-    this.name = "OtherSaleAnswered"
-    this.saleId = saleId
-  }
-}
-
 /**
  * The sale the key had already made, when the API refused the request for
  * it (or answered with it), or null for another error. Then nothing of this
@@ -30,13 +19,7 @@ export class OtherSaleAnswered extends Error {
  * @example earlierSaleId(new ApiError(409, "idempotency key k was already used by another request, which made sale s-1", null)) // "s-1"
  */
 export function earlierSaleId(error: unknown): string | null {
-  if (error instanceof OtherSaleAnswered) return error.saleId
-  if (!(error instanceof ApiError) || error.status !== 409) return null
-  return (
-    /^idempotency key \S+ was already used by another request, which made sale (\S+)$/.exec(
-      error.detail
-    )?.[1] ?? null
-  )
+  return earlierRecordId(error, "sale")
 }
 
 /**

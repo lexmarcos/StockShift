@@ -1,5 +1,6 @@
 import { ApiError } from "@/lib/api-client"
 import { apiErrorMessage } from "@/lib/api-error-message"
+import { keyUsed } from "@/lib/sent-request"
 import { reservedUntil, reservedWords } from "@/utils/reserved-unit"
 
 // pt-BR for the inventory API's failures, picked by the English detail.
@@ -132,6 +133,10 @@ export function unitConflictWords(
 const NOT_FOUND =
   "Não encontrado. Pode ter sido removido, ou é de uma loja que você não acessa."
 
+/** The next send gets a new key, so trying again is all it takes. */
+const KEY_ALREADY_USED =
+  "Nada foi registrado agora: o app repetiu um envio anterior. Confira e tente de novo."
+
 /**
  * A pt-BR sentence for a failed inventory read or write. 404 never says
  * whether the thing exists in a store she can't see (the API answers 404
@@ -140,6 +145,7 @@ const NOT_FOUND =
  * @example inventoryErrorMessage(new ApiError(404, "store 0190… not found", null)) // "Não encontrado. …"
  */
 export function inventoryErrorMessage(error: unknown): string {
+  if (keyUsed(error)) return KEY_ALREADY_USED
   if (!(error instanceof ApiError)) return apiErrorMessage(error)
   const conflict = unitConflict(error)
   if (conflict)

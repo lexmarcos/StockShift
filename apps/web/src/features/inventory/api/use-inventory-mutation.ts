@@ -23,11 +23,13 @@ export function invalidateInventory(
 
 export type InventoryMutationConfig<TData, TVariables> = {
   onSuccess?: (data: TData, variables: TVariables) => void
+  onError?: (error: unknown, variables: TVariables) => void
 }
 
 /**
  * An inventory write: refetches stores and stock (after a failure too: a
- * 404 or 409 means what's on screen is stale), then calls `onSuccess`.
+ * 404 or 409 means what's on screen is stale), then calls `onSuccess` or
+ * `onError`, also when the screen that sent it is gone.
  *
  * @example useInventoryMutation(createStore, mutationConfig)
  */
@@ -42,6 +44,9 @@ export function useInventoryMutation<TData, TVariables>(
       await invalidateInventory(queryClient)
       mutationConfig?.onSuccess?.(data, variables)
     },
-    onError: () => invalidateInventory(queryClient),
+    onError: async (error, variables) => {
+      await invalidateInventory(queryClient)
+      mutationConfig?.onError?.(error, variables)
+    },
   })
 }

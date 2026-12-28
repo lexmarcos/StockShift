@@ -16,6 +16,7 @@ import {
   oldDebtProblem,
   type FakeOldDebtBody,
 } from "@/testing/fake-sales-old-debt-rules"
+import { keyMade, keyReused, sameFacts } from "@/testing/fake-used-key"
 import type {
   InstallmentState,
   OldDebtAllocationView,
@@ -237,19 +238,7 @@ export class SalesOldDebtBook {
     const debt: StoredOldDebt = {
       id: this.store.nextId("old-debt"),
       key: body.idempotency_key,
-      customerId: who.customerId,
-      storeId: body.store_id,
-      opening: body.opening_cents,
-      amount: body.amount_cents,
-      asOf: body.as_of,
-      dueOn: body.due_on ?? null,
-      note: body.note?.trim() || null,
-      lines: body.lines.map((line) => ({
-        kind: line.kind === "payment" ? "payment" : "purchase",
-        amount_cents: line.amount_cents,
-        happened_on: line.happened_on ?? null,
-        description: line.description?.trim() || null,
-      })),
+      ...askedCard(body, who.customerId),
       recordedAt: `${who.today}T15:00:00Z`,
       by: who.by,
       voided: null,
@@ -267,7 +256,7 @@ export class SalesOldDebtBook {
     const wrong = oldDebtProblem(body)
     if (wrong) return problem(422, wrong)
     const customerId = call.params.id ?? ""
-    const replayed = this.replay(call, body.idempotency_key, customerId)
+    const replayed = this.replay(call, body, customerId)
     if (replayed) return replayed
     const wrongDay = oldDebtDayProblem(body, call.today)
     if (wrongDay) return problem(422, wrongDay)
@@ -278,12 +267,23 @@ export class SalesOldDebtBook {
     return HttpResponse.json(this.view(debt, call.today), { status: 201 })
   }
 
-  /** The key's debt, when the caller sees it: this customer's → 200, another's → 409. */
-  private replay(call: SalesCall, key: string, customerId: string) {
+  /** The key's debt, when the caller sees it: the request that made it → 200, another → 409. */
+  private replay(
+    call: SalesCall,
+    body: FakeOldDebtBody,
+    customerId: string
+  ): Response | null {
+    const key = body.idempotency_key
     const used = this.debts.find((debt) => debt.key === key)
     if (!used || !this.store.canAccess(call.me.user_id, used.storeId))
       return null
-    if (used.customerId !== customerId) return keyReused(key)
+    const same = sameFacts(
+      cardFacts(used),
+      cardFacts(askedCard(body, customerId))
+    )
+    const ignored =
+      this.store.ignoresOtherRequests && used.customerId === customerId
+    if (!same && !ignored) return keyMade(key, "old debt", used.id)
     return HttpResponse.json(this.view(used, call.today), { status: 200 })
   }
 
@@ -347,9 +347,51 @@ export class SalesOldDebtBook {
   }
 }
 
-function keyReused(key: string): Response {
-  return problem(
-    409,
-    `idempotency key ${key} was already used by another request`
-  )
+type StoredCard = Pick<
+  StoredOldDebt,
+  | "customerId"
+  | "storeId"
+  | "opening"
+  | "amount"
+  | "asOf"
+  | "dueOn"
+  | "note"
+  | "lines"
+>
+
+/** The card a request asks to record, as it is stored. */
+function askedCard(body: FakeOldDebtBody, customerId: string): StoredCard {
+  return {
+    customerId,
+    storeId: body.store_id,
+    opening: body.opening_cents,
+    amount: body.amount_cents,
+    asOf: body.as_of,
+    dueOn: body.due_on ?? null,
+    note: body.note?.trim() || null,
+    lines: body.lines.map((line) => ({
+      kind: line.kind === "payment" ? "payment" : "purchase",
+      amount_cents: line.amount_cents,
+      happened_on: line.happened_on ?? null,
+      description: line.description?.trim() || null,
+    })),
+  }
+}
+
+function cardFacts(card: StoredCard): unknown[] {
+  return [
+    card.customerId,
+    card.storeId,
+    card.opening,
+    card.amount,
+    card.asOf,
+    card.dueOn,
+    card.note,
+    card.lines.map((line) => [
+      line.kind,
+      line.amount_cents,
+      line.happened_on ?? null,
+      line.description ?? null,
+    ]),
+  ]
 }

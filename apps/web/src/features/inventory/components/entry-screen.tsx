@@ -31,8 +31,10 @@ import {
   opensScannerOnOpen,
   type EntryScanOnOpen,
 } from "../utils/entry-scan-state"
+import { repeatedUnits } from "../utils/entry-sending"
 import { lastCost } from "../utils/last-costs"
 import { DiscardEntryOverlay } from "./discard-entry-overlay"
+import { EarlierEntryNotice } from "./earlier-entry-notice"
 import { EntryItems } from "./entry-items"
 import { EntryReview } from "./entry-review"
 import { EntryScanner } from "./entry-scanner"
@@ -45,7 +47,8 @@ const BACK = { to: paths.stock.home.getHref(), label: "Estoque" }
 
 /**
  * The draft's store while it's on screen: kept if still in use (a store
- * archived meanwhile isn't), else the current store; null = she picks.
+ * archived meanwhile isn't), else the current store; null = she picks. One
+ * awaiting "Tentar de novo" keeps the store it was sent to.
  */
 function useDefaultStore(
   stores: readonly Store[],
@@ -54,10 +57,11 @@ function useDefaultStore(
   currentId: string | null
 ) {
   useEffect(() => {
+    if (draft.uncertain) return
     if (stores.some((store) => store.id === draft.storeId)) return
     if (currentId !== draft.storeId)
       change((d) => ({ ...d, storeId: currentId }))
-  }, [stores, draft.storeId, change, currentId])
+  }, [stores, draft.storeId, draft.uncertain, change, currentId])
 }
 
 /** Bottom-pinned while editing: "Escanear" next to "Revisar entrada". */
@@ -111,21 +115,24 @@ export function EntryScreen({
   const user = useUser()
   const { store: current, stores } = useCurrentStore()
   const currentId = current?.id ?? null
-  const { draft, change, finish, storage } = useEntryDraft(
+  const { draft, change, settle, discard, storage } = useEntryDraft(
     user.user_id,
     currentId
   )
   const [reviewing, setReviewing] = useState(draft.uncertain)
   const [attempt, setAttempt] = useState(0)
+  // Times "Registrar entrada" couldn't go on.
+  const [stopped, setStopped] = useState(0)
   const [scanning, setScanning] = useState(() =>
     opensScannerOnOpen(scanOnOpen, draft)
   )
   const { task, key, start, overlay } = useOverlayTask<EntryTask>()
-  // After a "Revisar" with problems, the first field to fix gets the focus.
-  const form = useFocusFirstProblem(attempt)
+  // After a "Revisar" with problems, or a send that failed, the first one
+  // gets the focus.
+  const form = useFocusFirstProblem(attempt + stopped)
   const today = companyToday()
   useDefaultStore(stores, draft, change, currentId)
-  const showReview = reviewing || draft.uncertain
+  const showReview = draft.uncertain || (reviewing && draft.items.length > 0)
   const prefillCost = useServerCostPrefill(change, !showReview)
   // Born with this phone's last cost for the variant; the company's last
   // recorded one (any phone, any store) replaces it when the API answers.
@@ -141,10 +148,15 @@ export function EntryScreen({
   const submission = useSubmitEntry({
     draft,
     change,
-    finish: () => finish({ keepMissedCodes: true }),
+    settle,
     storage,
     userId: user.user_id,
+    currentStoreId: currentId,
   })
+  const stop = () => setStopped((n) => n + 1)
+  // What an earlier entry already has is hers to say, before anything goes.
+  const register = () =>
+    repeatedUnits(draft).length > 0 ? stop() : submission.submit(stop)
   if (current === null)
     return (
       <Page title="Dar entrada" back={BACK}>
@@ -154,7 +166,9 @@ export function EntryScreen({
   const store = stores.find((s) => s.id === draft.storeId)
   const review = () => {
     setAttempt((n) => n + 1)
-    if (draftIsReady(draft)) setReviewing(true)
+    if (!draftIsReady(draft)) return
+    submission.reset()
+    setReviewing(true)
   }
   const checked = attempt > 0
   return (
@@ -167,7 +181,7 @@ export function EntryScreen({
             pending={submission.pending}
             label={draft.uncertain ? "Tentar de novo" : "Registrar entrada"}
             pendingLabel="Registrando entrada"
-            onClick={submission.submit}
+            onClick={register}
           />
         ) : (
           <EditActions
@@ -178,54 +192,65 @@ export function EntryScreen({
         )
       }
     >
-      {showReview && store ? (
-        <EntryReview
+      <div ref={form} className="flex flex-col gap-8">
+        <EarlierEntryNotice
           draft={draft}
-          storeName={store.name}
-          today={today}
-          error={submission.error}
-          onEdit={() => setReviewing(false)}
+          change={change}
+          isProblem={showReview}
         />
-      ) : (
-        <div ref={form} className="flex flex-col gap-8">
-          {checked && !draftIsReady(draft) && (
-            <ErrorAlert
-              message={
-                draft.storeId === null
-                  ? "Escolha a loja que recebeu a entrada."
-                  : "Confira os campos marcados em vermelho."
-              }
-            />
-          )}
-          <div className="flex flex-col gap-4">
-            <StorePicker
-              stores={stores}
-              value={draft.storeId}
-              label="Loja que recebeu"
-              onChange={(storeId) => change((d) => ({ ...d, storeId }))}
-            />
-            <CheckField
-              label="Estoque que eu já tinha"
-              description="Não conta como compra do mês."
-              checked={draft.kind === "opening"}
-              onCheckedChange={(owned) =>
-                change((d) => ({ ...d, kind: owned ? "opening" : "purchase" }))
-              }
-            />
-          </div>
-          <EntryItems
+        {showReview ? (
+          <EntryReview
             draft={draft}
-            change={change}
-            checked={checked}
+            storeName={store?.name ?? "não está mais na sua lista"}
             today={today}
-            catalog={catalog}
-            retrying={scans.retrying}
-            onRetry={scans.retry}
-            onSearch={() => start("search")}
-            onDiscard={() => start("discard")}
+            pending={submission.pending}
+            error={submission.error}
+            onEdit={() => setReviewing(false)}
           />
-        </div>
-      )}
+        ) : (
+          <>
+            {checked && !draftIsReady(draft) && (
+              <ErrorAlert
+                message={
+                  draft.storeId === null
+                    ? "Escolha a loja que recebeu a entrada."
+                    : "Confira os campos marcados em vermelho."
+                }
+              />
+            )}
+            <div className="flex flex-col gap-4">
+              <StorePicker
+                stores={stores}
+                value={draft.storeId}
+                label="Loja que recebeu"
+                onChange={(storeId) => change((d) => ({ ...d, storeId }))}
+              />
+              <CheckField
+                label="Estoque que eu já tinha"
+                description="Não conta como compra do mês."
+                checked={draft.kind === "opening"}
+                onCheckedChange={(owned) =>
+                  change((d) => ({
+                    ...d,
+                    kind: owned ? "opening" : "purchase",
+                  }))
+                }
+              />
+            </div>
+            <EntryItems
+              draft={draft}
+              change={change}
+              checked={checked}
+              today={today}
+              catalog={catalog}
+              retrying={scans.retrying}
+              onRetry={scans.retry}
+              onSearch={() => start("search")}
+              onDiscard={() => start("discard")}
+            />
+          </>
+        )}
+      </div>
       <EntryScanner
         open={scanning}
         draft={draft}
@@ -252,7 +277,7 @@ export function EntryScreen({
           {...overlay}
           units={draftUnitCount(draft)}
           onDiscard={() => {
-            finish({ keepMissedCodes: false })
+            discard()
             setAttempt(0)
           }}
         />

@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from "react"
 
 import { ErrorAlert } from "@/components/feedback/error-alert"
+import { ProblemAlert } from "@/components/feedback/problem-alert"
 import { Page } from "@/components/layouts/page"
 import { BarcodeScanner } from "@/components/scanner/barcode-scanner"
 import { ScanTally } from "@/components/scanner/scan-tally"
@@ -35,7 +36,6 @@ import { SaleCustomer, useCustomerPicker } from "./sale-customer"
 import { SaleLines } from "./sale-lines"
 import { SaleNoStore } from "./sale-no-store"
 import { SalePayment } from "./sale-payment"
-import { SaleProblem } from "./sale-problem"
 import { SaleSendFailure } from "./sale-send-failure"
 
 const BACK = { to: paths.sales.list.getHref(), label: "Vendas" }
@@ -130,7 +130,7 @@ function ItemsSection(props: {
         Itens{count > 0 && ` (${count})`}
       </h2>
       {props.sendFailure}
-      {props.problem && <SaleProblem message={props.problem} />}
+      {props.problem && <ProblemAlert message={props.problem} />}
       {props.notice && <ErrorAlert message={props.notice} />}
       <RefusedReads reads={props.refused} />
       <SaleLines
