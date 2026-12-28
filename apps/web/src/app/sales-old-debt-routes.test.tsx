@@ -8,6 +8,7 @@ import { dayFromToday } from "@/testing/inventory-fixtures"
 import { cardData, cardFile } from "@/testing/old-debt-fixtures"
 import type { Device } from "@/testing/render-app"
 import {
+  choosePayment,
   openSales,
   preloadSalesRoutes,
   salesSession,
@@ -146,6 +147,7 @@ describe.each(DEVICES)("Dívida antiga (%s)", (device) => {
     const amount = within(overlay).getByLabelText("Valor recebido")
     await app.user.clear(amount)
     await app.user.type(amount, "50")
+    await choosePayment(app.user, "Pix", overlay)
     await app.user.click(
       within(overlay).getByRole("button", { name: "Receber pagamento" })
     )

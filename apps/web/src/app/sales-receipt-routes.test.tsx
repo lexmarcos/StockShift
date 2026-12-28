@@ -1,13 +1,14 @@
 import { screen, within } from "@testing-library/react"
 import { beforeAll, describe, expect, it } from "vitest"
 
-import { pickOption, shownBrl } from "@/testing/catalog-fixtures"
+import { shownBrl } from "@/testing/catalog-fixtures"
 import { FakePdfDelivery } from "@/testing/fake-pdf-delivery"
 import { addMonths } from "@/testing/fake-sales-fiado-rules"
 import { FakeWindowOpener } from "@/testing/fake-window-opener"
 import { dayFromToday } from "@/testing/inventory-fixtures"
 import type { Device } from "@/testing/render-app"
 import {
+  choosePayment,
   openSales,
   preloadReceiptChunks,
   preloadSalesRoutes,
@@ -264,13 +265,7 @@ describe.each(DEVICES)("Recibo de pagamento do fiado (%s)", (device) => {
     const field = within(overlay).getByLabelText("Valor recebido")
     await app.user.clear(field)
     await app.user.type(field, "70")
-    await pickOption(
-      app.user,
-      device,
-      "Forma de pagamento",
-      "Dinheiro",
-      overlay
-    )
+    await choosePayment(app.user, "Dinheiro", overlay)
     await app.user.click(
       within(overlay).getByRole("button", { name: "Receber pagamento" })
     )

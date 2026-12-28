@@ -1,6 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query"
-import type { ReactNode } from "react"
-import { Link } from "react-router"
+import { useEffect, useEffectEvent, type ReactNode } from "react"
+import { Link, useLocation, useNavigate } from "react-router"
 
 import { ListFailure, ListSkeleton } from "@/components/feedback/list-states"
 import { Button } from "@/components/ui/button"
@@ -23,6 +23,7 @@ import { salesErrorMessage } from "../utils/describe-sales-error"
 import { installmentName } from "../utils/installment-words"
 import { isOwing } from "../utils/old-debt-words"
 import { cardWords } from "../utils/payment-methods"
+import { receiptAsked } from "../utils/waiting-payment"
 import { InstallmentItem } from "./installment-item"
 import { OldDebtItem } from "./old-debt-item"
 import { PaymentReceiptOverlay } from "./receipt-payment-overlay"
@@ -172,8 +173,30 @@ function SaleLink({ line }: { line: AccountInstallment }) {
   )
 }
 
+/**
+ * Opens the receipt a toast's "Ver recibo" asked for (`openReceiptState`),
+ * once the account lists that payment; asked once, it leaves the router
+ * state, so a reload doesn't open it again.
+ */
+function useAskedReceipt(
+  payments: readonly ReceivedPayment[],
+  open: (payment: ReceivedPayment) => void
+) {
+  const { pathname, ...location } = useLocation()
+  const navigate = useNavigate()
+  const asked = receiptAsked(location.state)
+  const payment = payments.find(({ id }) => id === asked)
+  const openNow = useEffectEvent(open)
+  useEffect(() => {
+    if (!payment) return
+    openNow(payment)
+    void navigate(pathname, { replace: true, state: null })
+  }, [payment, navigate, pathname])
+}
+
 function Payments({ account }: { account: CustomerAccount }) {
   const { task, key, start, overlay } = useOverlayTask<ReceivedPayment>()
+  useAskedReceipt(account.payments, start)
   if (account.payments.length === 0) return null
   return (
     <div className="flex flex-col gap-2">

@@ -2,13 +2,14 @@ import { screen, waitFor, within } from "@testing-library/react"
 import { beforeAll, describe, expect, it } from "vitest"
 import { z } from "zod"
 
-import { pickOption, shownBrl } from "@/testing/catalog-fixtures"
+import { shownBrl } from "@/testing/catalog-fixtures"
 import { addDays } from "@/testing/fake-inventory-rules"
 import { addMonths, lateDays } from "@/testing/fake-sales-fiado-rules"
 import { findToast } from "@/testing/find-toast"
 import { dayFromToday } from "@/testing/inventory-fixtures"
 import type { Device } from "@/testing/render-app"
 import {
+  choosePayment,
   openSales,
   preloadSalesRoutes,
   salesSession,
@@ -131,13 +132,7 @@ describe.each(DEVICES)("Fiado do cliente (%s)", (device) => {
       "69,90"
     )
     await typeAmount(app, overlay, "50")
-    await pickOption(
-      app.user,
-      device,
-      "Forma de pagamento",
-      "Dinheiro",
-      overlay
-    )
+    await choosePayment(app.user, "Dinheiro", overlay)
     await app.user.click(
       within(overlay).getByRole("button", { name: "Receber pagamento" })
     )
@@ -182,6 +177,7 @@ describe.each(DEVICES)("Fiado do cliente (%s)", (device) => {
     const app = openSales("/vendas/clientes/c-maria", device, session)
     const overlay = await openReceive(app)
 
+    await choosePayment(app.user, "Pix", overlay)
     await typeAmount(app, overlay, "200")
     await app.user.click(
       within(overlay).getByRole("button", { name: "Receber pagamento" })
@@ -230,6 +226,7 @@ describe.each(DEVICES)("Fiado do cliente (%s)", (device) => {
     session.sales.failWith("receivePayment", "lost-response")
     const app = openSales("/vendas/clientes/c-maria", device, session)
     const overlay = await openReceive(app)
+    await choosePayment(app.user, "Pix", overlay)
     await app.user.click(
       within(overlay).getByRole("button", { name: "Receber pagamento" })
     )
@@ -295,6 +292,7 @@ describe.each(DEVICES)("Fiado do cliente (%s)", (device) => {
       )
     ).toHaveLength(1)
     const overlay = await openReceive(app)
+    await choosePayment(app.user, "Pix", overlay)
     await app.user.click(
       within(overlay).getByRole("button", { name: "Receber pagamento" })
     )

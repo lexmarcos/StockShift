@@ -27,7 +27,7 @@ export function useSending<Sent, Answer>(options: {
   onAnswer: (answer: Answer, sent: Sent, onScreen: boolean) => void
   onFailure: (error: unknown, sent: Sent, onScreen: boolean) => void
   /** The answer changed what other screens show. */
-  onSettled: () => void
+  onSettled?: () => void
 }) {
   const { mutationKey, deliver } = options
   const queryClient = useQueryClient()
@@ -40,7 +40,7 @@ export function useSending<Sent, Answer>(options: {
     onSuccess: (answer, sent) =>
       options.onAnswer(answer, sent, onScreen.current),
     onError: (error, sent) => options.onFailure(error, sent, onScreen.current),
-    onSettled: () => options.onSettled(),
+    onSettled: () => options.onSettled?.(),
   })
   const send = (prepare: () => Sent, onFailed?: () => void) => {
     if (queryClient.isMutating({ mutationKey }) > 0) return

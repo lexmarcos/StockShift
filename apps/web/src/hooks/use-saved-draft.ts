@@ -25,8 +25,12 @@ export type SettleDraft<Draft> = (
   edit: (draft: Draft) => Draft
 ) => Draft | null
 
-/** Told to this page's other draft holders (`storage` only reaches other tabs). */
 const SETTLED = "stockshift:draft-settled"
+
+/** Tells this page's other holders to look again (`storage` only reaches other tabs). */
+export function announceSaved(): void {
+  window.dispatchEvent(new Event(SETTLED))
+}
 
 /** Whether two drafts say the same, whatever order their fields came in. */
 function sameDraft(a: object, b: object): boolean {
@@ -71,7 +75,7 @@ export function useSavedDraft<Draft extends { idempotencyKey: string }>(
       const next = edit(saved)
       shelf.write(next)
       show(next)
-      window.dispatchEvent(new Event(SETTLED))
+      announceSaved()
       return next
     },
     [shelf, show]

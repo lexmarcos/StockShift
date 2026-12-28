@@ -8,6 +8,7 @@ import { findToast } from "@/testing/find-toast"
 import { dayFromToday, typeInScanner } from "@/testing/inventory-fixtures"
 import type { Device } from "@/testing/render-app"
 import {
+  choosePayment,
   openSales,
   preloadSalesRoutes,
   salesSession,
@@ -205,6 +206,7 @@ describe("a fiado payment typed in later", () => {
     const amount = inside.getByLabelText("Valor recebido")
     await app.user.clear(amount)
     await app.user.type(amount, "70")
+    await choosePayment(app.user, "Pix", overlay)
     const send = inside.getByRole("button", { name: "Receber pagamento" })
     await app.user.click(send)
     expect(

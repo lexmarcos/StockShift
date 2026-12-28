@@ -134,10 +134,7 @@ describe("a customer pays their fiado by credit card", () => {
       name: "Receber pagamento",
     })
     expect(within(overlay).queryByLabelText(HOW_MANY)).toBeNull()
-    await app.user.selectOptions(
-      within(overlay).getByLabelText("Forma de pagamento"),
-      "credit_card"
-    )
+    await choosePayment(app.user, "Cartão de crédito", overlay)
     expect(within(overlay).getByLabelText(HOW_MANY)).toHaveValue("1")
     await app.user.selectOptions(within(overlay).getByLabelText(HOW_MANY), "2")
     await app.user.click(

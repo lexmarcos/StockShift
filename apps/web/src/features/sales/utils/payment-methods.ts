@@ -31,9 +31,8 @@ export const OFFERED_METHODS: readonly {
 )
 
 /**
- * What receiving a fiado payment starts on, and giving one back when a sale
- * is cancelled. A sale being made has none: its rows start unchosen
- * (`UnchosenRow`), and she picks each one.
+ * What giving money back starts on when a sale is cancelled. A sale being
+ * made and a customer's payment have none: she picks it.
  */
 export const DEFAULT_METHOD: OfferedMethod = "pix"
 

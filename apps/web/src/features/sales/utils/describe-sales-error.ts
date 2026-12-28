@@ -1,5 +1,6 @@
 import { ApiError } from "@/lib/api-client"
 import { apiErrorMessage } from "@/lib/api-error-message"
+import { keyUsed } from "@/lib/sent-request"
 import { formatDay } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
 import { reservedUntil, reservedWords } from "@/utils/reserved-unit"
@@ -180,11 +181,7 @@ export function salesErrorMessage(error: unknown): string {
  * @example receiveErrorMessage(new ApiError(409, "idempotency key k was already used by another request", null)) // "Não deu para registrar o pagamento…"
  */
 export function receiveErrorMessage(error: unknown): string {
-  if (
-    error instanceof ApiError &&
-    error.status === 409 &&
-    /^idempotency key \S+ was already used/.test(error.detail)
-  )
+  if (keyUsed(error))
     return "Não deu para registrar o pagamento. Toque em “Receber pagamento” de novo."
   return salesErrorMessage(error)
 }

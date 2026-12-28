@@ -14,12 +14,14 @@ import type { Customer, CustomerAccount } from "@/types/api"
 import { useCustomer } from "../api/get-customer"
 import { useCustomerAccount } from "../api/get-customer-account"
 import { useSetCustomerArchived } from "../api/set-customer-archived"
+import { useWaitingPayment } from "../hooks/use-waiting-payment"
 import { salesErrorMessage } from "../utils/describe-sales-error"
 import { standingOldDebt } from "../utils/old-debt-words"
 import { formatPhone } from "../utils/phone"
 import { CustomerFiado } from "./customer-fiado"
 import { ReceivePaymentOverlay } from "./receive-payment-overlay"
 import { SaleList } from "./sale-list"
+import { WaitingPaymentNotice } from "./waiting-payment-notice"
 
 const CUSTOMERS = { to: paths.sales.customers.getHref(), label: "Clientes" }
 
@@ -76,6 +78,8 @@ function EditLink(props: { customer: Customer; primary: boolean }) {
 /**
  * "Receber pagamento" when she sells, works in a store and the customer
  * owes: then it's the page's main action and "Editar cliente" moves down.
+ * A payment with no answer yet can always be checked, even when it settled
+ * everything they owed.
  */
 function useReceiving(customer: Customer) {
   const user = useUser()
@@ -84,17 +88,23 @@ function useReceiving(customer: Customer) {
   const { task, key, start, overlay } = useOverlayTask<"receive">()
   const owes = (account.data?.balance_cents ?? 0) > 0
   const can = hasPermission(user, PERMISSIONS.salesCreate) && store !== null
-  const element = task && account.data && store && (
+  const { waiting } = useWaitingPayment(customer.id)
+  // One that waits goes again to the store it was sent to.
+  const storeId = store?.id ?? waiting?.store_id
+  const element = task && account.data && storeId !== undefined && (
     <ReceivePaymentOverlay
       key={key}
       {...overlay}
       account={account.data}
-      storeId={store.id}
+      storeId={storeId}
     />
   )
   return {
     account,
     offered: can && owes,
+    /** Sent, with no answer yet; while the overlay is open, it says so. */
+    waiting:
+      hasPermission(user, PERMISSIONS.salesCreate) && !task ? waiting : null,
     start: () => start("receive"),
     element,
   }
@@ -146,6 +156,12 @@ function CustomerContent({ customer }: { customer: Customer }) {
           </>
         )}
       </dl>
+      {receiving.waiting && receiving.account.data && (
+        <WaitingPaymentNotice
+          payment={receiving.waiting}
+          onCheck={receiving.start}
+        />
+      )}
       <CustomerFiado account={receiving.account} />
       <section aria-labelledby="customer-sales" className="flex flex-col gap-3">
         <h2 id="customer-sales" className="text-lg font-medium">
