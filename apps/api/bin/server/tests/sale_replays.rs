@@ -10,8 +10,6 @@
     reason = "integration test: a failed setup or a missing JSON field must fail the test"
 )]
 
-use std::collections::BTreeSet;
-
 use axum::Router;
 use axum::http::StatusCode;
 use serde_json::{Value, json};
@@ -20,27 +18,19 @@ use time::Month;
 
 mod support;
 
-use support::catalog::{expect, id_of};
+use support::catalog::{act, expect, id_of};
 use support::charges::{approved_charge, pay_with};
 use support::client::Reply;
 use support::fiado::fiado;
 use support::inventory::{app_at, put, receive, utc};
+use support::replays::{
+    Change, assert_every_property, at_the_insert, changed, detail, taken, taken_unseen,
+};
 use support::sales::{
     Shop, cancel, customer_id, patch_customer, pay, pay_credit, post_sale, sale_body, sales_shop,
-    unit_state, until_waiting,
+    unit_state,
 };
 use support::team::get;
-
-fn detail(reply: &Reply) -> String {
-    let body: Value = serde_json::from_str(&reply.body).unwrap();
-    body["detail"].as_str().unwrap().to_owned()
-}
-
-/// What a key used by another request says, naming the sale it made.
-fn taken(body: &Value, sale: &str) -> String {
-    let key = body["idempotency_key"].as_str().unwrap();
-    format!("idempotency key {key} was already used by another request, which made sale {sale}")
-}
 
 async fn sales_count(app: &Router, shop: &Shop) -> usize {
     let page = expect(
@@ -95,11 +85,13 @@ async fn the_same_request_again_is_the_sale_as_it_is_now(pool: PgPool) {
         &put(&app, &s.shop.owner, &path, price).await,
         StatusCode::OK,
     );
-    let change = json!({ "name": "Beatriz", "archived": true });
+    let change = json!({ "name": "Beatriz" });
     expect(
         &patch_customer(&app, &s.shop.owner, &bia, change).await,
         StatusCode::OK,
     );
+    let archive = format!("/customers/{bia}/archive");
+    expect(&act(&app, &s.shop.owner, &archive).await, StatusCode::OK);
     let next_day = app_at(pool, utc(2026, Month::December, 26, (15, 0, 0)));
     for (app, repeat) in [
         (&app, &body),
@@ -128,37 +120,11 @@ async fn the_same_request_again_is_the_sale_as_it_is_now(pool: PgPool) {
     assert_eq!(sales_count(&app, &shop).await, 1);
 }
 
-/// `body` with the JSON pointer `at` set to `value`.
-fn changed(body: &Value, at: &str, value: Value) -> Value {
-    let mut other = body.clone();
-    let (parent, field) = at.rsplit_once('/').unwrap();
-    match other.pointer_mut(parent).unwrap() {
-        Value::Array(rows) => rows[field.parse::<usize>().unwrap()] = value,
-        parent => parent[field] = value,
-    }
-    other
-}
-
-/// The contract's properties of `schema`.
-fn properties(schema: &str) -> BTreeSet<String> {
-    let spec: Value = serde_json::from_str(include_str!("../../../openapi.json")).unwrap();
-    let schema = &spec["components"]["schemas"][schema];
-    schema["properties"]
-        .as_object()
-        .unwrap()
-        .keys()
-        .cloned()
-        .collect()
-}
-
-/// (schema, property, the request with only that changed). A property of
-/// the contract with no line here fails the test below: a new field of the
-/// request has to be compared, and shown to be.
 fn one_change_each(
     body: &Value,
     shop: &Shop,
     (other_customer, charge): (&str, &str),
-) -> Vec<(&'static str, &'static str, Value)> {
+) -> Vec<Change> {
     let sale = "CreateSaleRequest";
     let row = "MoneyRowRequest";
     let terms = "InstallmentsRequest";
@@ -233,7 +199,7 @@ async fn another_request_with_the_key_is_refused_naming_the_sale(pool: PgPool) {
         &post_sale(&app, &s.shop.seller, body.clone()).await,
         StatusCode::CREATED,
     );
-    let says = taken(&body, &id_of(&made));
+    let says = taken(&body, "sale", &id_of(&made));
 
     let changes = one_change_each(&body, &shop, (&caio, &charge));
     // The owner reaches both stores, so nothing else could refuse her.
@@ -242,21 +208,12 @@ async fn another_request_with_the_key_is_refused_naming_the_sale(pool: PgPool) {
         assert_eq!(reply.status, StatusCode::CONFLICT, "{field} {}", reply.body);
         assert_eq!(detail(&reply), says, "{field}");
     }
-    for schema in [
+    let schemas = [
         "CreateSaleRequest",
         "MoneyRowRequest",
         "InstallmentsRequest",
-    ] {
-        let mut shown: BTreeSet<String> = changes
-            .iter()
-            .filter(|(of, _, _)| *of == schema)
-            .map(|(_, field, _)| (*field).to_owned())
-            .collect();
-        if schema == "CreateSaleRequest" {
-            shown.insert("idempotency_key".to_owned());
-        }
-        assert_eq!(shown, properties(schema), "{schema}: every property");
-    }
+    ];
+    assert_every_property(&schemas, &changes);
 
     assert_eq!(sales_count(&app, &shop).await, 1);
     let left = unit_state(&app, &s.shop.operator, &shop.natal_codes[2]).await;
@@ -290,9 +247,7 @@ async fn a_key_taken_in_another_store_names_no_sale(pool: PgPool) {
     hers["idempotency_key"] = body["idempotency_key"].clone();
     let reply = post_sale(&app, &s.shop.seller, hers).await;
     assert_eq!(reply.status, StatusCode::CONFLICT, "{}", reply.body);
-    let key = body["idempotency_key"].as_str().unwrap();
-    let says = format!("idempotency key {key} was already used by another request");
-    assert_eq!(detail(&reply), says);
+    assert_eq!(detail(&reply), taken_unseen(&body));
 }
 
 /// A credit card sale from before 0032 never said its installments, and a
@@ -317,30 +272,16 @@ async fn a_sale_whose_installments_nobody_recorded_is_not_assumed_the_same(pool:
     }
     let reply = post_sale(&app, &s.shop.seller, body.clone()).await;
     assert_eq!(reply.status, StatusCode::CONFLICT, "{}", reply.body);
-    assert_eq!(detail(&reply), taken(&body, &id_of(&made)));
+    assert_eq!(detail(&reply), taken(&body, "sale", &id_of(&made)));
 }
 
-/// Both requests are past every check and wait to write the sale's row (a
-/// lock on the table holds them there), so only the key's unique index can
-/// tell them apart; then the lock is released.
-async fn at_the_insert(
-    pool: &PgPool,
-    app: &Router,
-    cookie: &str,
-    bodies: [Value; 2],
-) -> [Reply; 2] {
-    let mut held = pool.begin().await.unwrap();
-    sqlx::query("LOCK TABLE sales IN SHARE MODE")
-        .execute(&mut *held)
-        .await
-        .unwrap();
-    let [a, b] = bodies.map(|body| {
+/// Both sales sent at once, held at the insert.
+async fn both(pool: &PgPool, app: &Router, cookie: &str, bodies: [Value; 2]) -> [Reply; 2] {
+    let requests = bodies.map(|body| {
         let (app, cookie) = (app.clone(), cookie.to_owned());
-        tokio::spawn(async move { post_sale(&app, &cookie, body).await })
+        async move { post_sale(&app, &cookie, body).await }
     });
-    until_waiting(pool, 2).await;
-    held.rollback().await.unwrap();
-    [a.await.unwrap(), b.await.unwrap()]
+    at_the_insert(pool, "sales", requests).await
 }
 
 /// Two tabs finish the same draft at once, each with its own items: one
@@ -353,12 +294,12 @@ async fn two_requests_racing_for_one_key_make_one_sale(pool: PgPool) {
     let paid = json!([pay("pix", 15990)]);
     let first = sale_body(&s.natal, &[&shop.natal_codes[0]], paid);
     let second = changed(&first, "/unit_codes", json!([shop.natal_codes[1]]));
-    let replies = at_the_insert(&pool, &app, &s.shop.seller, [first.clone(), second]).await;
+    let replies = both(&pool, &app, &s.shop.seller, [first.clone(), second]).await;
     let won = usize::from(replies[0].status != StatusCode::CREATED);
     let made = expect(&replies[won], StatusCode::CREATED);
     let lost = &replies[1 - won];
     assert_eq!(lost.status, StatusCode::CONFLICT, "{}", lost.body);
-    assert_eq!(detail(lost), taken(&first, &id_of(&made)));
+    assert_eq!(detail(lost), taken(&first, "sale", &id_of(&made)));
     let states = [
         unit_state(&app, &s.shop.operator, &shop.natal_codes[won])
             .await
@@ -380,7 +321,7 @@ async fn a_repeat_of_a_request_in_flight_is_its_sale(pool: PgPool) {
     let s = &shop.x.s;
     let paid = json!([pay("pix", 15990)]);
     let body = sale_body(&s.natal, &[&shop.natal_codes[0]], paid);
-    let replies = at_the_insert(&pool, &app, &s.shop.seller, [body.clone(), body]).await;
+    let replies = both(&pool, &app, &s.shop.seller, [body.clone(), body]).await;
     let mut statuses = replies.each_ref().map(|reply| reply.status);
     statuses.sort_unstable();
     assert_eq!(statuses, [StatusCode::OK, StatusCode::CREATED]);

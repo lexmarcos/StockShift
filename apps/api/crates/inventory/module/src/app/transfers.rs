@@ -1,10 +1,13 @@
 //! Transfers between stores (migration 0015): the origin's people send
 //! units, the destination's people receive them and complete the transfer,
-//! which settles what never arrived. Idempotent by key, like entries. The
+//! which settles what never arrived. Idempotent by key and content, like
+//! entries (`bin/server/tests/stock_replays.rs`). The
 //! database is the guard (store policies, unit guard, completion trigger);
 //! Rust names the unit and the reason.
 
-use inventory_domain::{TransferMissing, UnitChange, UnitCode, parse_transfer, parse_unit_codes};
+use inventory_domain::{
+    NewTransfer, TransferMissing, UnitChange, UnitCode, parse_transfer, parse_unit_codes,
+};
 use platform::auth::AuthContext;
 use platform::db::TenantTx;
 use uuid::Uuid;
@@ -15,7 +18,7 @@ use super::error::{Inventory, InventoryError};
 use super::stores::require_store;
 use super::transfer_read::{TransferListQuery, transfer_page, transfer_view};
 use super::transfer_views::{Transfer, TransferPage};
-use super::unit_locks::{Taking, explain, lock_units};
+use super::unit_locks::{Taking, explain, lock_units, same_codes};
 use super::views::StoreRef;
 use super::{InventoryDeps, begin};
 use crate::infra::{directory, transfers};
@@ -35,27 +38,25 @@ pub(crate) async fn create_transfer(
     proof: &StockProof,
     input: NewTransferInput<'_>,
 ) -> Inventory<Outcome<Transfer>> {
-    let request = parse_transfer(
-        input.from_store_id,
-        input.to_store_id,
-        &input.unit_codes,
-        input.note,
-    )?;
+    let (key, request) = parse_request(input)?;
     let mut tx = begin(deps, proof.context()).await?;
+    // Before every other check: a repeat is answered even if a store was
+    // archived since.
+    if let Some(existing) = transfers::by_key(tx.conn(), key).await? {
+        return replay(tx, existing, (key, &request)).await;
+    }
     require_store(tx.conn(), request.from_store).await?;
     require_any_store(tx.conn(), request.to_store).await?;
     let id = Uuid::now_v7();
-    let header = (
-        id,
-        request.from_store,
-        request.to_store,
-        input.idempotency_key,
-    );
+    let header = (id, request.from_store, request.to_store, key);
     let note = request.note.as_ref().map(|n| n.as_str());
     let tenant = proof.context().tenant_id();
     let at = deps.clock.now();
     if !transfers::insert(tx.conn(), tenant, header, note, at).await? {
-        return replay(tx, input.idempotency_key).await;
+        // Taken while this one waited, or by a transfer the caller can't see.
+        let existing = transfers::by_key(tx.conn(), key).await?;
+        let existing = existing.ok_or(InventoryError::KeyReused(key))?;
+        return replay(tx, existing, (key, &request)).await;
     }
     let taking = Taking {
         change: UnitChange::Send,
@@ -77,15 +78,56 @@ async fn send(tx: &mut TenantTx, id: Uuid, codes: &[UnitCode], taking: Taking) -
         .map_err(|error| explain(error, &locked, taking))
 }
 
-/// The key is taken: answer with its transfer (409 if the caller can't
-/// see it).
-async fn replay(mut tx: TenantTx, key: Uuid) -> Inventory<Outcome<Transfer>> {
-    let existing = transfers::by_key(tx.conn(), key)
-        .await?
-        .ok_or(InventoryError::KeyReused(key))?;
-    let view = transfer_view(&mut tx, existing).await?;
+/// The request's key and content. Taken apart without `..`, as in `made`: a
+/// new field is compared or it doesn't compile.
+fn parse_request(input: NewTransferInput<'_>) -> Inventory<(Uuid, NewTransfer)> {
+    let NewTransferInput {
+        idempotency_key,
+        from_store_id,
+        to_store_id,
+        unit_codes,
+        note,
+    } = input;
+    let request = parse_transfer(from_store_id, to_store_id, &unit_codes, note)?;
+    Ok((idempotency_key, request))
+}
+
+/// The key's transfer `id` as it is now, if `asked` is the request that made
+/// it; otherwise a 409 naming it.
+async fn replay(
+    mut tx: TenantTx,
+    id: Uuid,
+    (key, asked): (Uuid, &NewTransfer),
+) -> Inventory<Outcome<Transfer>> {
+    if !made(&mut tx, id, asked).await? {
+        return Err(InventoryError::KeyMade {
+            key,
+            made: "transfer",
+            id,
+        });
+    }
+    let view = transfer_view(&mut tx, id).await?;
     tx.commit().await?;
     Ok(Outcome::Replayed(view))
+}
+
+/// Whether `asked` made transfer `id`: its stores, note and lines, which
+/// keep every unit sent whatever became of it.
+async fn made(tx: &mut TenantTx, id: Uuid, asked: &NewTransfer) -> Inventory<bool> {
+    let NewTransfer {
+        from_store,
+        to_store,
+        codes,
+        note,
+    } = asked;
+    let row = transfers::header(tx.conn(), id)
+        .await?
+        .ok_or_else(|| InventoryError::not_found("transfer", id))?;
+    let sent = transfers::lines(tx.conn(), id, None).await?;
+    Ok(row.from_store_id == *from_store
+        && row.to_store_id == *to_store
+        && row.note.as_deref() == note.as_ref().map(|n| n.as_str())
+        && same_codes(codes, sent.into_iter().map(|line| line.code)))
 }
 
 /// 404 unless `store` is a store of the caller's company (accessible or not).

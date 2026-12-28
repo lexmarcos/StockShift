@@ -252,7 +252,7 @@ async fn a_second_card_a_reused_key_or_an_archived_customer_conflict(pool: PgPoo
     let (owner, manager) = (&s.shop.owner, &s.shop.manager);
     let ana = customer_id(&app, manager, "Ana").await;
     let first = card(&s.natal);
-    recorded(&app, manager, &maria, first.clone()).await;
+    let marias = id_of(&recorded(&app, manager, &maria, first.clone()).await);
     let second = post_old_debt(&app, manager, &maria, card(&s.natal)).await;
     assert_eq!(
         expect(&second, StatusCode::CONFLICT)["detail"],
@@ -264,15 +264,16 @@ async fn a_second_card_a_reused_key_or_an_archived_customer_conflict(pool: PgPoo
     recorded(&app, owner, &maria, in_jandu.clone()).await;
     let mut hidden = card(&s.natal);
     hidden["idempotency_key"] = in_jandu["idempotency_key"].clone();
-    for (body, why) in [
-        (first, "another customer's"),
-        (hidden, "one in a store the manager can't see"),
+    let naming_it = format!(", which made old debt {marias}");
+    for (body, naming, why) in [
+        (first, naming_it.as_str(), "another customer's"),
+        (hidden, "", "one in a store the manager can't see"),
     ] {
         let reused = post_old_debt(&app, manager, &ana, body.clone()).await;
         assert_eq!(
             expect(&reused, StatusCode::CONFLICT)["detail"],
             format!(
-                "idempotency key {} was already used by another request",
+                "idempotency key {} was already used by another request{naming}",
                 body["idempotency_key"].as_str().unwrap()
             ),
             "{why}"

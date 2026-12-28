@@ -55,6 +55,15 @@ pub(crate) enum InventoryError {
     CountOpen { store: String, count: uuid::Uuid },
     #[error("idempotency key {0} was already used by another request")]
     KeyReused(uuid::Uuid),
+    /// Another request took the key, and the caller can see what it made
+    /// (`made`: "entry", "transfer", "write-off", "count"). Never says what
+    /// differs: a cost may be it. The web reads the id.
+    #[error("idempotency key {key} was already used by another request, which made {made} {id}")]
+    KeyMade {
+        key: uuid::Uuid,
+        made: &'static str,
+        id: uuid::Uuid,
+    },
     #[error("{0}")]
     Outranked(String),
     #[error("{0}")]
@@ -123,7 +132,8 @@ impl From<InventoryError> for AppError {
             | InventoryError::UnitUnavailable { .. }
             | InventoryError::NotInTransfer(_)
             | InventoryError::CountOpen { .. }
-            | InventoryError::KeyReused(_) => Self::Conflict(error.to_string()),
+            | InventoryError::KeyReused(_)
+            | InventoryError::KeyMade { .. } => Self::Conflict(error.to_string()),
             InventoryError::Outranked(message) => Self::Refused(message),
             InventoryError::NotDestination(_) => Self::Refused(error.to_string()),
             InventoryError::Internal(cause) => Self::Internal(cause),

@@ -21,8 +21,9 @@ pub struct CustomerPaymentRequest {
     /// Where the money is received: the web's current store (one the
     /// caller accesses).
     pub store_id: Uuid,
-    /// A fresh UUID per payment, reused on retries: the same key again
-    /// returns the same receipt (200), never a second payment.
+    /// A fresh UUID per payment, reused on retries: the same request again
+    /// returns the same receipt (200), never a second payment; another
+    /// request with the key is refused (409), naming that payment.
     pub idempotency_key: Uuid,
     /// cash, pix, debit_card or credit_card.
     #[schema(value_type = PaymentMethodView)]
@@ -72,11 +73,11 @@ pub async fn customer_account(
     params(("id" = Uuid, Path)), request_body = CustomerPaymentRequest,
     responses(
         (status = 201, body = ReceivedPayment, description = "Received"),
-        (status = 200, body = ReceivedPayment, description = "This idempotency key's payment, received before"),
+        (status = 200, body = ReceivedPayment, description = "This request's payment, received before (same idempotency key, same content)"),
         (status = 401, body = ProblemDetails),
         (status = 403, body = ProblemDetails, description = "Missing sales.create"),
         (status = 404, body = ProblemDetails, description = "Unknown customer, or a store the caller can't access"),
-        (status = 409, body = ProblemDetails, description = "The key belongs to another payment (another customer's, or one the caller can't see)"),
+        (status = 409, body = ProblemDetails, description = "The idempotency key was used by another request (the detail names the payment it made, if the caller can see it)"),
         (status = 422, body = ProblemDetails, description = "Bad input, a received_on in the future or over 60 days back, or more than the customer owes, or owed on that day (names both)")))]
 pub async fn receive_payment(
     proof: CreateProof,

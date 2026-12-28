@@ -10,6 +10,7 @@ pub(crate) mod count_views;
 pub(crate) mod counts;
 pub(crate) mod cursor;
 pub(crate) mod entries;
+pub(crate) mod entry_replay;
 pub(crate) mod error;
 pub(crate) mod expiring;
 pub(crate) mod id_list;

@@ -73,7 +73,7 @@ async fn an_entry_creates_one_coded_unit_per_item(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn the_same_key_returns_the_same_entry(pool: PgPool) {
+async fn the_same_request_again_returns_the_same_entry(pool: PgPool) {
     let app = support::app(pool);
     let s = stores(&app, "acme").await;
     let variant = product_variant(&app, &s.shop.owner, "Kaiak", 15990).await;
@@ -83,10 +83,8 @@ async fn the_same_key_returns_the_same_entry(pool: PgPool) {
         &post_entry(&app, &s.shop.operator, body.clone()).await,
         StatusCode::CREATED,
     );
-    let mut changed = body.clone();
-    changed["items"][0]["quantity"] = json!(5);
     let again = expect(
-        &post_entry(&app, &s.shop.operator, changed).await,
+        &post_entry(&app, &s.shop.operator, body.clone()).await,
         StatusCode::OK,
     );
 
@@ -331,8 +329,6 @@ async fn an_entry_says_whether_it_was_bought_or_already_owned(pool: PgPool) {
     );
     assert_eq!(owned["kind"], "opening");
     assert_eq!(owned["items"][0]["unit_cost_cents"], 4990);
-    // A repeat answers with what was recorded, whatever the body says now.
-    opening["kind"] = json!("purchase");
     let replayed = expect(
         &post_entry(&app, &s.shop.owner, opening).await,
         StatusCode::OK,

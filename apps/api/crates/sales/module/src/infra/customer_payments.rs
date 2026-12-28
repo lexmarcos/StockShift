@@ -9,14 +9,14 @@ use uuid::Uuid;
 
 use crate::app::error::Sales;
 
-/// (payment, customer) of a visible payment made with `key`.
-pub(crate) async fn by_key(conn: &mut PgConnection, key: Uuid) -> Sales<Option<(Uuid, Uuid)>> {
-    let row =
-        sqlx::query_as("SELECT id, customer_id FROM customer_payments WHERE idempotency_key = $1")
+/// The visible payment made with `key`.
+pub(crate) async fn by_key(conn: &mut PgConnection, key: Uuid) -> Sales<Option<Uuid>> {
+    let row: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM customer_payments WHERE idempotency_key = $1")
             .bind(key)
             .fetch_optional(conn)
             .await?;
-    Ok(row)
+    Ok(row.map(|(id,)| id))
 }
 
 /// Whether the caller accesses the store (the store policy hides others).

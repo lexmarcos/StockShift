@@ -37,6 +37,8 @@ pub mod moves;
 pub mod old_debts;
 /// Photo uploads and a named in-memory photo storage fake.
 pub mod photos;
+/// Reused idempotency keys: refusals, one change per property, races.
+pub mod replays;
 /// Reports through the API, and products and stock with chosen numbers.
 pub mod reports;
 /// Sales and customers through the API; lock-wait helpers for the races.

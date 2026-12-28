@@ -2,6 +2,8 @@
 //! the database's refusal unit by unit. The unit guard (migrations
 //! 0014–0017, 0027) is the rule; this only names which unit and why.
 
+use std::collections::BTreeSet;
+
 use inventory_domain::{UnitChange, UnitCode, UnitStatus};
 use platform::db::TenantTx;
 use time::OffsetDateTime;
@@ -48,6 +50,14 @@ pub(crate) async fn lock_units(
     Err(seen
         .and_then(|unit| why_unavailable(&unit, taking))
         .unwrap_or_else(|| InventoryError::not_found("unit", missing)))
+}
+
+/// Whether a repeated request names exactly the units its document recorded;
+/// the order they were given in says nothing.
+pub(crate) fn same_codes(asked: &[UnitCode], recorded: impl IntoIterator<Item = String>) -> bool {
+    let recorded: BTreeSet<String> = recorded.into_iter().collect();
+    // Neither side repeats a code (parse_unit_codes; one line per unit).
+    asked.len() == recorded.len() && asked.iter().all(|code| recorded.contains(code.as_str()))
 }
 
 /// Turns the database's refusal into "unit X can't be …: why". Anything

@@ -1,6 +1,6 @@
 //! A sale's request, and whether a repeated idempotency key is that request
 //! again. The key alone never answers: a key used for other items, payments
-//! or anything else is a 409 naming the sale it made (`SaleKeyReused`), or
+//! or anything else is a 409 naming the sale it made (`KeyMade`), or
 //! the seller would be told a sale was made that nobody recorded.
 //!
 //! The comparison reads what the first request wrote and nothing changes
@@ -108,9 +108,10 @@ pub(super) async fn replay(
     let recorded = requests::recorded(tx.conn(), id).await?;
     let recorded_on = inventory::local_date(tx.conn(), recorded.sold_at).await?;
     if !asked.made(&recorded, recorded_on)? {
-        return Err(SalesError::SaleKeyReused {
+        return Err(SalesError::KeyMade {
             key: asked.key,
-            sale: id,
+            made: "sale",
+            id,
         });
     }
     let sale = sale_view(&mut tx, id, at).await?;

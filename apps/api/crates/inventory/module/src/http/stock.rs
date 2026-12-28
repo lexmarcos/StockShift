@@ -38,8 +38,9 @@ pub struct EntryItemRequest {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateEntryRequest {
     pub store_id: Uuid,
-    /// A fresh UUID per entry, reused on retries: the same key again
-    /// returns the entry it created (200), never a second one.
+    /// A fresh UUID per entry, reused on retries: the same request again
+    /// returns the entry it made (200), never a second one; another request
+    /// with the key is refused (409), naming that entry.
     pub idempotency_key: Uuid,
     /// `purchase` (an order received, the default) or `opening` (stock the
     /// company already had).
@@ -91,7 +92,9 @@ pub struct LastCostQuery {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateWriteOffRequest {
-    /// A fresh UUID per write-off, reused on retries.
+    /// A fresh UUID per write-off, reused on retries: the same request again
+    /// returns the write-off it made (200), never a second one; another request
+    /// with the key is refused (409), naming that write-off.
     pub idempotency_key: Uuid,
     pub store_id: Uuid,
     /// 1..200 codes, bare or `SS1:`-prefixed.
@@ -114,11 +117,11 @@ pub(super) fn outcome_status<T>(outcome: Outcome<T>) -> (StatusCode, Json<T>) {
 #[utoipa::path(post, path = "/stock/entries", tag = "inventory", request_body = CreateEntryRequest,
     responses(
         (status = 201, body = Entry, description = "Created"),
-        (status = 200, body = Entry, description = "This idempotency key's entry, created before"),
+        (status = 200, body = Entry, description = "This request's entry, made before (same idempotency key, same content)"),
         (status = 401, body = ProblemDetails),
         (status = 403, body = ProblemDetails, description = "Missing stock.manage"),
         (status = 404, body = ProblemDetails, description = "Unknown store or variant"),
-        (status = 409, body = ProblemDetails, description = "Store archived, or the key belongs to an entry the caller can't see"),
+        (status = 409, body = ProblemDetails, description = "Store archived, or the idempotency key was used by another request (the detail names the entry it made, if the caller can see it)"),
         (status = 422, body = ProblemDetails)))]
 pub async fn create_entry(
     proof: StockProof,
@@ -201,11 +204,11 @@ pub async fn lookup_unit(
 #[utoipa::path(post, path = "/stock/write-offs", tag = "inventory", request_body = CreateWriteOffRequest,
     responses(
         (status = 201, body = WriteOff, description = "Created"),
-        (status = 200, body = WriteOff, description = "This idempotency key's write-off, created before"),
+        (status = 200, body = WriteOff, description = "This request's write-off, made before (same idempotency key, same content)"),
         (status = 401, body = ProblemDetails),
         (status = 403, body = ProblemDetails, description = "Missing stock.manage"),
         (status = 404, body = ProblemDetails, description = "Unknown store or unit code"),
-        (status = 409, body = ProblemDetails, description = "A unit isn't in stock in that store (names it and why)"),
+        (status = 409, body = ProblemDetails, description = "A unit isn't in stock in that store (names it and why), or the idempotency key was used by another request (the detail names the write-off it made, if the caller can see it)"),
         (status = 422, body = ProblemDetails)))]
 pub async fn create_write_off(
     proof: StockProof,

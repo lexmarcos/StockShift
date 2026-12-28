@@ -148,13 +148,21 @@ pub(crate) async fn take_units(
     Ok(())
 }
 
-/// (reason, codes sorted) of a visible write-off.
-pub(crate) async fn view(
-    conn: &mut PgConnection,
-    id: Uuid,
-) -> Inventory<Option<(String, Vec<String>)>> {
+#[derive(sqlx::FromRow)]
+pub(crate) struct WriteOffRow {
+    pub id: Uuid,
+    pub store_id: Uuid,
+    pub reason: String,
+    pub note: Option<String>,
+    /// Its units', sorted.
+    pub codes: Vec<String>,
+}
+
+/// A visible write-off.
+pub(crate) async fn row(conn: &mut PgConnection, id: Uuid) -> Inventory<Option<WriteOffRow>> {
     let row = sqlx::query_as(
-        "SELECT w.reason, ARRAY(SELECT u.code FROM units u WHERE u.write_off_id = w.id ORDER BY u.code)
+        "SELECT w.id, w.store_id, w.reason, w.note,
+                ARRAY(SELECT u.code FROM units u WHERE u.write_off_id = w.id ORDER BY u.code) AS codes
          FROM write_offs w WHERE w.id = $1",
     )
     .bind(id)

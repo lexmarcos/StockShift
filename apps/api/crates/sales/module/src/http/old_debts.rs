@@ -33,8 +33,9 @@ pub struct OldDebtLineRequest {
 pub struct OldDebtRequest {
     /// The store it is owed in (one the caller accesses).
     pub store_id: Uuid,
-    /// A fresh UUID per card, reused on retries: the same key again returns
-    /// the same old debt (200), never a second one.
+    /// A fresh UUID per card, reused on retries: the same request again
+    /// returns the old debt it made (200), never a second one; another
+    /// request with the key is refused (409), naming that old debt.
     pub idempotency_key: Uuid,
     /// >= 0: owed before the card's first line.
     pub opening_cents: i64,
@@ -64,11 +65,11 @@ pub struct VoidOldDebtRequest {
     params(("id" = Uuid, Path)), request_body = OldDebtRequest,
     responses(
         (status = 201, body = OldDebtView, description = "Recorded"),
-        (status = 200, body = OldDebtView, description = "This idempotency key's old debt, recorded before, as it is now"),
+        (status = 200, body = OldDebtView, description = "This request's old debt, recorded before (same idempotency key, same content), as it is now"),
         (status = 401, body = ProblemDetails),
         (status = 403, body = ProblemDetails, description = "Missing sales.cancel"),
         (status = 404, body = ProblemDetails, description = "Unknown customer, or a store the caller can't access"),
-        (status = 409, body = ProblemDetails, description = "The customer already has a live old debt in this store or is archived, or the key belongs to another old debt (another customer's, or one the caller can't see)"),
+        (status = 409, body = ProblemDetails, description = "The customer already has a live old debt in this store or is archived, or the idempotency key was used by another request (the detail names the old debt it made, if the caller can see it)"),
         (status = 422, body = ProblemDetails, description = "Bad input, a date out of range, or a balance that isn't opening + purchases - payments (names both)")))]
 pub async fn record_old_debt(
     proof: CancelProof,

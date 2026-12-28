@@ -19,13 +19,14 @@ pub(crate) async fn lock_customer(conn: &mut PgConnection, customer: Uuid) -> Sa
     Ok(())
 }
 
-/// (old debt, customer) of a visible one recorded with `key`.
-pub(crate) async fn by_key(conn: &mut PgConnection, key: Uuid) -> Sales<Option<(Uuid, Uuid)>> {
-    let row = sqlx::query_as("SELECT id, customer_id FROM old_debts WHERE idempotency_key = $1")
-        .bind(key)
-        .fetch_optional(conn)
-        .await?;
-    Ok(row)
+/// The visible old debt recorded with `key`.
+pub(crate) async fn by_key(conn: &mut PgConnection, key: Uuid) -> Sales<Option<Uuid>> {
+    let row: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM old_debts WHERE idempotency_key = $1")
+            .bind(key)
+            .fetch_optional(conn)
+            .await?;
+    Ok(row.map(|(id,)| id))
 }
 
 /// An old debt as inserted.

@@ -2,8 +2,11 @@
 //! store the client names (one the caller accesses); the database settles
 //! the customer's old debts, then their open installments, of the stores the
 //! caller accesses, oldest first, under the customer's lock, and refuses more than
-//! they owe (SSPAY → 422 naming both). Idempotent by key: the same key
-//! again returns the same receipt (200), never a second payment.
+//! they owe (SSPAY → 422 naming both). Idempotent by key and content: the
+//! same request again returns the same receipt (200), never a second
+//! payment; another request with the key is a 409 naming the payment it
+//! made, never a receipt of money nobody recorded
+//! (`bin/server/tests/fiado_replays.rs`).
 //!
 //! A payment typed in late has the day it was received (`received_on`,
 //! 0033) and settles only sales made, and old debts of, until then.
@@ -11,8 +14,9 @@
 use catalog::UserRef;
 use inventory::StoreRef;
 use platform::db::TenantTx;
-use sales_domain::{BusinessDate, PaymentMethod, parse_note, parse_received};
+use sales_domain::{BusinessDate, Payment, PaymentMethod, parse_note, parse_received};
 use std::collections::HashMap;
+use time::Date;
 use uuid::Uuid;
 
 use super::error::{Sales, SalesError};
@@ -22,6 +26,7 @@ use super::sale_read::corrupt;
 use super::views::PaymentMethodView;
 use super::{CreateProof, Outcome, SalesDeps, begin};
 use crate::infra::customer_payments::{self as payments, AllocationRow, PaymentHeader, PaymentRow};
+use crate::infra::sale_requests::PaymentColumns;
 use crate::infra::{old_debts, sales};
 
 pub(crate) struct NewCustomerPayment<'a> {
@@ -35,44 +40,101 @@ pub(crate) struct NewCustomerPayment<'a> {
     pub received_on: Option<&'a str>,
 }
 
+/// `NewCustomerPayment` once its text parsed. Taken apart without `..` here
+/// and in `made`: a new field is compared or it doesn't compile.
+struct Asked {
+    customer: Uuid,
+    store: Uuid,
+    key: Uuid,
+    paid: Payment,
+    note: Option<String>,
+    received_on: BusinessDate,
+}
+
+impl Asked {
+    fn parse(customer: Uuid, input: NewCustomerPayment<'_>) -> Sales<Self> {
+        let NewCustomerPayment {
+            store_id,
+            idempotency_key,
+            method,
+            amount_cents,
+            card_installments,
+            note,
+            received_on,
+        } = input;
+        Ok(Self {
+            customer,
+            store: store_id,
+            key: idempotency_key,
+            paid: parse_received(method, amount_cents, card_installments)?,
+            note: parse_note("note", note)?.map(|note| note.as_str().to_owned()),
+            received_on: BusinessDate::parse("received_on", received_on)?,
+        })
+    }
+
+    /// Whether this request made `row`, recorded on `recorded_on`; what it
+    /// settled is the database's. The day may be said now and not then, like
+    /// a sale's. A credit card row from before 0032 has no installments, and
+    /// is never taken for a request, which says them.
+    fn made(&self, row: &PaymentRow, recorded_on: Date) -> bool {
+        let Self {
+            customer,
+            store,
+            key: _,
+            paid,
+            note,
+            received_on,
+        } = self;
+        let asked = PaymentColumns::of(paid);
+        let recorded = PaymentColumns {
+            method: row.method.clone(),
+            amount_cents: row.amount_cents,
+            installment_count: None,
+            first_due_on: None,
+            charge_id: None,
+            card_installments: row.card_installments,
+        };
+        row.customer_id == *customer
+            && row.store_id == *store
+            && asked == recorded
+            && row.note == *note
+            && received_on.recorded_on(recorded_on) == Ok(row.received_on)
+    }
+}
+
 pub(crate) async fn receive_payment(
     deps: &SalesDeps,
     proof: &CreateProof,
     customer: Uuid,
     input: NewCustomerPayment<'_>,
 ) -> Sales<Outcome<ReceivedPayment>> {
-    let paid = parse_received(input.method, input.amount_cents, input.card_installments)?;
-    let note = parse_note("note", input.note)?;
-    let received_on = BusinessDate::parse("received_on", input.received_on)?;
+    let asked = Asked::parse(customer, input)?;
     let mut tx = begin(deps, proof.context()).await?;
-    let key = input.idempotency_key;
-    if let Some(existing) = payments::by_key(tx.conn(), key).await? {
-        return replay(tx, existing, (customer, key)).await;
+    if let Some(existing) = payments::by_key(tx.conn(), asked.key).await? {
+        return replay(tx, existing, &asked).await;
     }
     let received_at = deps.clock.now();
     let today = inventory::local_date(tx.conn(), received_at).await?;
-    let received_on = received_on.recorded_on(today)?;
-    require_visible(&mut tx, customer, input.store_id).await?;
+    let received_on = asked.received_on.recorded_on(today)?;
+    require_visible(&mut tx, customer, asked.store).await?;
+    let paid = PaymentColumns::of(&asked.paid);
     let header = PaymentHeader {
         id: Uuid::now_v7(),
-        store: input.store_id,
+        store: asked.store,
         customer,
-        key,
-        method: paid.method.as_str(),
-        amount_cents: paid.amount.cents(),
-        card_installments: paid.card_installments.map(|card| i16::from(card.count())),
-        note: note.as_ref().map(|note| note.as_str()),
+        key: asked.key,
+        method: &paid.method,
+        amount_cents: paid.amount_cents,
+        card_installments: paid.card_installments,
+        note: asked.note.as_deref(),
         received_at,
         received_on,
     };
     if !payments::insert(tx.conn(), proof.context().tenant_id(), &header).await? {
-        let existing = payments::by_key(tx.conn(), key).await?;
-        return replay(
-            tx,
-            existing.ok_or(SalesError::KeyReused(key))?,
-            (customer, key),
-        )
-        .await;
+        // Taken while this one waited, or by a payment the caller can't see.
+        let existing = payments::by_key(tx.conn(), asked.key).await?;
+        let existing = existing.ok_or(SalesError::KeyReused(asked.key))?;
+        return replay(tx, existing, &asked).await;
     }
     let receipt = payment_view(&mut tx, header.id).await?;
     tx.commit().await?;
@@ -91,15 +153,20 @@ pub(crate) async fn require_visible(tx: &mut TenantTx, customer: Uuid, store: Uu
     Ok(())
 }
 
-/// The key's payment, if it was this customer's; a key used for another
-/// customer, or taken by a payment the caller can't see, is a 409.
-async fn replay(
-    mut tx: TenantTx,
-    (id, paid_by): (Uuid, Uuid),
-    (customer, key): (Uuid, Uuid),
-) -> Sales<Outcome<ReceivedPayment>> {
-    if paid_by != customer {
-        return Err(SalesError::KeyReused(key));
+/// The key's payment `id`, if `asked` is the request that made it; otherwise
+/// a 409 naming it.
+async fn replay(mut tx: TenantTx, id: Uuid, asked: &Asked) -> Sales<Outcome<ReceivedPayment>> {
+    let rows = payments::payments(tx.conn(), id, false).await?;
+    let recorded = rows
+        .first()
+        .ok_or_else(|| SalesError::not_found("payment", id))?;
+    let recorded_on = inventory::local_date(tx.conn(), recorded.received_at).await?;
+    if !asked.made(recorded, recorded_on) {
+        return Err(SalesError::KeyMade {
+            key: asked.key,
+            made: "payment",
+            id,
+        });
     }
     let receipt = payment_view(&mut tx, id).await?;
     tx.commit().await?;

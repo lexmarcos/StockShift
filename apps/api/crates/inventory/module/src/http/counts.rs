@@ -19,7 +19,9 @@ use crate::app::entries::StockProof;
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateCountRequest {
     pub store_id: Uuid,
-    /// A fresh UUID per count, reused on retries.
+    /// A fresh UUID per count, reused on retries: the same request again
+    /// returns the count it made (200), never a second one; another request
+    /// with the key is refused (409), naming that count.
     pub idempotency_key: Uuid,
     pub note: Option<String>,
 }
@@ -53,11 +55,11 @@ pub struct CountListParams {
 #[utoipa::path(post, path = "/stock/counts", tag = "inventory", request_body = CreateCountRequest,
     responses(
         (status = 201, body = Count, description = "Created"),
-        (status = 200, body = Count, description = "This idempotency key's count, created before"),
+        (status = 200, body = Count, description = "This request's count, made before (same idempotency key, same content), as it is now"),
         (status = 401, body = ProblemDetails),
         (status = 403, body = ProblemDetails, description = "Missing stock.manage"),
         (status = 404, body = ProblemDetails, description = "Unknown store"),
-        (status = 409, body = ProblemDetails, description = "The store already has an open count (names it), is archived, or the key is another's"),
+        (status = 409, body = ProblemDetails, description = "The store already has an open count (names it), is archived, or the idempotency key was used by another request (the detail names the count it made, if the caller can see it)"),
         (status = 422, body = ProblemDetails)))]
 pub async fn create_count(
     proof: StockProof,

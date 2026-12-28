@@ -1,9 +1,10 @@
 //! Stock entries (receiving an order): one unit per item received, each
-//! with a fresh code. Idempotent by key: the same key again returns the
-//! entry it created, never a second one (unique index, 0014).
+//! with a fresh code. Idempotent by key and content (`entry_replay`): the
+//! same request again returns the entry it created, never a second one
+//! (unique index, 0014); another request with the key is a 409.
 
 use catalog::UserRef;
-use inventory_domain::{EntryItem, EntryKind, RawEntryItem, parse_entry_items, parse_note};
+use inventory_domain::{EntryItem, EntryKind, RawEntryItem};
 use platform::auth::AuthContext;
 use platform::auth::cost::CostSight;
 use platform::auth::extract::Authorized;
@@ -12,13 +13,14 @@ use platform::db::TenantTx;
 use uuid::Uuid;
 
 use super::cursor::{self, PAGE_SIZE};
+use super::entry_replay::{AskedEntry, replay};
 use super::error::{Inventory, InventoryError};
 use super::refs::Variants;
 use super::stores::require_store;
 use super::units::corrupt;
 use super::views::{Entry, EntryItemView, EntryPage, EntrySummary, Lot, StoreRef};
 use super::{InventoryDeps, begin};
-use crate::infra::entries::{self, EntryHeader, HeaderRow, ItemRow};
+use crate::infra::entries::{self, EntryHeader, HeaderRow, ItemRow, LineRow};
 
 pub(crate) type StockProof = Authorized<StockManage>;
 
@@ -48,43 +50,36 @@ pub(crate) async fn create_entry(
     proof: &StockProof,
     input: NewEntry<'_>,
 ) -> Inventory<Outcome<Entry>> {
-    let items = parse_entry_items(&input.items)?;
-    let kind = input
-        .kind
-        .map_or(Ok(EntryKind::Purchase), EntryKind::parse)?;
-    let note = parse_note(input.note)?;
+    let asked = AskedEntry::parse(input)?;
     let mut tx = begin(deps, proof.context()).await?;
-    require_store(tx.conn(), input.store_id).await?;
-    let variant_ids: Vec<Uuid> = items.iter().map(|item| item.variant_id).collect();
+    // Before every other check: a repeat is answered even if the store was
+    // archived since.
+    if let Some(existing) = entries::by_key(tx.conn(), asked.key).await? {
+        return replay(tx, existing, &asked).await;
+    }
+    require_store(tx.conn(), asked.store).await?;
+    let variant_ids: Vec<Uuid> = asked.items.iter().map(|item| item.variant_id).collect();
     Variants::load_all(&mut tx, &variant_ids).await?;
     let id = Uuid::now_v7();
     let header = EntryHeader {
         id,
-        store: input.store_id,
-        key: input.idempotency_key,
-        kind,
-        note: note.as_ref().map(|n| n.as_str()),
+        store: asked.store,
+        key: asked.key,
+        kind: asked.kind,
+        note: asked.note.as_ref().map(|n| n.as_str()),
     };
     if !entries::insert(tx.conn(), proof.context().tenant_id(), &header).await? {
-        return replay(tx, input.idempotency_key).await;
+        // Taken while this one waited, or by an entry the caller can't see.
+        let existing = entries::by_key(tx.conn(), asked.key).await?;
+        let existing = existing.ok_or(InventoryError::KeyReused(asked.key))?;
+        return replay(tx, existing, &asked).await;
     }
-    for (position, item) in (0i16..).zip(&items) {
-        receive_item(deps, &mut tx, (id, input.store_id, position), item).await?;
+    for (position, item) in (0i16..).zip(&asked.items) {
+        receive_item(deps, &mut tx, (id, asked.store, position), item).await?;
     }
     let entry = entry_view(&mut tx, id).await?;
     tx.commit().await?;
     Ok(Outcome::Created(entry))
-}
-
-/// The key is taken: answer with its entry. Invisible to the caller (it is
-/// in a store they can't access) → 409, never someone else's entry.
-async fn replay(mut tx: TenantTx, key: Uuid) -> Inventory<Outcome<Entry>> {
-    let existing = entries::by_key(tx.conn(), key)
-        .await?
-        .ok_or(InventoryError::KeyReused(key))?;
-    let entry = entry_view(&mut tx, existing).await?;
-    tx.commit().await?;
-    Ok(Outcome::Replayed(entry))
 }
 
 async fn receive_item(
@@ -157,11 +152,27 @@ pub(crate) async fn show_entry(
 }
 
 async fn entry_view(tx: &mut TenantTx, id: Uuid) -> Inventory<Entry> {
-    let sight = CostSight::of(tx.auth());
+    let rows = entry_rows(tx, id).await?;
+    view_of(tx, rows).await
+}
+
+/// The visible entry `id` as stored: its header and its lines in order.
+pub(super) async fn entry_rows(
+    tx: &mut TenantTx,
+    id: Uuid,
+) -> Inventory<(HeaderRow, Vec<LineRow>)> {
     let header = entries::header(tx.conn(), id)
         .await?
         .ok_or_else(|| InventoryError::not_found("entry", id))?;
     let lines = entries::lines(tx.conn(), id).await?;
+    Ok((header, lines))
+}
+
+pub(super) async fn view_of(
+    tx: &mut TenantTx,
+    (header, lines): (HeaderRow, Vec<LineRow>),
+) -> Inventory<Entry> {
+    let sight = CostSight::of(tx.auth());
     let ids: Vec<Uuid> = lines.iter().map(|line| line.variant_id).collect();
     let variants = Variants::load(tx, &ids).await?;
     let items = lines

@@ -20,8 +20,9 @@ use crate::app::views::StoreRef;
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateTransferRequest {
-    /// A fresh UUID per transfer, reused on retries: the same key again
-    /// returns the transfer it created (200), never a second one.
+    /// A fresh UUID per transfer, reused on retries: the same request again
+    /// returns the transfer it made (200), never a second one; another request
+    /// with the key is refused (409), naming that transfer.
     pub idempotency_key: Uuid,
     /// A store the caller can access; every unit must be in stock there.
     pub from_store_id: Uuid,
@@ -63,11 +64,11 @@ pub struct TransferListParams {
     request_body = CreateTransferRequest,
     responses(
         (status = 201, body = Transfer, description = "Created"),
-        (status = 200, body = Transfer, description = "This idempotency key's transfer, created before"),
+        (status = 200, body = Transfer, description = "This request's transfer, made before (same idempotency key, same content), as it is now"),
         (status = 401, body = ProblemDetails),
         (status = 403, body = ProblemDetails, description = "Missing stock.manage"),
         (status = 404, body = ProblemDetails, description = "Unknown origin (or one the caller can't access), destination or unit code"),
-        (status = 409, body = ProblemDetails, description = "A unit isn't in stock at the origin (names it and why), a store is archived, or the key belongs to a transfer the caller can't see"),
+        (status = 409, body = ProblemDetails, description = "A unit isn't in stock at the origin (names it and why), a store is archived, or the idempotency key was used by another request (the detail names the transfer it made, if the caller can see it)"),
         (status = 422, body = ProblemDetails, description = "Same store on both sides, bad codes")))]
 pub async fn create_transfer(
     proof: StockProof,

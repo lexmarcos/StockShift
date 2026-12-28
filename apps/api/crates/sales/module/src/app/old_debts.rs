@@ -4,17 +4,19 @@
 //!
 //! The database keeps the rules (0036): the card adds up, one live old debt
 //! per customer and store, no archived customer, voided once and only while
-//! nothing was settled of it. Idempotent by key like customer payments.
+//! nothing was settled of it. Idempotent by key and content, like customer
+//! payments (`old_debt_replay`).
 
 use catalog::UserRef;
 use inventory::StoreRef;
 use platform::db::TenantTx;
-use sales_domain::{OldDebt, OldDebtLineKind, RawOldDebt, parse_note};
+use sales_domain::{OldDebtLineKind, RawOldDebt, parse_note};
 use std::collections::HashMap;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::error::{Sales, SalesError};
+use super::old_debt_replay::{AskedOldDebt, replay};
 use super::old_debt_views::{OldDebtLineView, OldDebtView, OldDebtVoid};
 use super::receiving::require_visible;
 use super::sale_read::corrupt;
@@ -33,44 +35,45 @@ pub(crate) async fn record_old_debt(
     customer: Uuid,
     input: NewOldDebt<'_>,
 ) -> Sales<Outcome<OldDebtView>> {
-    let card = OldDebt::parse(&input.card)?;
-    let key = input.idempotency_key;
+    let asked = AskedOldDebt::parse(customer, input)?;
     let mut tx = begin(deps, proof.context()).await?;
     old_debts::lock_customer(tx.conn(), customer).await?;
     let recorded_at = deps.clock.now();
-    if let Some((id, owed_by)) = old_debts::by_key(tx.conn(), key).await? {
-        if owed_by != customer {
-            return Err(SalesError::KeyReused(key));
-        }
-        let debt = old_debt_view(&mut tx, id, recorded_at).await?;
-        tx.commit().await?;
-        return Ok(Outcome::Replayed(debt));
+    if let Some(existing) = old_debts::by_key(tx.conn(), asked.key).await? {
+        return replay(tx, existing, &asked, recorded_at).await;
     }
-    card.recorded_on(inventory::local_date(tx.conn(), recorded_at).await?)?;
-    require_visible(&mut tx, customer, input.store_id).await?;
+    let today = inventory::local_date(tx.conn(), recorded_at).await?;
+    asked.card.recorded_on(today)?;
+    require_visible(&mut tx, customer, asked.store).await?;
     let header = OldDebtHeader {
         id: Uuid::now_v7(),
-        store: input.store_id,
+        store: asked.store,
         customer,
-        key,
-        card: &card,
+        key: asked.key,
+        card: &asked.card,
         recorded_at,
     };
-    write(&mut tx, proof, &header).await?;
+    if !write(&mut tx, proof, &header).await? {
+        // Taken by another customer's while this one waited (their lock
+        // doesn't hold this one), or by one the caller can't see.
+        let existing = old_debts::by_key(tx.conn(), asked.key).await?;
+        let existing = existing.ok_or(SalesError::KeyReused(asked.key))?;
+        return replay(tx, existing, &asked, recorded_at).await;
+    }
     let debt = old_debt_view(&mut tx, header.id, recorded_at).await?;
     tx.commit().await?;
     Ok(Outcome::Created(debt))
 }
 
-/// The debt and its lines. Under the customer's lock a taken key was not
-/// theirs: another customer's, or a debt the caller can't see.
-async fn write(tx: &mut TenantTx, proof: &CancelProof, debt: &OldDebtHeader<'_>) -> Sales<()> {
+/// The debt and its lines; `false` when its key is taken.
+async fn write(tx: &mut TenantTx, proof: &CancelProof, debt: &OldDebtHeader<'_>) -> Sales<bool> {
     let tenant = proof.context().tenant_id();
     if !old_debts::insert(tx.conn(), tenant, debt).await? {
-        return Err(SalesError::KeyReused(debt.key));
+        return Ok(false);
     }
     let place = (debt.id, debt.store);
-    old_debts::insert_lines(tx.conn(), tenant, place, debt.card.lines()).await
+    old_debts::insert_lines(tx.conn(), tenant, place, debt.card.lines()).await?;
+    Ok(true)
 }
 
 pub(crate) async fn void_old_debt(
@@ -91,7 +94,11 @@ pub(crate) async fn void_old_debt(
     Ok(voided)
 }
 
-async fn old_debt_view(tx: &mut TenantTx, id: Uuid, at: OffsetDateTime) -> Sales<OldDebtView> {
+pub(super) async fn old_debt_view(
+    tx: &mut TenantTx,
+    id: Uuid,
+    at: OffsetDateTime,
+) -> Sales<OldDebtView> {
     let today = inventory::local_date(tx.conn(), at).await?;
     let rows = old_debts::old_debts(tx.conn(), id, false).await?;
     old_debt_views(tx, rows, today)

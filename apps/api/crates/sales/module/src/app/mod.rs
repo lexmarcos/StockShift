@@ -21,6 +21,7 @@ pub(crate) mod fiado_read;
 pub(crate) mod fiado_report;
 pub(crate) mod fiado_views;
 pub(crate) mod month_report;
+pub(crate) mod old_debt_replay;
 pub(crate) mod old_debt_views;
 pub(crate) mod old_debts;
 pub(crate) mod payment_link_decisions;

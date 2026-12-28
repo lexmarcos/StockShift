@@ -2141,7 +2141,9 @@ export interface components {
     CreateCountRequest: {
       /**
        * Format: uuid
-       * @description A fresh UUID per count, reused on retries.
+       * @description A fresh UUID per count, reused on retries: the same request again
+       *     returns the count it made (200), never a second one; another request
+       *     with the key is refused (409), naming that count.
        */
       idempotency_key: string
       note?: string | null
@@ -2160,8 +2162,9 @@ export interface components {
     CreateEntryRequest: {
       /**
        * Format: uuid
-       * @description A fresh UUID per entry, reused on retries: the same key again
-       *     returns the entry it created (200), never a second one.
+       * @description A fresh UUID per entry, reused on retries: the same request again
+       *     returns the entry it made (200), never a second one; another request
+       *     with the key is refused (409), naming that entry.
        */
       idempotency_key: string
       /** @description 1..100 lines. */
@@ -2246,8 +2249,9 @@ export interface components {
       from_store_id: string
       /**
        * Format: uuid
-       * @description A fresh UUID per transfer, reused on retries: the same key again
-       *     returns the transfer it created (200), never a second one.
+       * @description A fresh UUID per transfer, reused on retries: the same request again
+       *     returns the transfer it made (200), never a second one; another request
+       *     with the key is refused (409), naming that transfer.
        */
       idempotency_key: string
       note?: string | null
@@ -2268,7 +2272,9 @@ export interface components {
     CreateWriteOffRequest: {
       /**
        * Format: uuid
-       * @description A fresh UUID per write-off, reused on retries.
+       * @description A fresh UUID per write-off, reused on retries: the same request again
+       *     returns the write-off it made (200), never a second one; another request
+       *     with the key is refused (409), naming that write-off.
        */
       idempotency_key: string
       /** @description Required when the reason is `other`. */
@@ -2340,8 +2346,9 @@ export interface components {
       card_installments?: number | null
       /**
        * Format: uuid
-       * @description A fresh UUID per payment, reused on retries: the same key again
-       *     returns the same receipt (200), never a second payment.
+       * @description A fresh UUID per payment, reused on retries: the same request again
+       *     returns the same receipt (200), never a second payment; another
+       *     request with the key is refused (409), naming that payment.
        */
       idempotency_key: string
       /** @description cash, pix, debit_card or credit_card. */
@@ -2978,8 +2985,9 @@ export interface components {
       due_on?: string | null
       /**
        * Format: uuid
-       * @description A fresh UUID per card, reused on retries: the same key again returns
-       *     the same old debt (200), never a second one.
+       * @description A fresh UUID per card, reused on retries: the same request again
+       *     returns the old debt it made (200), never a second one; another
+       *     request with the key is refused (409), naming that old debt.
        */
       idempotency_key: string
       /** @description The card's history, in its order: 0..300 lines. */
@@ -6703,7 +6711,7 @@ export interface operations {
       }
     }
     responses: {
-      /** @description This idempotency key's old debt, recorded before, as it is now */
+      /** @description This request's old debt, recorded before (same idempotency key, same content), as it is now */
       200: {
         headers: {
           [name: string]: unknown
@@ -6747,7 +6755,7 @@ export interface operations {
           "application/json": components["schemas"]["ProblemDetails"]
         }
       }
-      /** @description The customer already has a live old debt in this store or is archived, or the key belongs to another old debt (another customer's, or one the caller can't see) */
+      /** @description The customer already has a live old debt in this store or is archived, or the idempotency key was used by another request (the detail names the old debt it made, if the caller can see it) */
       409: {
         headers: {
           [name: string]: unknown
@@ -6851,7 +6859,7 @@ export interface operations {
       }
     }
     responses: {
-      /** @description This idempotency key's payment, received before */
+      /** @description This request's payment, received before (same idempotency key, same content) */
       200: {
         headers: {
           [name: string]: unknown
@@ -6895,7 +6903,7 @@ export interface operations {
           "application/json": components["schemas"]["ProblemDetails"]
         }
       }
-      /** @description The key belongs to another payment (another customer's, or one the caller can't see) */
+      /** @description The idempotency key was used by another request (the detail names the payment it made, if the caller can see it) */
       409: {
         headers: {
           [name: string]: unknown
@@ -8693,7 +8701,7 @@ export interface operations {
       }
     }
     responses: {
-      /** @description This idempotency key's count, created before */
+      /** @description This request's count, made before (same idempotency key, same content), as it is now */
       200: {
         headers: {
           [name: string]: unknown
@@ -8737,7 +8745,7 @@ export interface operations {
           "application/json": components["schemas"]["ProblemDetails"]
         }
       }
-      /** @description The store already has an open count (names it), is archived, or the key is another's */
+      /** @description The store already has an open count (names it), is archived, or the idempotency key was used by another request (the detail names the count it made, if the caller can see it) */
       409: {
         headers: {
           [name: string]: unknown
@@ -8991,7 +8999,7 @@ export interface operations {
       }
     }
     responses: {
-      /** @description This idempotency key's entry, created before */
+      /** @description This request's entry, made before (same idempotency key, same content) */
       200: {
         headers: {
           [name: string]: unknown
@@ -9035,7 +9043,7 @@ export interface operations {
           "application/json": components["schemas"]["ProblemDetails"]
         }
       }
-      /** @description Store archived, or the key belongs to an entry the caller can't see */
+      /** @description Store archived, or the idempotency key was used by another request (the detail names the entry it made, if the caller can see it) */
       409: {
         headers: {
           [name: string]: unknown
@@ -9328,7 +9336,7 @@ export interface operations {
       }
     }
     responses: {
-      /** @description This idempotency key's transfer, created before */
+      /** @description This request's transfer, made before (same idempotency key, same content), as it is now */
       200: {
         headers: {
           [name: string]: unknown
@@ -9372,7 +9380,7 @@ export interface operations {
           "application/json": components["schemas"]["ProblemDetails"]
         }
       }
-      /** @description A unit isn't in stock at the origin (names it and why), a store is archived, or the key belongs to a transfer the caller can't see */
+      /** @description A unit isn't in stock at the origin (names it and why), a store is archived, or the idempotency key was used by another request (the detail names the transfer it made, if the caller can see it) */
       409: {
         headers: {
           [name: string]: unknown
@@ -9663,7 +9671,7 @@ export interface operations {
       }
     }
     responses: {
-      /** @description This idempotency key's write-off, created before */
+      /** @description This request's write-off, made before (same idempotency key, same content) */
       200: {
         headers: {
           [name: string]: unknown
@@ -9707,7 +9715,7 @@ export interface operations {
           "application/json": components["schemas"]["ProblemDetails"]
         }
       }
-      /** @description A unit isn't in stock in that store (names it and why) */
+      /** @description A unit isn't in stock in that store (names it and why), or the idempotency key was used by another request (the detail names the write-off it made, if the caller can see it) */
       409: {
         headers: {
           [name: string]: unknown
