@@ -16,6 +16,8 @@ class RefusingClipboard {
   }
 }
 
+const noLogo = () => Promise.resolve(null)
+
 describe("ReceiptActions", () => {
   it("shows the text to copy by hand when the browser can't copy", async () => {
     const user = userEvent.setup()
@@ -24,7 +26,7 @@ describe("ReceiptActions", () => {
       configurable: true,
     })
     const receipt = saleReceipt(fiadoSale(), "Ana Cosméticos")
-    render(<ReceiptActions receipt={receipt} phone={null} />)
+    render(<ReceiptActions receipt={receipt} phone={null} loadLogo={noLogo} />)
 
     await user.click(screen.getByRole("button", { name: "Copiar texto" }))
 
@@ -42,7 +44,14 @@ describe("ReceiptActions", () => {
 
   it("keeps WhatsApp waiting while the customer's phone loads", () => {
     const receipt = saleReceipt(fiadoSale(), "Ana Cosméticos")
-    render(<ReceiptActions receipt={receipt} phone={null} phonePending />)
+    render(
+      <ReceiptActions
+        receipt={receipt}
+        phone={null}
+        phonePending
+        loadLogo={noLogo}
+      />
+    )
 
     expect(
       screen.getByRole("button", { name: "Enviar pelo WhatsApp" })

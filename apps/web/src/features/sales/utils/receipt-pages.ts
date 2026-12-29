@@ -6,8 +6,10 @@ import {
   type DrawOp,
   type DrawnPage,
 } from "@/lib/page-drawing"
+import type { PrintableImage } from "@/lib/print-image"
 import { formatBrl } from "@/utils/money"
 
+import { logoSizeMm } from "./receipt-logo"
 import type {
   ReceiptDocument,
   ReceiptItem,
@@ -44,6 +46,7 @@ const SMALL: TextStyle = { font: "text", sizePt: 8.5 }
 const GAP_MM = 3
 const AFTER_MM = 1.2
 const RULE_HEIGHT_MM = 4
+const AFTER_LOGO_MM = 3
 /** Rules are inset by half their stroke, so their ink stays in the column. */
 const RULE_WIDTH_MM = 0.2
 
@@ -102,6 +105,17 @@ function textBlock(
     height: lines.length * step + AFTER_MM,
     draw: (top) =>
       lines.map((line, at) => textOp(line, xOf(line), top + at * step, style)),
+  }
+}
+
+/** The company's logo, centred in the column. */
+function logoBlock(logo: PrintableImage): Block {
+  const { left, width } = RECEIPT_LAYOUT
+  const size = logoSizeMm(logo)
+  const x = left + (width - size.width) / 2
+  return {
+    height: size.height + AFTER_LOGO_MM,
+    draw: (top) => [{ kind: "image", jpeg: logo.jpeg, x, y: top, ...size }],
   }
 }
 
@@ -172,11 +186,15 @@ function sectionBlocks(section: ReceiptSection): Block[] {
   return [...heading, ...section.rows.map(rowBlock)]
 }
 
-function headingBlocks(receipt: ReceiptDocument): Block[] {
+function headingBlocks(
+  receipt: ReceiptDocument,
+  logo: PrintableImage | null
+): Block[] {
   const customer = receipt.customer
     ? [textBlock(`Cliente: ${receipt.customer}`, BODY, "left")]
     : []
   return [
+    ...(logo ? [logoBlock(logo)] : []),
     textBlock(receipt.company, COMPANY, "center"),
     textBlock(receipt.store, BODY, "center"),
     ruleBlock(),
@@ -186,9 +204,13 @@ function headingBlocks(receipt: ReceiptDocument): Block[] {
   ]
 }
 
-function receiptBlocks(receipt: ReceiptDocument, issuedAt: string): Block[] {
+function receiptBlocks(
+  receipt: ReceiptDocument,
+  issuedAt: string,
+  logo: PrintableImage | null
+): Block[] {
   return [
-    ...headingBlocks(receipt),
+    ...headingBlocks(receipt, logo),
     ...receipt.sections.flatMap((section) => [
       ruleBlock(),
       ...sectionBlocks(section),
@@ -240,16 +262,18 @@ function pageNumber(index: number, count: number): DrawOp[] {
 
 /**
  * The receipt's pages. `issuedAt` ("10/12/2026, 14:35") is printed at the
- * end: states and balances are as of then.
+ * end: states and balances are as of then. The logo goes above the company's
+ * name on the first page; `null` when there is none (or it didn't load).
  *
- * @example receiptPages(saleReceipt(sale, company), formatMoment(new Date().toISOString()))
+ * @example receiptPages(saleReceipt(sale, company), formatMoment(new Date().toISOString()), logo)
  */
 export function receiptPages(
   receipt: ReceiptDocument,
-  issuedAt: string
+  issuedAt: string,
+  logo: PrintableImage | null
 ): DrawnPage[] {
   const pages = paginate(
-    receiptBlocks(receipt, issuedAt),
+    receiptBlocks(receipt, issuedAt, logo),
     continuationBlock(receipt)
   )
   return pages.map((ops, index) => ({

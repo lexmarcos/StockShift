@@ -879,6 +879,7 @@ dependencies = [
 name = "identity-domain"
 version = "0.1.0"
 dependencies = [
+ "imagesize",
  "proptest",
  "thiserror",
 ]

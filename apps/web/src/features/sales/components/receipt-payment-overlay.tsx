@@ -7,6 +7,7 @@ import type { CustomerAccount, ReceivedPayment } from "@/types/api"
 import { companyToday } from "@/utils/expiry"
 import { formatBrl } from "@/utils/money"
 
+import { useReceiptLogo } from "../hooks/use-receipt-logo"
 import { paymentReceipt } from "../utils/receipt-payment"
 import { ReceiptActions } from "./receipt-actions"
 
@@ -22,6 +23,7 @@ export function PaymentReceiptActions(props: {
 }) {
   const user = useUser()
   const { stores } = useCurrentStore()
+  const loadLogo = useReceiptLogo()
   const receipt = paymentReceipt(props.payment, props.account, {
     company: user.company_name,
     today: companyToday(),
@@ -31,6 +33,7 @@ export function PaymentReceiptActions(props: {
     <ReceiptActions
       receipt={receipt}
       phone={props.account.customer.phone ?? null}
+      loadLogo={loadLogo}
     />
   )
 }

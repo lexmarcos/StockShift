@@ -23,6 +23,7 @@ import type { CompanySettings } from "@/types/api"
 
 import { useUpdateCompanySettings } from "../api/update-company-settings"
 import { settingsErrorMessage } from "../utils/describe-settings-error"
+import { CompanyLogoSection } from "./company-logo-section"
 
 const BACK = { to: paths.account.root.getHref(), label: "Conta" }
 
@@ -121,6 +122,7 @@ function SettingsForm({ settings }: { settings: CompanySettings }) {
         />
       }
     >
+      <CompanyLogoSection logo={settings.logo ?? null} />
       <section aria-labelledby={headingId} className="flex flex-col gap-3">
         <h2 id={headingId} className="text-lg font-medium">
           Etiquetas na etiquetadora
@@ -148,9 +150,9 @@ function SettingsForm({ settings }: { settings: CompanySettings }) {
 }
 
 /**
- * Conta › Configurações (settings.manage): the company's choices, today how
- * many units go on one label of the label printer's roll. Every screen that
- * prints follows the saved choice, for everyone in the company.
+ * Conta › Configurações (settings.manage): the company's logo, printed
+ * on its receipts, and how many units go on one label of the label printer's
+ * roll. Every screen that prints follows them, for everyone in the company.
  *
  * @example <CompanySettingsScreen />
  */

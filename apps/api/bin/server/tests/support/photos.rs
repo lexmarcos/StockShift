@@ -38,6 +38,12 @@ pub async fn upload(
     field: &str,
     bytes: &[u8],
 ) -> Reply {
+    let path = format!("/catalog/products/{product_id}/photos");
+    upload_to(app, cookie, &path, field, bytes).await
+}
+
+/// `POST path` as multipart, with `bytes` in field `field`.
+pub async fn upload_to(app: &Router, cookie: &str, path: &str, field: &str, bytes: &[u8]) -> Reply {
     let mut body = format!(
         "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"photo.png\"\r\n\
          Content-Type: application/octet-stream\r\n\r\n"
@@ -45,7 +51,7 @@ pub async fn upload(
     .into_bytes();
     body.extend_from_slice(bytes);
     body.extend_from_slice(format!("\r\n--{BOUNDARY}--\r\n").as_bytes());
-    let request = Request::post(format!("/catalog/products/{product_id}/photos"))
+    let request = Request::post(path)
         .header(header::ORIGIN, WEB_ORIGIN)
         .header(
             header::CONTENT_TYPE,

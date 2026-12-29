@@ -3,12 +3,13 @@
 
 use axum::extract::State;
 use axum::extract::multipart::{Multipart, MultipartRejection};
+use catalog_domain::MAX_PHOTO_BYTES;
 use platform::auth::extract::Authorized;
 use platform::auth::permission::require::CatalogManage;
 use platform::http::{AppError, Json, ProblemDetails};
+use platform::upload::read_file_field;
 use utoipa::ToSchema;
 
-use super::photos::read_file_field;
 use crate::app::reading_check::PhotoReading;
 use crate::app::{CatalogDeps, photo_readings};
 
@@ -42,7 +43,7 @@ pub async fn read_photo(
     State(deps): State<CatalogDeps>,
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<Json<PhotoReading>, AppError> {
-    let bytes = read_file_field(multipart, PHOTO_FIELD).await?;
+    let bytes = read_file_field(multipart, PHOTO_FIELD, MAX_PHOTO_BYTES).await?;
     Ok(Json(
         photo_readings::read_photo(&deps, &proof, bytes).await?,
     ))

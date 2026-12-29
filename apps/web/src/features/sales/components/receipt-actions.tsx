@@ -12,6 +12,7 @@ import { FieldError } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import { formatMoment } from "@/utils/dates"
 
+import type { LoadReceiptLogo } from "../hooks/use-receipt-logo"
 import { formatPhone } from "../utils/phone"
 import type { ReceiptDocument } from "../utils/receipt-model"
 import { receiptText } from "../utils/receipt-text"
@@ -28,12 +29,14 @@ type Props = {
   phone: string | null
   /** While the customer's phone is still loading, WhatsApp waits for it. */
   phonePending?: boolean
+  /** The company's logo for the PDF (`useReceiptLogo`); the message has none. */
+  loadLogo: LoadReceiptLogo
 }
 
 /**
  * The receipt as a PDF, a WhatsApp message and copyable text.
  *
- * @example <ReceiptActions receipt={saleReceipt(sale, user.company_name)} phone={customer?.phone ?? null} />
+ * @example <ReceiptActions receipt={saleReceipt(sale, user.company_name)} phone={customer?.phone ?? null} loadLogo={useReceiptLogo()} />
  */
 export function ReceiptActions(props: Props) {
   const { pdf, opener } = useDeliveryServices()
@@ -44,6 +47,7 @@ export function ReceiptActions(props: Props) {
         key={JSON.stringify(props.receipt)}
         receipt={props.receipt}
         delivery={pdf}
+        loadLogo={props.loadLogo}
       />
       <div className="flex flex-col gap-2">
         <Button
@@ -76,20 +80,37 @@ type PdfState =
   | { step: "idle" }
   | { step: "pending" }
   | { step: "failed" }
-  | { step: "ready"; pdf: PdfFile }
+  | { step: "ready"; pdf: PdfFile; logoMissing: boolean }
+
+/** The logo, or why there is none: a receipt never waits on, nor fails for, an image. */
+async function logoOrMissing(loadLogo: LoadReceiptLogo) {
+  try {
+    return { logo: await loadLogo(), logoMissing: false }
+  } catch (failure) {
+    console.warn("receipt logo didn't load", failure)
+    return { logo: null, logoMissing: true }
+  }
+}
 
 /** Loads the page builder and the PDF writer (lazy chunks) and writes the file. */
-async function writeReceiptPdf(receipt: ReceiptDocument): Promise<File> {
-  const [{ receiptPages }, writePdf] = await Promise.all([
-    import("../utils/receipt-pages"),
-    loadPdfWriter(),
-  ])
+async function writeReceiptPdf(
+  receipt: ReceiptDocument,
+  loadLogo: LoadReceiptLogo
+): Promise<{ file: File; logoMissing: boolean }> {
+  const [{ receiptPages }, writePdf, { logo, logoMissing }] = await Promise.all(
+    [import("../utils/receipt-pages"), loadPdfWriter(), logoOrMissing(loadLogo)]
+  )
   const issuedAt = formatMoment(new Date().toISOString())
-  return writePdf(receiptPages(receipt, issuedAt), `${receipt.fileName}.pdf`)
+  const pages = receiptPages(receipt, issuedAt, logo)
+  return { file: writePdf(pages, `${receipt.fileName}.pdf`), logoMissing }
 }
 
 /** "Recibo em PDF": keeps the file's URL until a new receipt or unmount. */
-function useReceiptPdf(receipt: ReceiptDocument, delivery: PdfDelivery) {
+function useReceiptPdf(
+  receipt: ReceiptDocument,
+  delivery: PdfDelivery,
+  loadLogo: LoadReceiptLogo
+) {
   const [state, setState] = useState<PdfState>({ step: "idle" })
   const url = state.step === "ready" ? state.pdf.url : null
   useEffect(() => {
@@ -100,8 +121,9 @@ function useReceiptPdf(receipt: ReceiptDocument, delivery: PdfDelivery) {
   async function generate() {
     setState({ step: "pending" })
     try {
-      const file = await writeReceiptPdf(receipt)
-      setState({ step: "ready", pdf: { file, url: delivery.createUrl(file) } })
+      const { file, logoMissing } = await writeReceiptPdf(receipt, loadLogo)
+      const pdf = { file, url: delivery.createUrl(file) }
+      setState({ step: "ready", pdf, logoMissing })
     } catch (failure) {
       console.warn("receipt PDF generation failed", failure)
       setState({ step: "failed" })
@@ -113,8 +135,13 @@ function useReceiptPdf(receipt: ReceiptDocument, delivery: PdfDelivery) {
 function ReceiptPdf(props: {
   receipt: ReceiptDocument
   delivery: PdfDelivery
+  loadLogo: LoadReceiptLogo
 }) {
-  const { state, generate } = useReceiptPdf(props.receipt, props.delivery)
+  const { state, generate } = useReceiptPdf(
+    props.receipt,
+    props.delivery,
+    props.loadLogo
+  )
   const [shareError, setShareError] = useState<string | null>(null)
   if (state.step === "ready")
     return (
@@ -124,6 +151,12 @@ function ReceiptPdf(props: {
           delivery={props.delivery}
           onShareError={setShareError}
         />
+        {state.logoMissing && (
+          <p className="text-sm text-muted-foreground">
+            A logo da empresa não carregou, e o recibo saiu sem ela. Para tentar
+            de novo, recarregue a página.
+          </p>
+        )}
         {shareError && <FieldError>{shareError}</FieldError>}
       </div>
     )

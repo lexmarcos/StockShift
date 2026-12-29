@@ -7,6 +7,7 @@ import {
   type DrawnPage,
   type DrawOp,
 } from "@/lib/page-drawing"
+import { headerJpeg } from "@/testing/fake-image-printer"
 import { contents, mediaBoxes, pdfString } from "@/testing/pdf-bytes"
 import {
   fiadoSale,
@@ -35,7 +36,7 @@ function allTexts(pages: readonly DrawnPage[]): string[] {
 }
 
 function pagesOf(sale: Sale): DrawnPage[] {
-  return receiptPages(saleReceipt(sale, COMPANY), ISSUED)
+  return receiptPages(saleReceipt(sale, COMPANY), ISSUED, null)
 }
 
 /** A sale of `count` different products at R$ 10,00, by Pix. */
@@ -202,7 +203,7 @@ describe("receiptPages", () => {
       today: "2027-01-15",
       stores: ["Natal"],
     })
-    const pages = receiptPages(receipt, ISSUED)
+    const pages = receiptPages(receipt, ISSUED, null)
 
     expectInsideColumn(pages)
     expect(allTexts(pages)).toEqual(
@@ -222,8 +223,75 @@ describe("receiptPages", () => {
   })
 })
 
+describe("the company's logo", () => {
+  type ImageOp = Extract<DrawOp, { kind: "image" }>
+  const images = (page: DrawnPage | undefined) =>
+    (page?.ops ?? []).filter((op): op is ImageOp => op.kind === "image")
+  const LOGOS = [
+    { width: 709, height: 236 },
+    { width: 260, height: 260 },
+    { width: 60, height: 260 },
+    { width: 40, height: 40 },
+  ]
+
+  it.each(LOGOS)(
+    "goes centred above the company's name ($width × $height px)",
+    (size) => {
+      const logo = headerJpeg(size)
+      const pages = receiptPages(
+        saleReceipt(fiadoSale(), COMPANY),
+        ISSUED,
+        logo
+      )
+
+      expectInsideColumn(pages)
+      const [image, ...others] = images(pages[0])
+      expect(others).toEqual([])
+      expect(image?.jpeg).toBe(logo.jpeg)
+      if (!image) throw new Error("no logo on the first page")
+      expect(image.x + image.width / 2).toBeCloseTo(left + width / 2, 5)
+      expect(image.width / image.height).toBeCloseTo(
+        size.width / size.height,
+        5
+      )
+      const name = pages.flatMap(texts)[0]
+      if (!name) throw new Error("no text on the receipt")
+      expect(name.text).toBe(COMPANY)
+      const nameTop = Math.min(...inkBounds(name).map((box) => box.y))
+      expect(nameTop).toBeGreaterThan(image.y + image.height)
+    }
+  )
+
+  it("prints on the first page only, and splits no block of the rest", () => {
+    const receipt = saleReceipt(saleWith(90), COMPANY)
+    const pages = receiptPages(
+      receipt,
+      ISSUED,
+      headerJpeg({ width: 600, height: 200 })
+    )
+
+    expectInsideColumn(pages)
+    expect(pages.map((page) => images(page).length)).toEqual(
+      pages.map((_, at) => (at === 0 ? 1 : 0))
+    )
+  })
+
+  it("is embedded in the file as it was made", () => {
+    const receipt = saleReceipt(fiadoSale(), COMPANY)
+    const logo = headerJpeg({ width: 600, height: 200 })
+    const pdf = pdfString(
+      renderPdf(receiptPages(receipt, ISSUED, logo), { title: "recibo" })
+    )
+
+    expect(pdf).toMatch(/\/Subtype \/Image/)
+    expect(pdf).toMatch(/\/Width 600/)
+    expect(pdf).toMatch(/\/Height 200/)
+    expect(pdf).toContain("/DCTDecode")
+  })
+})
+
 function pdfOf(sale: Sale): string {
-  const pages = receiptPages(saleReceipt(sale, COMPANY), ISSUED)
+  const pages = receiptPages(saleReceipt(sale, COMPANY), ISSUED, null)
   return pdfString(renderPdf(pages, { title: "recibo-venda-3F9A2C" }))
 }
 

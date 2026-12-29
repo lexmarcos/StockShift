@@ -7,6 +7,7 @@ use platform::http::{AppError, Json, ProblemDetails};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use super::logo::CompanyLogoView;
 use crate::app::IdentityDeps;
 use crate::app::settings::{self, CompanySettings, SettingsChanges, SettingsProof};
 
@@ -16,6 +17,8 @@ pub struct CompanySettingsView {
     /// and expiry) or 2 (two halves, code and expiry each, cut apart).
     #[schema(minimum = 1, maximum = 2, example = 1)]
     pub units_per_roll_label: i16,
+    /// Printed at the top of the company's receipts; null until one is sent.
+    pub logo: Option<CompanyLogoView>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -29,6 +32,7 @@ impl From<CompanySettings> for CompanySettingsView {
     fn from(settings: CompanySettings) -> Self {
         Self {
             units_per_roll_label: settings.units_per_roll_label.count(),
+            logo: settings.logo.map(CompanyLogoView::from),
         }
     }
 }

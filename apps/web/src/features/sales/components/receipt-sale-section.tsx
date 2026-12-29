@@ -2,6 +2,7 @@ import { useUser } from "@/lib/auth"
 import type { CustomerRef, Sale } from "@/types/api"
 
 import { useCustomer } from "../api/get-customer"
+import { useReceiptLogo } from "../hooks/use-receipt-logo"
 import { saleReference } from "../utils/receipt-model"
 import { saleReceipt } from "../utils/receipt-sale"
 import { ReceiptActions } from "./receipt-actions"
@@ -59,11 +60,13 @@ function SaleReceiptActions(props: {
   phonePending?: boolean
 }) {
   const user = useUser()
+  const loadLogo = useReceiptLogo()
   return (
     <ReceiptActions
       receipt={saleReceipt(props.sale, user.company_name)}
       phone={props.phone}
       phonePending={props.phonePending}
+      loadLogo={loadLogo}
     />
   )
 }

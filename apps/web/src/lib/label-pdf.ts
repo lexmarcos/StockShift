@@ -52,6 +52,9 @@ function draw(doc: jsPDF, op: DrawOp): void {
       doc.text(op.text, op.x, op.y)
       return
     }
+    case "image":
+      doc.addImage(op.jpeg, "JPEG", op.x, op.y, op.width, op.height)
+      return
     default:
       doc.setDrawColor(CUT_LINE_GREY)
       doc.setLineWidth(op.widthMm)

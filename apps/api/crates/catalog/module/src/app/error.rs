@@ -68,8 +68,6 @@ pub(crate) enum CatalogError {
     InvalidLimit(i64),
     #[error("file too large: {0}")]
     FileTooLarge(String),
-    #[error("{0}")]
-    Upload(String),
     #[error("{PHOTO_NOT_AN_IMAGE}")]
     UnsupportedPhoto,
     #[error("{READING_NOT_CONFIGURED}")]
@@ -162,8 +160,7 @@ impl From<CatalogError> for AppError {
             | CatalogError::LabelRequired
             | CatalogError::PhotoOrder(_)
             | CatalogError::InvalidCursor
-            | CatalogError::InvalidLimit(_)
-            | CatalogError::Upload(_) => Self::Validation(error.to_string()),
+            | CatalogError::InvalidLimit(_) => Self::Validation(error.to_string()),
             CatalogError::NameTaken { .. }
             | CatalogError::InUse { .. }
             | CatalogError::BarcodeTaken { .. }

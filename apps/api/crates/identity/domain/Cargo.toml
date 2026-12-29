@@ -8,6 +8,9 @@ publish.workspace = true
 # Pure rules: no sqlx, axum or tokio here (CLAUDE.md "Architecture").
 [dependencies]
 thiserror.workspace = true
+# Reads width/height from image headers only (no decoding, no dependencies),
+# as in catalog-domain.
+imagesize = { version = "0.15.0", default-features = false, features = ["jpeg", "png"] }
 
 [dev-dependencies]
 proptest.workspace = true

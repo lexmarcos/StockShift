@@ -9,7 +9,7 @@ publish.workspace = true
 identity-domain.workspace = true
 kernel.workspace = true
 platform.workspace = true
-axum.workspace = true
+axum = { workspace = true, features = ["multipart"] }
 serde.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true

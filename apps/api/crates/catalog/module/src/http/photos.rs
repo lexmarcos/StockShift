@@ -1,7 +1,7 @@
 //! `/catalog/photos/*` and `/catalog/products/{id}/photos*`.
 
 use axum::extract::State;
-use axum::extract::multipart::{Multipart, MultipartError, MultipartRejection};
+use axum::extract::multipart::{Multipart, MultipartRejection};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use catalog_domain::MAX_PHOTO_BYTES;
@@ -9,11 +9,11 @@ use platform::auth::AuthContext;
 use platform::auth::extract::Authorized;
 use platform::auth::permission::require::CatalogManage;
 use platform::http::{AppError, Json, Path, ProblemDetails};
+use platform::upload::read_file_field;
 use serde::Deserialize;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::app::error::CatalogError;
 use crate::app::views::PhotoView;
 use crate::app::{CatalogDeps, photos};
 
@@ -55,39 +55,9 @@ pub async fn upload_photo(
     Path(id): Path<Uuid>,
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<(StatusCode, Json<PhotoView>), AppError> {
-    let bytes = read_file_field(multipart, FILE_FIELD).await?;
+    let bytes = read_file_field(multipart, FILE_FIELD, MAX_PHOTO_BYTES).await?;
     let photo = photos::upload_photo(&deps, &proof, id, &bytes).await?;
     Ok((StatusCode::CREATED, Json(photo)))
-}
-
-/// The bytes of multipart field `name`. The route's body limit bounds what
-/// can be buffered; the exact 5 MiB rule is the use case's.
-pub(super) async fn read_file_field(
-    multipart: Result<Multipart, MultipartRejection>,
-    name: &str,
-) -> Result<Vec<u8>, AppError> {
-    let mut multipart = multipart.map_err(|rejection| {
-        AppError::Validation(format!(
-            "expected multipart/form-data: {}",
-            rejection.body_text()
-        ))
-    })?;
-    while let Some(field) = multipart.next_field().await.map_err(upload_error)? {
-        if field.name() == Some(name) {
-            let bytes = field.bytes().await.map_err(upload_error)?;
-            return Ok(bytes.to_vec());
-        }
-    }
-    Err(CatalogError::Upload(format!("multipart field `{name}` is missing")).into())
-}
-
-/// The route's body limit surfaces as a 413 multipart error.
-fn upload_error(error: MultipartError) -> CatalogError {
-    if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
-        let limit = format!("expected at most {MAX_PHOTO_BYTES} bytes (5 MB)");
-        return CatalogError::FileTooLarge(limit);
-    }
-    CatalogError::Upload(format!("malformed multipart body: {}", error.body_text()))
 }
 
 /// The photo's bytes, for sessions of the owning company (404 otherwise).

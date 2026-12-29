@@ -259,6 +259,7 @@ function translate(op: DrawOp, by: { x: number; y: number }): DrawOp {
           y: rect.y + by.y,
         })),
       }
+    case "image":
     case "text":
       return { ...op, x: op.x + by.x, y: op.y + by.y }
     default:

@@ -5,8 +5,10 @@
 
 use std::fmt;
 
+mod logo;
 mod settings;
 
+pub use logo::{LogoFacts, LogoFormat, LogoRuleError, MAX_LOGO_BYTES, MAX_LOGO_SIDE};
 pub use settings::{SettingsRuleError, UnitsPerRollLabel};
 
 pub const MAX_EMAIL_CHARS: usize = 254;

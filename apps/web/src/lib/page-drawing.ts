@@ -27,6 +27,8 @@ export type DrawOp =
       font: PageFont
       sizePt: number
     }
+  /** A JPEG (a `data:` URL) filling the rectangle. */
+  | ({ kind: "image"; jpeg: string } & MmRect)
   /** A thin grey line (cut marks). */
   | {
       kind: "line"
@@ -109,7 +111,7 @@ export function printableText(text: string): string {
 
 /**
  * Boxes covering everything `op` inks: its rectangles, a text line's
- * ascent-to-descent box, a line's stroke. Fit and quiet-zone checks use it.
+ * ascent-to-descent box, an image whole, a line's stroke. Fit and quiet-zone checks use it.
  *
  * @example inkBounds({ kind: "text", text: "7K3", x: 0, y: 3, font: "code", sizePt: 9 })
  */
@@ -117,6 +119,8 @@ export function inkBounds(op: DrawOp): MmRect[] {
   switch (op.kind) {
     case "fill":
       return op.rects
+    case "image":
+      return [{ x: op.x, y: op.y, width: op.width, height: op.height }]
     case "text": {
       const em = op.sizePt * MM_PER_PT
       const { ascent, descent } = FONT_EXTENT[op.font]

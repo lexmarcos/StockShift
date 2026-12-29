@@ -16,6 +16,7 @@ pub use taxonomy::{CreateCategoryRequest, NameRequest};
 
 use axum::extract::{DefaultBodyLimit, FromRef};
 use platform::auth::store::AuthStore;
+use platform::upload::MULTIPART_FRAMING;
 use serde::{Deserialize, Deserializer};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -24,7 +25,7 @@ use crate::app::CatalogDeps;
 
 /// Photo upload bodies: the 5 MiB file plus room for multipart framing.
 /// The exact file limit is checked on the field itself.
-const UPLOAD_BODY_LIMIT: usize = catalog_domain::MAX_PHOTO_BYTES + 64 * 1024;
+const UPLOAD_BODY_LIMIT: usize = catalog_domain::MAX_PHOTO_BYTES + MULTIPART_FRAMING;
 
 pub fn router<S>() -> OpenApiRouter<S>
 where

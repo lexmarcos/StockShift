@@ -4,6 +4,7 @@ import { z } from "zod"
 
 import type { DeliveryServices } from "@/components/delivery/delivery-services"
 import type { ChargeServices } from "@/features/sales/components/charge-services"
+import type { FakeCompanySettingsApi } from "@/testing/fake-company-settings-api"
 import { FakeSalesApi } from "@/testing/fake-sales-api"
 import {
   inventorySession,
@@ -64,10 +65,12 @@ export function openSales(
     currentStore = "Natal",
     delivery,
     charging,
+    settings,
   }: {
     currentStore?: string | null
     delivery?: DeliveryServices
     charging?: ChargeServices
+    settings?: FakeCompanySettingsApi
   } = {}
 ) {
   rememberCurrentStore(session, currentStore)
@@ -80,6 +83,7 @@ export function openSales(
       device,
       delivery,
       charging,
+      settings,
     }),
     session,
   }

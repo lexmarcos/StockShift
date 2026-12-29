@@ -1,11 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { api } from "@/lib/api-client"
-import {
-  companySettingsSchema,
-  getCompanySettingsQueryOptions,
-} from "@/lib/company-settings"
+import { companySettingsSchema } from "@/lib/company-settings"
 import type { CompanySettings, UpdateCompanySettingsRequest } from "@/types/api"
+
+import { keepCompanySettings } from "./keep-company-settings"
 
 /**
  * `PATCH /company/settings` (settings.manage): absent fields stay.
@@ -33,9 +32,7 @@ export function useUpdateCompanySettings({
   return useMutation({
     mutationFn: updateCompanySettings,
     onSuccess: async (settings) => {
-      const { queryKey } = getCompanySettingsQueryOptions()
-      queryClient.setQueryData(queryKey, settings)
-      await queryClient.invalidateQueries({ queryKey })
+      await keepCompanySettings(queryClient, () => settings)
       mutationConfig?.onSuccess?.(settings)
     },
   })

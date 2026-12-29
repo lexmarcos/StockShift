@@ -30,8 +30,9 @@ async fn choose(app: &Router, cookie: &str, units: Value) -> Reply {
     patch(app, cookie, PATH, json!({ "units_per_roll_label": units })).await
 }
 
+/// The settings of a company that sent no logo (`company_logo.rs` sends one).
 fn units(value: i64) -> Value {
-    json!({ "units_per_roll_label": value })
+    json!({ "units_per_roll_label": value, "logo": null })
 }
 
 fn members(shop: &Shop) -> [&str; 4] {

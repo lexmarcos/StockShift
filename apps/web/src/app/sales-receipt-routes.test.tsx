@@ -2,10 +2,13 @@ import { screen, within } from "@testing-library/react"
 import { beforeAll, describe, expect, it } from "vitest"
 
 import { shownBrl } from "@/testing/catalog-fixtures"
+import { FakeCompanySettingsApi } from "@/testing/fake-company-settings-api"
+import { FakeImagePrinter } from "@/testing/fake-image-printer"
 import { FakePdfDelivery } from "@/testing/fake-pdf-delivery"
 import { addMonths } from "@/testing/fake-sales-fiado-rules"
 import { FakeWindowOpener } from "@/testing/fake-window-opener"
 import { dayFromToday } from "@/testing/inventory-fixtures"
+import { pdfString } from "@/testing/pdf-bytes"
 import type { Device } from "@/testing/render-app"
 import {
   choosePayment,
@@ -66,9 +69,12 @@ function withReceiptSales(options: Parameters<typeof salesSession>[0] = {}) {
 }
 
 function services(canShare: boolean) {
+  const images = new FakeImagePrinter()
   return {
+    images,
     pdf: new FakePdfDelivery({ canShare }),
     opener: new FakeWindowOpener(),
+    printImage: images.print,
   }
 }
 
@@ -242,6 +248,76 @@ describe("Recibo da venda em PDF", () => {
       within(receipt).getByRole("link", { name: "Baixar PDF" })
     ).toHaveAttribute("download", "recibo-venda-EMARIA.pdf")
     expect(delivery.pdf.created).toHaveLength(1)
+  })
+})
+
+/** Maria's sale with "Recibo em PDF" pressed, in a company with a logo. */
+async function printWithLogo(
+  delivery: ReturnType<typeof services>,
+  prepare: (settings: FakeCompanySettingsApi) => void = () => undefined
+) {
+  const { session } = withReceiptSales()
+  const settings = new FakeCompanySettingsApi(session.auth).withLogo()
+  prepare(settings)
+  const app = openSales("/vendas/sale-maria", "desktop", session, {
+    delivery,
+    settings,
+  })
+  const receipt = await openReceipt()
+  await app.user.click(
+    within(receipt).getByRole("button", { name: "Recibo em PDF" })
+  )
+  await within(receipt).findByRole("link", { name: "Abrir PDF" })
+  const pdf = pdfString(
+    (await delivery.pdf.created[0]?.arrayBuffer()) ?? new ArrayBuffer(0)
+  )
+  return { receipt, pdf }
+}
+
+const WITHOUT_LOGO = /A logo da empresa não carregou, e o recibo saiu sem ela/
+
+describe("Recibo em PDF com a logo da empresa", () => {
+  it("prints the logo of the company", async () => {
+    const delivery = services(false)
+    const { receipt, pdf } = await printWithLogo(delivery)
+
+    expect(delivery.images.printed).toEqual(["/api/company/logo/logo-1"])
+    expect(pdf).toMatch(/\/Subtype \/Image/)
+    expect(within(receipt).queryByText(WITHOUT_LOGO)).toBeNull()
+  })
+
+  it("has none, and says nothing, in a company without one", async () => {
+    const delivery = services(false)
+    const { receipt, pdf } = await printWithLogo(delivery, (settings) => {
+      settings.logo = null
+    })
+
+    expect(pdf).not.toMatch(/\/Subtype \/Image/)
+    expect(within(receipt).queryByText(WITHOUT_LOGO)).toBeNull()
+  })
+
+  it.each<
+    [
+      string,
+      (
+        delivery: ReturnType<typeof services>,
+        settings: FakeCompanySettingsApi
+      ) => unknown,
+    ]
+  >([
+    ["the image can't be opened", (delivery) => (delivery.images.fails = true)],
+    [
+      "the settings can't be read",
+      (_, settings) => settings.failWith("read", "network"),
+    ],
+  ])("still makes the receipt when %s, and says so", async (_, breakIt) => {
+    const delivery = services(false)
+    const { receipt, pdf } = await printWithLogo(delivery, (settings) => {
+      breakIt(delivery, settings)
+    })
+
+    expect(pdf).not.toMatch(/\/Subtype \/Image/)
+    expect(within(receipt).getByText(WITHOUT_LOGO)).toBeVisible()
   })
 })
 

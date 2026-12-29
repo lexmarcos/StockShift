@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, vi } from "vitest"
 
 import type { DeliveryServices } from "@/components/delivery/delivery-services"
+import { FakeImagePrinter } from "@/testing/fake-image-printer"
 import { FakePdfDelivery } from "@/testing/fake-pdf-delivery"
 import { FakeWindowOpener } from "@/testing/fake-window-opener"
 import type { Device } from "@/testing/render-app"
@@ -222,7 +223,8 @@ export function openReport(
 /** A window opener to assert on, with a PDF delivery nobody uses here. */
 export function chatServices() {
   const opener = new FakeWindowOpener()
-  return { opener, pdf: new FakePdfDelivery({ canShare: true }) }
+  const printImage = new FakeImagePrinter().print
+  return { opener, printImage, pdf: new FakePdfDelivery({ canShare: true }) }
 }
 
 /** See `preloadCatalogRoutes`: a cold lazy route can outlast the first `findBy*`. */

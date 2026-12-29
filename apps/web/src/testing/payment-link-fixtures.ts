@@ -1,6 +1,7 @@
 import { screen, within } from "@testing-library/react"
 
 import { chargingSession } from "@/testing/charge-fixtures"
+import { FakeImagePrinter } from "@/testing/fake-image-printer"
 import { FakePdfDelivery } from "@/testing/fake-pdf-delivery"
 import type { PaymentLinkFixture } from "@/testing/fake-sales-link-rules"
 import { FakeWindowOpener } from "@/testing/fake-window-opener"
@@ -43,7 +44,9 @@ export function openLink(
 ) {
   const opener = new FakeWindowOpener()
   const pdf = new FakePdfDelivery()
-  const app = openSales(url, device, session, { delivery: { pdf, opener } })
+  const printImage = new FakeImagePrinter().print
+  const delivery = { pdf, opener, printImage }
+  const app = openSales(url, device, session, { delivery })
   return { ...app, opener }
 }
 

@@ -165,6 +165,24 @@ api PATCH 200 /company/settings "$SIGNUP_JAR" '{"units_per_roll_label":2}' >/dev
 [[ "$(api GET 200 /company/settings "$MEMBER_JAR" | jq -r .units_per_roll_label)" == 2 ]] \
   || fail "the owner's choice of 2 per roll label did not reach the seller"
 echo "ok   company settings: a seller reads them, only the owner changes them"
+# --- company logo: sent by the owner, printed by everyone ---
+LOGO_FILE="$MEDIA_TMP/logo.png"
+printf '\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x06\x00\x00\x00\x03\x08\x06\x00\x00\x00\x00\x00\x00\x00' >"$LOGO_FILE"
+send_logo() { # <jar> <file>; prints the body, then the status
+  curl -s -w '\n%{http_code}' -X POST -b "$1" -H "Origin: $ORIGIN" -H "X-Forwarded-For: $CLIENT_IP" \
+    -F "file=@$2;type=application/octet-stream" "$BASE_URL/company/logo"
+}
+[[ "$(send_logo "$MEMBER_JAR" "$LOGO_FILE" | tail -n1)" == 403 ]] || fail "a seller could send the company's logo"
+LOGO="$(send_logo "$SIGNUP_JAR" "$LOGO_FILE")"
+[[ "$(tail -n1 <<<"$LOGO")" == 200 ]] || fail "sending the logo returned $(tail -n1 <<<"$LOGO"), expected 200"
+LOGO_URL="$(api GET 200 /company/settings "$MEMBER_JAR" | jq -r .logo.url)"
+LOGO_HEADERS="$(curl -s -D - -o "$MEDIA_TMP/served-logo.png" -b "$MEMBER_JAR" "$BASE_URL$LOGO_URL" | tr -d '\r')"
+grep -qi '^content-type: image/png$' <<<"$LOGO_HEADERS" || fail "logo served without Content-Type image/png"
+cmp -s "$LOGO_FILE" "$MEDIA_TMP/served-logo.png" || fail "the served logo differs from the one sent"
+[[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL$LOGO_URL")" == 401 ]] || fail "the logo was served without a session"
+api DELETE 204 /company/logo "$SIGNUP_JAR" >/dev/null
+api GET 404 "$LOGO_URL" "$MEMBER_JAR" >/dev/null
+echo "ok   company logo: the owner sends and removes it, a seller gets the same bytes"
 api POST 204 "/users/$MEMBER_ID/disable" "$SIGNUP_JAR" >/dev/null
 [[ "$(me_status "$MEMBER_JAR")" == 401 ]] || fail "a disabled member's session still works"
 echo "ok   disabled member's session answers 401"

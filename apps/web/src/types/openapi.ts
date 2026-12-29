@@ -621,6 +621,50 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/company/logo": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Sends the company's logo, replacing the one before. Answers the settings
+     *     as they are now.
+     */
+    post: operations["send_logo"]
+    /**
+     * Removes the company's logo; documents go back to the name alone. Without
+     *     a logo it is still a 204.
+     */
+    delete: operations["remove_logo"]
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/company/logo/{id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The logo's bytes, for sessions of its company; 404 once it was replaced
+     *     or removed.
+     */
+    get: operations["logo_file"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/company/settings": {
     parameters: {
       query?: never
@@ -2045,7 +2089,27 @@ export interface components {
       /** @description Expected units not scanned: written off as lost, or kept. */
       missing: components["schemas"]["CountMissingView"]
     }
+    CompanyLogo: {
+      content_type: string
+      /** Format: int32 */
+      height: number
+      /** Format: uuid */
+      id: string
+      /** @description `/company/logo/{id}` (the web prefixes its API base). */
+      url: string
+      /** Format: int32 */
+      width: number
+    }
+    /** @description `multipart/form-data` with one field, `file`. */
+    CompanyLogoUpload: {
+      /**
+       * Format: binary
+       * @description JPEG or PNG, at most 2 MB. The type is read from the bytes.
+       */
+      file: string
+    }
     CompanySettingsView: {
+      logo?: components["schemas"]["CompanyLogo"] | null
       /**
        * Format: int32
        * @description Units one label of the label printer's roll carries: 1 (code, product
@@ -6299,6 +6363,144 @@ export interface operations {
       }
       /** @description It has no label and the product would have 2+ active variants */
       422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  send_logo: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["CompanyLogoUpload"]
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["CompanySettingsView"]
+        }
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing settings.manage */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description File larger than 2 MB */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Not a JPEG or PNG */
+      415: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing `file` field, an unreadable image header, or a side over 8000 px */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  remove_logo: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Removed */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      /** @description Missing settings.manage */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+    }
+  }
+  logo_file: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The image (image/jpeg or image/png) */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemDetails"]
+        }
+      }
+      404: {
         headers: {
           [name: string]: unknown
         }

@@ -55,6 +55,16 @@ function PreviewOp({ op }: { op: DrawOp }) {
         </text>
       )
     }
+    case "image":
+      return (
+        <image
+          href={op.jpeg}
+          x={op.x}
+          y={op.y}
+          width={op.width}
+          height={op.height}
+        />
+      )
     default:
       return (
         <line

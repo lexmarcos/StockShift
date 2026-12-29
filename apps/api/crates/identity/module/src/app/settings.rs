@@ -12,14 +12,17 @@ use platform::http::AppError;
 use sqlx::PgConnection;
 
 use super::IdentityDeps;
+use crate::infra::logo::{self, StoredLogo};
 use crate::infra::settings;
 
 pub(crate) type SettingsProof = Authorized<SettingsManage>;
 
 /// The company's settings, defaults filled in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CompanySettings {
     pub units_per_roll_label: UnitsPerRollLabel,
+    /// Sent and removed apart (`app/logo.rs`); `None` until one is sent.
+    pub logo: Option<StoredLogo>,
 }
 
 /// Fields to change; `None` keeps the current value.
@@ -78,14 +81,15 @@ pub(crate) async fn change_company_settings(
     Ok(current)
 }
 
-async fn read(conn: &mut PgConnection) -> Result<CompanySettings, SettingsError> {
-    let units_per_roll_label = match settings::units_per_roll_label(conn).await? {
+pub(super) async fn read(conn: &mut PgConnection) -> Result<CompanySettings, SettingsError> {
+    let units_per_roll_label = match settings::units_per_roll_label(&mut *conn).await? {
         None => UnitsPerRollLabel::DEFAULT,
         Some(stored) => UnitsPerRollLabel::parse(i64::from(stored))
             .map_err(|_| SettingsError::Stored(stored))?,
     };
     Ok(CompanySettings {
         units_per_roll_label,
+        logo: logo::stored(conn).await?,
     })
 }
 

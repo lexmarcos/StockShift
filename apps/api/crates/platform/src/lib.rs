@@ -8,3 +8,4 @@ pub mod db;
 pub mod http;
 pub mod secret;
 pub mod telemetry;
+pub mod upload;

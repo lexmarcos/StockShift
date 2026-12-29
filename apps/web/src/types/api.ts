@@ -185,6 +185,7 @@ export type OldDebtRequest = Schemas["OldDebtRequest"]
 export type VoidOldDebtRequest = Schemas["VoidOldDebtRequest"]
 
 export type CompanySettings = Schemas["CompanySettingsView"]
+export type CompanyLogo = Schemas["CompanyLogo"]
 export type UpdateCompanySettingsRequest =
   Schemas["UpdateCompanySettingsRequest"]
 

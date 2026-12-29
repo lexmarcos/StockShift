@@ -3,17 +3,19 @@
 //! management live in `users` and `roles`, behind permissions; company
 //! settings in `settings`.
 
+mod logo;
 mod roles;
 mod settings;
 mod users;
 
+pub use logo::{CompanyLogoUpload, CompanyLogoView};
 pub use roles::{CreateRoleRequest, UpdateRoleRequest};
 pub use settings::{CompanySettingsView, UpdateCompanySettingsRequest};
 pub use users::{
     CreateUserRequest, CreatedUserResponse, TemporaryPasswordResponse, UpdateUserRequest,
 };
 
-use axum::extract::{FromRef, State};
+use axum::extract::{DefaultBodyLimit, FromRef, State};
 use axum::http::header::{HeaderMap, SET_COOKIE};
 use axum::http::{HeaderValue, StatusCode};
 use platform::auth::cookie::SessionCookie;
@@ -23,6 +25,7 @@ use platform::auth::store::AuthStore;
 use platform::client_ip::{ClientIp, ClientIpSource};
 use platform::http::Json;
 use platform::http::{AppError, ProblemDetails};
+use platform::upload::MULTIPART_FRAMING;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -30,6 +33,10 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::app::{self, ChangePasswordInput, IdentityDeps, LoginInput, SignupInput};
+
+/// Logo upload bodies: the 2 MiB file plus room for multipart framing. The
+/// exact file limit is checked on the field itself.
+const LOGO_BODY_LIMIT: usize = identity_domain::MAX_LOGO_BYTES + MULTIPART_FRAMING;
 
 pub fn router<S>() -> OpenApiRouter<S>
 where
@@ -39,6 +46,10 @@ where
     SessionCookie: FromRef<S>,
     ClientIpSource: FromRef<S>,
 {
+    // Only the route that takes a file gets the larger body limit.
+    let uploads = OpenApiRouter::new()
+        .routes(routes!(logo::send_logo, logo::remove_logo))
+        .layer(DefaultBodyLimit::max(LOGO_BODY_LIMIT));
     OpenApiRouter::new()
         .routes(routes!(signup))
         .routes(routes!(login))
@@ -57,6 +68,8 @@ where
             settings::show_company_settings,
             settings::update_company_settings
         ))
+        .routes(routes!(logo::logo_file))
+        .merge(uploads)
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

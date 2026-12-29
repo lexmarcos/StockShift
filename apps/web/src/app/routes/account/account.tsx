@@ -51,7 +51,7 @@ function adminItems(user: Pick<MeResponse, "permissions">) {
   if (hasPermission(user, PERMISSIONS.settingsManage)) {
     items.push({
       label: "Configurações",
-      description: "Escolhas da empresa, como o formato das etiquetas",
+      description: "Logo da empresa e formato das etiquetas",
       icon: Settings02Icon,
       to: paths.account.settings.getHref(),
     })

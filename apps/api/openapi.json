@@ -2698,6 +2698,159 @@
         }
       }
     },
+    "/company/logo": {
+      "post": {
+        "tags": [
+          "company"
+        ],
+        "summary": "Sends the company's logo, replacing the one before. Answers the settings\nas they are now.",
+        "operationId": "send_logo",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyLogoUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanySettingsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing settings.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File larger than 2 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not a JPEG or PNG",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Missing `file` field, an unreadable image header, or a side over 8000 px",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "company"
+        ],
+        "summary": "Removes the company's logo; documents go back to the name alone. Without\na logo it is still a 204.",
+        "operationId": "remove_logo",
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing settings.manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/company/logo/{id}": {
+      "get": {
+        "tags": [
+          "company"
+        ],
+        "summary": "The logo's bytes, for sessions of its company; 404 once it was replaced\nor removed.",
+        "operationId": "logo_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image (image/jpeg or image/png)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/company/settings": {
       "get": {
         "tags": [
@@ -8842,12 +8995,68 @@
           }
         }
       },
+      "CompanyLogo": {
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "content_type",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "content_type": {
+            "type": "string"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "description": "`/company/logo/{id}` (the web prefixes its API base)."
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CompanyLogoUpload": {
+        "type": "object",
+        "description": "`multipart/form-data` with one field, `file`.",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "description": "JPEG or PNG, at most 2 MB. The type is read from the bytes."
+          }
+        }
+      },
       "CompanySettingsView": {
         "type": "object",
         "required": [
           "units_per_roll_label"
         ],
         "properties": {
+          "logo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CompanyLogo",
+                "description": "Printed at the top of the company's receipts; null until one is sent."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "units_per_roll_label": {
             "type": "integer",
             "format": "int32",
